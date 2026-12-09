@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.16.3"
+VERSION = "0.16.4"
 
 
 def _options():
@@ -129,6 +129,7 @@ def load():
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("focus", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Focus SAP (Business Live)
     d.setdefault("vg", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Ventes Gagnantes
     d.setdefault("capinfo", {"editions": [], "textes": {}, "resumes": {}, "periodes": [], "last_ok": "", "error": ""})
     d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
@@ -184,6 +185,7 @@ def refresh(reason="programmé"):
     refresh_teams()
     refresh_capinfo()
     refresh_vg()
+    refresh_focus()
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -321,6 +323,42 @@ def refresh_vg(force=False):
         d["vg"]["error"] = err
         save(d)
     return {"ok": not err, "error": err}
+
+
+def refresh_focus(force=False):
+    """Focus Business Live : une fois par jour du mardi au samedi, après la fermeture (21 h), nouvel essai toutes les heures."""
+    with LOCK:
+        f = load()["focus"]
+    t = dt.datetime.now()
+    if not force:
+        if t.weekday() in (0, 6) or t.hour < 21 or f.get("last_ok", "")[:10] == t.date().isoformat():
+            return
+        if f.get("last_try", "") > (t - dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"):
+            return
+    o = _options()
+    ident = ((o.get("focus_identifiant") or "").strip(), o.get("focus_mot_de_passe") or "")
+    with LOCK:
+        d = load()
+        d["focus"]["last_try"] = now_s()
+        save(d)
+    try:
+        res, err = BROWSER.call(owa.focus_business_live, ident, timeout=600), ""
+    except Exception as e:
+        log("Focus :", e)
+        res, err = None, str(e)[:300]
+    with LOCK:
+        d = load()
+        if res:
+            d["focus"]["data"] = res
+            d["focus"]["last_ok"] = now_s()
+        d["focus"]["error"] = err
+        save(d)
+    return {"ok": not err, "error": err}
+
+
+def focus_refresh_bg():
+    threading.Thread(target=refresh_focus, kwargs={"force": True}, daemon=True).start()
+    return {"ok": True, "message": "Relevé Focus lancé (2-3 minutes)"}
 
 
 def vg_refresh_bg():
@@ -647,7 +685,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -738,6 +776,9 @@ TOOLS = [
     {"name": "explorer_page",
      "description": "Le mini PC ouvre une page (ex. Focus SAP Analytics Cloud, intranet) avec sa session Microsoft et renvoie texte, captures (/capimg/0_9_N.png) et appels réseau. etapes : « clic:Texte », « attendre:N », « touche:Enter », « saisir:texte », « texte ».",
      "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "etapes": {"type": "array", "items": {"type": "string"}}, "attente": {"type": "integer"}}}},
+    {"name": "focus",
+     "description": "Chiffres Focus (SAP) Business Live du mois relevés par le mini PC : G587 Guérande (placements, acquisitions, MEV, terminaux, taux…), rangs parmi les magasins, total national et objectif. rafraichir: true pour relever maintenant.",
+     "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
     {"name": "lire_capture",
      "description": "Lit un morceau d'une requête/réponse InA capturée par explorer_page (fichier ina_N.json).",
      "inputSchema": {"type": "object", "properties": {"fichier": {"type": "string"}, "partie": {"type": "string", "description": "requete ou reponse"}, "debut": {"type": "integer"}, "longueur": {"type": "integer"}}}},
@@ -877,6 +918,11 @@ def tool_call(name, args):
             refresh_vg(force=True)
         with LOCK:
             return load()["vg"]
+    if name == "focus":
+        if args.get("rafraichir"):
+            refresh_focus(force=True)
+        with LOCK:
+            return load()["focus"]
     if name == "lire_capture":
         f = os.path.basename(str(args.get("fichier") or ""))
         with open(os.path.join(DATA, "explore", f), encoding="utf-8") as fh:
@@ -1122,6 +1168,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, refresh("manuel"))
             elif p == "/api/vg-refresh":
                 return self._send(200, vg_refresh_bg())
+            elif p == "/api/focus-refresh":
+                return self._send(200, focus_refresh_bg())
             else:
                 return self._send(404, {"ok": False})
         except Exception as e:
@@ -1134,7 +1182,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

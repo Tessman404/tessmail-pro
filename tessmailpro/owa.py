@@ -1090,3 +1090,97 @@ def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sa
         const tok = await fetch('/sap/fpa/services/rest/epm/session?action=logon', {method: 'GET', headers: {'X-CSRF-Token': 'Fetch'}}).then(r => r.headers.get('x-csrf-token')).catch(() => null);
         if (tok) h['X-CSRF-Token'] = tok;
         const r = await fetch(u, {method: 'POST', headers: h, body: b, credentials: 'include'}); return r.status + ' ' + await r.text(); }""", [url, body])
+
+
+FOCUS_BL = "https://generaledetelephone.eu10.hcs.cloud.sap/sap/fpa/ui/app.html?force=app#/story2&/s2/E5C811008F8677A1C68E07B74D9565DB/?mode=view"
+BL_COLS = ["Placements", "Acq BB", "Acq Mobile", "MEV BB", "Autres Mig", "MEV Mobile", "Terminaux", "Tx RE", "MP",
+           "Tx Opportunité", "Cyber", "Pass Voyage", "Pro BB", "Voix Mobile", "Multiligne", "Services", "Tx Assurances",
+           "Tx A. Mobile", "Tx A. Home", "Mobile du mois"]
+
+
+def _ina_grids(txt):
+    """Grilles d'une réponse InA : [{lignes:[...], colonnes:n, valeurs:[[...]]}]."""
+    try:
+        o = json.loads(txt)
+    except ValueError:
+        return []
+    out = []
+    for b in (o.get("Batch") or [o]):
+        for g in b.get("Grids") or []:
+            try:
+                ax = {a["Name"]: a for a in g["Axes"]}
+                rows = ax["ROWS"]["Tuples"][0]["TupleElementIds"]["Values"] if ax["ROWS"].get("Tuples") else [""]
+                rdim = [d["Name"] for d in ax["ROWS"].get("Dimensions") or []]
+                nc = ax["COLUMNS"].get("TupleCount") or 0
+                vals = g["Cells"]["Values"]["Values"]
+                if not nc or len(vals) != len(rows) * nc:
+                    continue
+                out.append({"dim": rdim, "lignes": rows, "valeurs": [vals[i * nc:(i + 1) * nc] for i in range(len(rows))]})
+            except (KeyError, IndexError, TypeError):
+                continue
+    return out
+
+
+def focus_business_live(page, ident, magasin="G587"):
+    """Business Live (Focus) : chiffres du mois de tous les magasins, ligne G587, rangs."""
+    wp = _WEB["page"]
+    if wp is None or wp.is_closed():
+        wp = page.context.new_page()
+        _WEB["page"] = wp
+    grids = []
+
+    def on_resp(r):
+        try:
+            if "GetResponse" in r.url:
+                grids.extend(_ina_grids(r.text()))
+        except Exception:
+            pass
+    wp.on("response", on_resp)
+    try:
+        wp.goto(FOCUS_BL, wait_until="domcontentloaded", timeout=120000)
+        wp.wait_for_timeout(8000)
+        if "accounts.ondemand.com" in wp.url:
+            _sap_login(wp, *ident)
+            if "story2" not in wp.url:
+                wp.goto(FOCUS_BL, wait_until="domcontentloaded", timeout=120000)
+        for _ in range(24):
+            wp.wait_for_timeout(5000)
+            if any("Magasin" in g["dim"] and len(g["lignes"]) > 50 for g in grids):
+                break
+        wp.wait_for_timeout(5000)
+        try:
+            stamp = re.search(r"\b\w+\.? \d{1,2}, \d{4} \d{1,2}:\d{2}(:\d{2})?", wp.inner_text("body"))
+            stamp = stamp.group(0) if stamp else ""
+        except Exception:
+            stamp = ""
+    finally:
+        wp.remove_listener("response", on_resp)
+    big = [g for g in grids if "Magasin" in g["dim"] and len(g["lignes"]) > 50]
+    if not big:
+        raise RuntimeError("Business Live : tableau des magasins introuvable")
+    g = max(big, key=lambda x: len(x["lignes"]))
+    nc = len(g["valeurs"][0])
+    cols = BL_COLS if nc == len(BL_COLS) else ["Col %d" % (i + 1) for i in range(nc)]
+
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+    stores = [(n, [num(v) for v in vs]) for n, vs in zip(g["lignes"], g["valeurs"]) if re.match(r"G\d{3}\b", n or "")]
+    total = next(([num(v) for v in vs] for n, vs in zip(g["lignes"], g["valeurs"]) if not n), None)
+    mine = next((s for s in stores if s[0].startswith(magasin)), None)
+    rangs = []
+    if mine:
+        for i in range(nc):
+            v = mine[1][i]
+            rangs.append(None if v is None else 1 + sum(1 for s in stores if s[1][i] is not None and s[1][i] > v))
+    objectif = None
+    for o in grids:   # ligne « Objectif » : petite grille avec le même nombre de colonnes
+        if not ("Magasin" in o["dim"] and len(o["lignes"]) > 50) and o["valeurs"] and len(o["valeurs"][0]) == nc and len(o["lignes"]) <= 2:
+            if total and [num(v) for v in o["valeurs"][0]] != total:
+                objectif = [num(v) for v in o["valeurs"][0]]
+    top = sorted(stores, key=lambda s: -(s[1][0] or 0))[:5]
+    return {"maj": stamp, "colonnes": cols, "total": total, "objectif": objectif, "nb_magasins": len(stores),
+            "magasin": {"nom": mine[0], "valeurs": mine[1], "rangs": rangs} if mine else None,
+            "top": [{"nom": n, "valeurs": v} for n, v in top]}

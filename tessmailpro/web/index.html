@@ -149,6 +149,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
+    <a data-s="focus"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="vg"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
     <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
   </nav>
@@ -190,6 +191,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
+  <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div><div class="card" style="margin-top:12px" id="vgfil"></div></section>
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
@@ -618,6 +620,20 @@ function capCard(){
         : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
       </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''} · les Cap Info de plus de 4 semaines sont effacés, sauf si une offre court encore.</div>`;
 }
+function focusCard(){
+  const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
+  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus · Business Live du mois</h2>
+    <button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans 3 minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>`;
+  if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : le mini PC le fait chaque soir du mardi au samedi après 21 h.'}</div>`; return; }
+  const pct = c => /^Tx/.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');
+  const M = D.magasin, n = D.nb_magasins, C = D.colonnes;
+  const rk = r => r == null ? '' : `<span style="color:${r <= n / 4 ? '#4ade80' : r <= n / 2 ? '#fbbf24' : '#f87171'}">${r}<sup>e</sup>/${n}</span>`;
+  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">${esc(M.nom)} · données du ${esc(D.maj || '')} · relevé ${esc(frDT(F.last_ok))}${F.error ? ' · ⚠️ ' + esc(F.error) : ''}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px">${C.map((c, i) => `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04)">
+      <div class="muted" style="font-size:.74rem">${esc(c)}</div><div style="font-size:1.25rem;font-weight:700">${f(c, M.valeurs[i])}</div>
+      <div style="font-size:.74rem">${rk(M.rangs[i])}</div><div class="muted" style="font-size:.68rem">moy. magasin : ${D.total && D.total[i] != null ? (pct(c) || /Mobile du mois|Tx A/.test(c) ? f(c, D.total[i]) : f(c, D.total[i] / n)) : '–'}</div></div>`).join('')}</div>
+    <div class="grp">Top 5 placements</div>${D.top.map((t, i) => `<div class="muted" style="font-size:.84rem">${i + 1}. ${esc(t.nom)} : <b style="color:var(--txt)">${f('Placements', t.valeurs[0])}</b></div>`).join('')}`;
+}
 function vgCard(){
   const V = W.vg || {}, D = V.data, el = document.getElementById('vg');
   const ep = x => { const d = new Date(x * 1000); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -742,7 +758,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
