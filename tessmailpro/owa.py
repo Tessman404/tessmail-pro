@@ -1048,6 +1048,15 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                 wp.wait_for_timeout(8000)
             elif st.startswith("attendre:"):
                 wp.wait_for_timeout(int(st[9:]) * 1000)
+            elif st.startswith("clicxy:"):
+                x, y = [float(v) for v in st[7:].split(",")]
+                wp.mouse.click(x, y)
+                wp.wait_for_timeout(6000)
+            elif st.startswith("defiler:"):
+                x, y, dy = [float(v) for v in st[8:].split(",")]
+                wp.mouse.move(x, y)
+                wp.mouse.wheel(0, dy)
+                wp.wait_for_timeout(3000)
             elif st.startswith("touche:"):
                 wp.keyboard.press(st[7:])
                 wp.wait_for_timeout(3000)
