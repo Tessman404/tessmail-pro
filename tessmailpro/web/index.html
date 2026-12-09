@@ -432,9 +432,9 @@ function orgLinks(e){
   const d = new Date(e.jour + 'T00:00'), quand = `${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
   const raison = e.planning.etat === 'conge' ? 'je serai en congé ce jour-là' : e.planning.etat === 'repos' ? 'je suis en repos ce jour-là' : 'je ne suis pas planifié sur ce créneau';
   const prenom = (e.organisateur || '').split(/\s+/)[0];
-  const msg = `Bonjour ${prenom}, je ne pourrai pas être présent à « ${e.titre} » le ${quand}${e.debut ? ' à ' + e.debut : ''} : ${raison}. Merci de m'envoyer le compte rendu. Thomas`;
+  const msg = `Bonjour ${prenom}, je ne pourrai pas être présent à « ${e.titre} » le ${quand}${e.debut ? ' à ' + e.debut : ''} : ${raison}. Bonne réunion ! Thomas`;
   const teams = `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(to)}&message=${encodeURIComponent(msg)}`;
-  const mail = `mailto:${to}?subject=${encodeURIComponent('Absence – ' + e.titre + ' du ' + quand)}&body=${encodeURIComponent(msg.replace('. Merci', '.\nMerci').replace(' Thomas', '\n\nThomas'))}`;
+  const mail = `mailto:${to}?subject=${encodeURIComponent('Absence – ' + e.titre + ' du ' + quand)}&body=${encodeURIComponent(msg.replace(' Bonne réunion', '\nBonne réunion').replace(' Thomas', '\n\nThomas'))}`;
   const st = 'padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px';
   return ` <a class="btn" style="${st};background:#5b5fc7" href="${teams}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="mdi mdi-microsoft-teams"></i>Prévenir ${esc(prenom)} sur Teams</a><a class="btn alt" style="${st}" href="${mail}" onclick="event.stopPropagation()"><i class="mdi mdi-email-outline"></i>par mail</a>`;
 }
