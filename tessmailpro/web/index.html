@@ -159,6 +159,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <div class="main">
       <div class="col"><div class="card digest" id="digest"></div></div>
       <div class="col">
+        <div class="card" id="taches"></div>
         <div class="card" id="nextev"></div>
         <div class="card" id="hist"></div>
         <div class="card"><h2><i class="mdi mdi-view-dashboard-outline"></i>En un coup d'œil</h2><div class="mini" id="kpis"></div></div>
@@ -446,7 +447,7 @@ async function prevenu(cle, qui, on){
   await api('prevenu', {cle, qui, on});
   const e = (W.agenda.events || []).find(x => x.cle === cle);
   if (e){ e.prevenu = e.prevenu || {}; if (on) e.prevenu[qui] = new Date().toISOString().slice(0, 16).replace('T', ' '); else delete e.prevenu[qui]; }
-  agendaCard();
+  agendaCard(); tachesCard();
 }
 function planBadge(e){
   const P = e.planning; if (!P) return '';
@@ -477,6 +478,17 @@ function agendaCard(){
   const nx = A.events.slice(0, 4);
   document.getElementById('nextev').innerHTML = (alerts.length ? `<h2 style="color:#f87171"><i class="mdi mdi-alert"></i>Réunions à signaler (${alerts.length})</h2>` + alerts.map(evRow).join('') + '<div style="height:12px"></div>' : '') + '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
 }
+function tachesCard(){
+  const T = W.taches || [], el = document.getElementById('taches');
+  el.style.display = T.length ? '' : 'none';
+  el.innerHTML = '<h2><i class="mdi mdi-checkbox-marked-circle-outline"></i>À faire ce mois-ci</h2>' + T.map(t => {
+    const m = MOIS[+t.mois.slice(5) - 1];
+    return `<div class="todo" style="padding:8px 10px;border-radius:10px;cursor:default;${t.fait ? 'background:#22c55e14;border-left:4px solid #22c55e' : 'background:#facc1514;border-left:4px solid #facc15'}">
+      <i class="mdi ${t.fait ? 'mdi-check-circle' : 'mdi-alert-circle-outline'}" style="color:${t.fait ? '#22c55e' : '#facc15'}"></i>
+      <span style="flex:1"><b>${esc(t.titre)}</b> de ${m}<span class="muted" style="display:block;font-size:.8rem">${t.fait ? 'Faite le ' + esc(t.fait.slice(8, 10) + '/' + t.fait.slice(5, 7)) : esc(t.detail)}</span></span>
+      <button class="btn ${t.fait ? 'alt' : ''}" style="padding:5px 10px;font-size:.8rem" onclick="tache('${t.id}', '${t.mois}', ${!t.fait})"><i class="mdi ${t.fait ? 'mdi-undo' : 'mdi-check'}"></i>${t.fait ? 'Annuler' : 'Fait'}</button></div>`; }).join('');
+}
+async function tache(id, mois, fait){ await api('tache', {id, mois, fait}); const t = (W.taches || []).find(x => x.id === id); if (t) t.fait = fait ? new Date().toISOString().slice(0, 16).replace('T', ' ') : null; tachesCard(); }
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
   const cp = b.find(x => /écoul|acquis/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));

@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.9.10"
+VERSION = "0.10.0"
 
 
 def _options():
@@ -127,6 +127,7 @@ def load():
     d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
+    d.setdefault("taches", {})      # tâches récurrentes faites : {"activite_mensuelle": {"2026-12": "2026-12-03 10:12"}}
     d.setdefault("prevenus", {})    # réunions : qui a été prévenu (Ludovic / organisateur), clé jour|heure|titre
     d.setdefault("dates", {})       # dates relevées dans les mails (communication interne, équipe…)   # contrôles planning ↔ bulletin faits par Claude
     return d
@@ -278,6 +279,22 @@ def set_prevenu(key, who, on):
     return {"ok": True}
 
 
+TACHES = [{"id": "activite_mensuelle", "titre": "Activité mensuelle", "jour": 1,
+           "detail": "À faire à partir du 1er du mois"}]
+
+
+def set_tache(tid, mois, fait):
+    with LOCK:
+        d = load()
+        t = d["taches"].setdefault(tid, {})
+        if fait:
+            t[mois] = now_s()
+        else:
+            t.pop(mois, None)
+        save(d)
+    return {"ok": True}
+
+
 def set_later(mid, on):
     with LOCK:
         d = load()
@@ -346,7 +363,11 @@ def work_payload(public=False):
         evs.append({"jour": x["date"], "debut": "", "fin": "", "titre": x["texte"], "organisateur": x["qui"],
                     "type": "mail", "mail": x["id"], "objet": x["objet"]})
     evs.sort(key=lambda e: (e["jour"], e.get("debut") or "99"))
-    out = {"etat": _status(), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    mois = dt.date.today().strftime("%Y-%m")
+    taches = [dict(t, mois=mois, fait=d["taches"].get(t["id"], {}).get(mois),
+                   historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
+              for t in TACHES if dt.date.today().day >= t["jour"]]
+    out = {"etat": _status(), "taches": taches, "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours),
@@ -641,6 +662,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, set_ctl(str(b.get("mois", "")), bool(b.get("traite"))))
             elif p == "/api/prevenu":
                 return self._send(200, set_prevenu(str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
+            elif p == "/api/tache":
+                return self._send(200, set_tache(str(b.get("id", "")), str(b.get("mois", ""))[:7], bool(b.get("fait"))))
             elif p == "/api/later":
                 return self._send(200, set_later(str(b.get("id", "")), bool(b.get("on"))))
             elif p == "/api/read":
@@ -661,7 +684,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")
