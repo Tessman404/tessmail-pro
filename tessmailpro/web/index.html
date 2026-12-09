@@ -22,19 +22,19 @@ body{margin:0;font-family:-apple-system,system-ui,"SF Pro Text","Segoe UI",sans-
 .btn{background:rgba(168,85,247,.3);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:7px 12px;font-size:.85rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 .btn.alt{background:rgba(255,255,255,.07)}
 .btn:disabled{opacity:.5}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;backdrop-filter:blur(8px)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;backdrop-filter:blur(8px)}
 .card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600;display:flex;align-items:center;gap:6px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
 .main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px}
 .col{display:flex;flex-direction:column;gap:12px;min-width:0}
-.shift b{font-size:1.9rem;display:block;font-weight:700;letter-spacing:-.02em}
+.shift b{font-size:1.6rem;display:block;font-weight:700;letter-spacing:-.02em}
 .shift .sub{color:var(--mut);font-size:.85rem;margin-top:2px}
 .shift .sl{margin-top:8px;font-size:.82rem;line-height:1.6}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .leave{display:inline-block;margin-top:6px;font-size:.8rem;background:rgba(134,239,172,.15);color:#86efac;padding:3px 8px;border-radius:8px}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
 .wd{text-align:center;font-size:.7rem;color:var(--mut)}
-.wd .bar{height:46px;border-radius:7px;background:rgba(255,255,255,.05);margin:4px 0;display:flex;align-items:flex-end;overflow:hidden}
+.wd .bar{height:30px;border-radius:7px;background:rgba(255,255,255,.05);margin:4px 0;display:flex;align-items:flex-end;overflow:hidden}
 .wd .bar i{display:block;width:100%;background:linear-gradient(180deg,#c084fc,#7c3aed);border-radius:7px}
 .wd.today{color:#fff;font-weight:700}.wd.today .bar{outline:2px solid rgba(192,132,252,.6)}
 .wd.cg .bar i{background:linear-gradient(180deg,#86efac,#16a34a)}
@@ -159,9 +159,9 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <div class="main">
       <div class="col"><div class="card digest" id="digest"></div></div>
       <div class="col">
+        <div class="card" id="nextev"></div>
         <div class="card" id="hist"></div>
         <div class="card"><h2><i class="mdi mdi-view-dashboard-outline"></i>En un coup d'œil</h2><div class="mini" id="kpis"></div></div>
-        <div class="card" id="nextev"></div>
         <div class="card" id="nextleave"></div>
       </div>
     </div>
@@ -253,7 +253,7 @@ function shiftCard(el, title, d){
     <b>${!d.known ? '—' : sl.length ? esc(d.sum) : 'Repos'}</b>
     <div class="sub">${esc(d.label || '')}${sl.length ? ' · ' + hm(d.minutes) + ' de travail' : ''}</div>
     ${lv ? `<span class="leave">🌴 ${esc(lv.kind || 'Congé')}</span>` : ''}
-    <div class="sl">${sl.map(e => `<span class="dot" style="background:${colorOf(e.label)}"></span>${esc(e.a)}–${esc(e.z)} ${esc(e.label)}`).join('<br>')}</div>`;
+`;
 }
 function weekCard(){
   const el = document.getElementById('week');
@@ -285,7 +285,7 @@ function adpCard(){
     <div class="muted" style="font-size:.72rem;margin-top:6px">ADP relevé : ${esc((A.last_ok || '—').replace('T', ' '))}</div>`;
 }
 function histCard(){
-  const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 6);
+  const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 3);
   const seen = x => { if (!x) return ''; const d = new Date(x); return `${d.getDate()}/${d.getMonth() + 1} à ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`; };
   el.innerHTML = `<h2><i class="mdi mdi-history"></i>Changements de planning</h2>` + (H.length ? H.map(c => `<div class="hist"><b>${esc(c.label)}</b> <span class="muted">— vu le ${seen(c.seen)}</span><br>
     ${c.before_sum !== c.after_sum ? `<span class="hb">${esc(c.before_sum)}</span> → <span class="ha">${esc(c.after_sum)}</span>`
