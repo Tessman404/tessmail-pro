@@ -299,8 +299,8 @@ def auto_login(page, email, password, notify):
             pass
         # clé d'accès (passkey) impossible sur le mini PC : choisir une autre méthode
         meth = None
-        for rx in (r"Approuver une demande|Approve a request|application Microsoft Authenticator",
-                   (r"mot de passe|password") if password else None):
+        for rx in () if _vis(page, "input[type=password]") else (r"Approuver une demande|Approve a request|application Microsoft Authenticator",
+                   (r"^(Utiliser (votre|mon) )?mot de passe|^(Use (your|my) )?password") if password else None):
             if rx:
                 loc = page.get_by_role("button", name=re.compile(rx, re.I)).or_(page.get_by_role("link", name=re.compile(rx, re.I))).or_(page.locator("div[role=button]", has_text=re.compile(rx, re.I)))
                 meth = next((loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()), None)
@@ -312,7 +312,7 @@ def auto_login(page, email, password, notify):
             continue
         other = page.get_by_text(re.compile(r"autres? (façons?|manières?|méthodes?)|Sign in another way|Other ways|Je ne peux pas utiliser|I can't use", re.I))
         o = next((other.nth(i) for i in range(other.count()) if other.nth(i).is_visible()), None)
-        if o and not _vis(page, "#idRichContext_DisplaySign, .displaySign"):
+        if o and not _vis(page, "#idRichContext_DisplaySign, .displaySign, input[type=password]"):
             o.click()
             log("autre méthode de connexion demandée")
             continue
