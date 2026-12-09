@@ -922,31 +922,46 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
         try:
             suivis = get("rub=29&p=41&idChallenge=%d" % c["id"],
                          "d.content.map(s => ({id: s.idSuivi, lib: s.libelle, niv: s.libelleNiveauClassement || s.libelleNiveau || '', "
-                         "enfants: (s.suivisEnfants || []).length, elig: !!s.estSuiviEligibilite}))")
+                         "elig: !!s.estSuiviEligibilite, groupes: (s.groupes || []).map(g => ({id: g.idGroupe, lib: g.libelle}))}))")
         except Exception as ex:
             item["erreurs"].append("suivis : " + str(ex)[:120])
             out.append(item)
             continue
-        for s in suivis:
-            if s["elig"]:
-                continue
-            kind = "conseiller" if re.search(r"conseill", s["niv"], re.I) else "magasin" if re.search(r"magasin", s["niv"], re.I) else None
-            if not kind or item[kind]:
-                continue
-            try:   # sonde légère : taille du classement
-                total = get("rub=29&p=60&idSuivi=%d&idGroupe=0&limit=1&vueEntite=false" % s["id"],
-                            "((d.content.classement || [])[0] || {}).rangMaxClassement || 0", 60000)
-            except Exception:
-                total = 0
-            if not total:
-                continue
-            limit = int(total) + 10
-            x = VG_CLASS_JS.replace("MATCH", json.dumps(moi if kind == "conseiller" else "\\." + magasin + "-|vg_G" + magasin + "\\b")).replace("MAGA", "true" if kind == "magasin" else "false")
-            try:
-                r = get("rub=29&p=60&idSuivi=%d&idGroupe=0&limit=%d&vueEntite=false" % (s["id"], limit), x, 1200000)
-                item[kind] = dict(r, suivi=s["lib"])
-            except Exception as ex:
-                item["erreurs"].append(kind + " : " + str(ex)[:120])
+        for kind in ("conseiller", "magasin"):
+            cands = [x for x in suivis if re.search(kind[:7], x["niv"], re.I)]
+            cands.sort(key=lambda x: (x["elig"], len(x["groupes"])))
+            match = moi if kind == "conseiller" else "\\." + magasin + "-|vg_G" + magasin + "\\b"
+            x = VG_CLASS_JS.replace("MATCH", json.dumps(match)).replace("MAGA", "true" if kind == "magasin" else "false")
+            for sv in cands:
+                found = None
+                for g in (sv["groupes"] or [{"id": 0, "lib": ""}]):
+                    try:   # sonde légère : taille du classement
+                        total = get("rub=29&p=60&idSuivi=%d&idGroupe=%d&limit=50&vueEntite=false" % (sv["id"], g["id"]),
+                                    "((d.content.classement || [])[0] || {}).rangMaxClassement || 0", 90000)
+                    except Exception:
+                        total = 0
+                    if not total:
+                        continue
+                    r = None
+                    for lim in (50, 100, 500, 1000, 2000, 3000, 5000):
+                        if lim < total and lim != 5000:
+                            continue
+                        try:
+                            r = get("rub=29&p=60&idSuivi=%d&idGroupe=%d&limit=%d&vueEntite=false" % (sv["id"], g["id"], lim), x, 1200000)
+                            break
+                        except Exception as ex:
+                            if "limite" in str(ex).lower():
+                                continue
+                            item["erreurs"].append(kind + " : " + str(ex)[:120])
+                            break
+                    if r and (r.get("moi") or not sv["groupes"]):
+                        found = dict(r, suivi=sv["lib"] + (" · " + g["lib"] if g.get("lib") else ""))
+                        if r.get("moi"):
+                            break
+                if found:
+                    item[kind] = found
+                    if found.get("moi"):
+                        break
         out.append(item)
     # fil d'information (texte de la page)
     fil = []
