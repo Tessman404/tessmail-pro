@@ -154,6 +154,8 @@ def make_handler(ctx):
             try:
                 if p == "/api/refresh":
                     return self._send(200, ctx["refresh"]("appli"))
+                if p == "/api/later":
+                    return self._send(200, ctx["later"](str(b.get("id", "")), bool(b.get("on"))))
                 if p == "/api/read":
                     return self._send(200, {"ok": True, "texte": ctx["read_mail"](str(b.get("id", "")))})
             except Exception as e:

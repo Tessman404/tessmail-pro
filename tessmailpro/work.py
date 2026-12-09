@@ -156,3 +156,88 @@ def digest(mails):
 def categories():
     return [{"key": k, "label": l, "icon": i, "color": c} for k, l, i, c in
             [CAT_EQUIPE[:4]] + [c[:4] for c in CATS] + [CAT_AUTRES[:4]]]
+
+
+# ---------------------------------------------------------------- paie, heures par activité, avis clients
+_PAIE = {"t": 0, "data": None, "err": ""}
+PAUSES = r"pause|déjeuner|dejeuner|repas"
+
+
+def fetch_paie(key):
+    """Bulletins + pointages + planning de tous les jours relevés (cache 10 min)."""
+    with _LOCK:
+        if _PAIE["data"] is not None and time.time() - _PAIE["t"] < 600:
+            return _PAIE["data"], _PAIE["err"]
+        if not key:
+            return None, "Clé de partage avec Tessplanning manquante"
+        try:
+            r = urllib.request.Request(PLANNING_URL.replace("/interne/view", "/interne/paie"), headers={"X-Tesswork-Key": key})
+            with urllib.request.urlopen(r, timeout=20) as resp:
+                data = json.loads(resp.read().decode())
+            _PAIE.update(t=time.time(), data=data, err="")
+        except Exception as e:
+            _PAIE.update(t=time.time() - 540, err="Paie indisponible : " + str(e))
+        return _PAIE["data"], _PAIE["err"]
+
+
+def slot_parts(s):
+    """« 11:00-12:30 Nomadis » → (minutes, « Nomadis »)."""
+    m = re.match(r"(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})\s*(.*)", s or "")
+    if not m:
+        return 0, (s or "").strip()
+    a = int(m.group(1)) * 60 + int(m.group(2))
+    z = int(m.group(3)) * 60 + int(m.group(4))
+    return max(0, z - a), m.group(5).strip() or "Sans nom"
+
+
+def activity_hours(days):
+    """Minutes par activité, par semaine (lundi) et par mois, à partir des jours de planning."""
+    weeks, months = {}, {}
+    for k, slots in (days or {}).items():
+        try:
+            d = dt.date.fromisoformat(k)
+        except ValueError:
+            continue
+        wk = (d - dt.timedelta(days=d.weekday())).isoformat()
+        mo = k[:7]
+        for s in slots or []:
+            mins, lab = slot_parts(s)
+            if not mins:
+                continue
+            for bucket, key in ((weeks, wk), (months, mo)):
+                b = bucket.setdefault(key, {"par_activite": {}, "travail": 0, "pauses": 0})
+                b["par_activite"][lab] = b["par_activite"].get(lab, 0) + mins
+                if re.search(PAUSES, lab, re.I):
+                    b["pauses"] += mins
+                else:
+                    b["travail"] += mins
+    return ({"semaines": dict(sorted(weeks.items(), reverse=True)), "mois": dict(sorted(months.items(), reverse=True))})
+
+
+AVIS_RX = re.compile(r"avis avec (\d) étoile", re.I)
+
+
+def is_avis(m):
+    return bool(AVIS_RX.search(m.get("objet", "")))
+
+
+def parse_avis(text):
+    """Note + commentaire du client dans un mail « La voix du client »."""
+    out = {}
+    n = re.search(r"note globale de (\d)", text) or AVIS_RX.search(text)
+    if n:
+        out["etoiles"] = int(n.group(1))
+    body = text.split("note globale", 1)[-1]
+    body = body.split("\n", 1)[1] if "\n" in body else body
+    com = body.split("Type de contact", 1)[0]
+    lines = [l.strip() for l in com.splitlines() if l.strip()]
+    titre = ""
+    if lines and lines[0].startswith("-"):
+        titre = lines.pop(0).lstrip("- ").strip()
+    out["titre"] = titre
+    out["commentaire"] = " ".join(lines).strip()
+    for key, rx in (("visite", r"Date de visite\s*:\s*(\S+)"), ("boutique", r"Boutique\s*:\s*(.+)"), ("contact", r"Type de contact\s*:\s*(.+)")):
+        x = re.search(rx, text)
+        if x:
+            out[key] = x.group(1).strip()
+    return out

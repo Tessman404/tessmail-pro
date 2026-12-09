@@ -98,6 +98,31 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 .mini{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .kpi{background:rgba(255,255,255,.04);border-radius:12px;padding:10px;cursor:pointer}
 .kpi span{display:block;font-size:.72rem;color:var(--mut)}.kpi b{font-size:1.3rem}
+.grid{position:relative;display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr));gap:0 4px;margin-top:8px}
+.gh{font-size:.75rem;text-align:center;color:var(--mut);padding-bottom:6px}.gh.today{color:#fff;font-weight:700}
+.gh small{display:block;font-size:.7rem}
+.gcol{position:relative;background:rgba(255,255,255,.03);border-radius:10px}
+.gcol.today{background:rgba(192,132,252,.09)}
+.gtime{position:relative}.gtime span{position:absolute;right:6px;font-size:.66rem;color:var(--mut);transform:translateY(-50%)}
+.gline{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.06)}
+.blk{position:absolute;left:3px;right:3px;border-radius:7px;padding:3px 5px;font-size:.68rem;line-height:1.2;overflow:hidden;color:#0d0a17;font-weight:600}
+.blk small{display:block;font-weight:500;opacity:.8}
+.wnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wnav .lbl{font-weight:650}
+.act{display:grid;grid-template-columns:minmax(110px,1fr) 2fr auto;gap:6px 10px;align-items:center;font-size:.85rem;margin-top:8px}
+.act .b{height:9px;border-radius:9px;background:rgba(255,255,255,.07);overflow:hidden}.act .b i{display:block;height:100%;border-radius:9px}
+.seg{display:inline-flex;background:rgba(255,255,255,.06);border-radius:10px;padding:2px}
+.seg span{padding:5px 10px;border-radius:8px;font-size:.8rem;cursor:pointer}.seg span.on{background:rgba(168,85,247,.45)}
+.stars{color:#facc15;letter-spacing:1px}
+.avis{background:rgba(250,204,21,.07);border:1px solid rgba(250,204,21,.25);border-radius:12px;padding:10px;margin-top:8px;font-size:.87rem}
+.avis i{font-style:italic}
+.bul{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+.bul .hd{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.bul table{width:100%;border-collapse:collapse;font-size:.83rem;margin-top:8px}
+.bul td{padding:4px 2px;border-bottom:1px solid var(--line)}.bul td.n{text-align:right;white-space:nowrap}
+.up{color:#86efac}.down{color:#fca5a5}
+.ctl{border-left:3px solid #86efac;padding:8px 12px;margin-top:8px;background:rgba(255,255,255,.03);border-radius:0 10px 10px 0;font-size:.86rem;white-space:pre-wrap}
+.ctl.a_verifier{border-color:#fbbf24}.ctl.erreur{border-color:#f87171}
 .soon{color:var(--mut);font-size:.9rem;padding:20px;text-align:center}
 @media (max-width:980px){.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
 @media (max-width:560px){.nav{position:fixed;bottom:0;left:0;right:0;z-index:20;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(13,10,23,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);flex-wrap:nowrap;justify-content:space-around}
@@ -133,13 +158,24 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
       <div class="col">
         <div class="card"><h2><i class="mdi mdi-view-dashboard-outline"></i>En un coup d'œil</h2><div class="mini" id="kpis"></div></div>
         <div class="card" id="nextleave"></div>
+        <div class="card" id="hist"></div>
       </div>
     </div>
   </section>
 
   <section class="sec" id="s-planning">
-    <div class="card"><h2><i class="mdi mdi-calendar-month"></i>Mon planning</h2><div id="weeks"></div></div>
-    <div class="card" id="hist" style="margin-top:12px"></div>
+    <div class="card">
+      <div class="wnav"><h2 style="margin:0"><i class="mdi mdi-calendar-month"></i>Planning</h2>
+        <button class="btn alt" onclick="wk(-1)"><i class="mdi mdi-chevron-left"></i></button><span class="lbl" id="wlbl"></span>
+        <button class="btn alt" onclick="wk(1)"><i class="mdi mdi-chevron-right"></i></button><button class="btn alt" onclick="wk(0)">Aujourd'hui</button></div>
+      <div id="pgrid"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="wnav"><h2 style="margin:0"><i class="mdi mdi-chart-bar"></i>Heures par activité</h2>
+        <div class="seg" id="aseg"><span data-v="w" class="on">Cette semaine</span><span data-v="m">Ce mois</span><span data-v="all">Mois par mois</span></div></div>
+      <div id="acts"></div>
+    </div>
+    <div class="card" style="margin-top:12px;display:none"><div id="weeks"></div></div>
   </section>
 
   <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
@@ -148,7 +184,8 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 
   <section class="sec" id="s-mails">
     <div class="card">
-      <h2><i class="mdi mdi-email-multiple-outline"></i>Boîte mail pro</h2>
+      <div class="wnav" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0"><i class="mdi mdi-email-multiple-outline"></i>Boîte mail pro</h2>
+        <a class="btn" href="https://outlook.cloud.microsoft/mail/" target="_blank" rel="noopener" style="text-decoration:none"><i class="mdi mdi-microsoft-outlook"></i>Ouvrir Outlook</a></div>
       <div class="filters" id="filters"></div>
       <div id="list"></div>
     </div>
@@ -242,7 +279,7 @@ function adpCard(){
     <div class="muted" style="font-size:.72rem;margin-top:6px">ADP relevé : ${esc((A.last_ok || '—').replace('T', ' '))}</div>`;
 }
 function histCard(){
-  const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 5);
+  const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 6);
   el.innerHTML = `<h2><i class="mdi mdi-history"></i>Changements de planning</h2>${H.length ? H.map(h => `<div class="hist"><b>${esc(h.label)}</b> · ${esc(h.text)}</div>`).join('') : '<div class="muted" style="font-size:.85rem">Aucun changement récent.</div>'}`;
 }
 function avatar(m){ return `<div class="av" style="background:${m.color}">${m.cat === 'equipe' ? esc(m.initiales) : `<i class="mdi ${m.icon}" style="font-size:1.15rem"></i>`}</div>`; }
@@ -253,6 +290,8 @@ function digestCard(){
     <div class="titre">${esc(R.titre)}</div>
     <div class="rep">${Object.entries(R.repartition).map(([k, n]) => { const c = W.categories.find(x => x.label === k) || {}; return `<span class="pill" style="border-color:${c.color}55"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(k)} · ${n}</span>`; }).join('')}</div>
     ${R.prioritaires.length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">À LIRE EN PRIORITÉ</div>` + R.prioritaires.map(p => { const m = byId[p.id]; return `<div class="prio" onclick="openMail('${p.id}')">${avatar(m)}<div class="t"><b>${esc(p.qui)}</b><span>${esc(p.objet)}</span></div></div>`; }).join('') : ''}
+    ${(() => { const A = W.mails.filter(m => m.avis).slice(0, 3); return A.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">DERNIERS AVIS CLIENTS</div>` + A.map(m => `<div onclick="openMail('${m.id}')" style="cursor:pointer">${avisHtml(m.avis)}</div>`).join('') : ''; })()}
+    ${(() => { const P = W.mails.filter(m => m.plus_tard); return P.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">MIS DE CÔTÉ POUR PLUS TARD (${P.length})</div>` + P.slice(0, 4).map(m => `<div class="todo" onclick="openMail('${m.id}')"><i class="mdi mdi-bookmark"></i><span><b>${esc(m.qui)}</b> — ${esc(m.objet_net)}</span></div>`).join('') : ''; })()}
     ${R.a_faire.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">ACTIONS POSSIBLES</div>` + R.a_faire.map(a => `<div class="todo" onclick="openMail('${a.id}')"><i class="mdi mdi-checkbox-blank-circle-outline"></i><span><b>${esc(a.qui)}</b> — ${esc(a.objet)}</span></div>`).join('') : ''}`;
 }
 function grpLabel(isoS){
@@ -269,10 +308,11 @@ function renderList(){
   const unread = W.mails.filter(m => m.non_lu).length;
   document.getElementById('filters').innerHTML =
     `<span class="f ${filter==='all'?'on':''}" onclick="setF('all')">Tous <em>${W.mails.length}</em></span>
+     <span class="f ${filter==='later'?'on':''}" onclick="setF('later')"><i class="mdi mdi-bookmark" style="color:#fbbf24"></i>Plus tard <em>${W.mails.filter(m => m.plus_tard).length}</em></span>
      <span class="f ${filter==='unread'?'on':''}" onclick="setF('unread')"><i class="mdi mdi-circle" style="color:#c084fc;font-size:.6rem"></i>Non lus <em>${unread}</em></span>` +
     W.categories.filter(c => counts[c.key]).map(c => `<span class="f ${filter===c.key?'on':''}" onclick="setF('${c.key}')"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(c.label)} <em>${counts[c.key]}</em></span>`).join('') +
     `<input class="search" placeholder="Rechercher…" value="${esc(q)}" oninput="q=this.value;renderList();this.focus();this.setSelectionRange(q.length,q.length)">`;
-  let L = W.mails.filter(m => filter === 'all' || (filter === 'unread' ? m.non_lu : m.cat === filter));
+  let L = W.mails.filter(m => filter === 'all' || (filter === 'unread' ? m.non_lu : filter === 'later' ? m.plus_tard : m.cat === filter));
   if (q) { const s = q.toLowerCase(); L = L.filter(m => (m.qui + ' ' + m.objet + ' ' + m.apercu + ' ' + m.expediteur).toLowerCase().includes(s)); }
   let last = null, html = '';
   for (const m of L){
@@ -281,15 +321,18 @@ function renderList(){
     html += `<div class="mail ${m.non_lu ? 'nl' : ''} ${o ? 'open' : ''}" id="m-${m.id}" onclick="toggleMail('${m.id}')">${avatar(m)}
       <div class="body"><div class="l1"><span class="who">${esc(m.qui)}</span>
         <span class="tag" style="background:${m.color}22;color:${m.color}">${esc(m.cat_label)}</span>
-        ${m.action && m.non_lu ? '<span class="tag" style="background:#fbbf2422;color:#fbbf24">À faire</span>' : ''}
+        ${m.plus_tard ? '<span class="tag" style="background:#fbbf2433;color:#fbbf24"><i class="mdi mdi-bookmark"></i> Plus tard</span>' : m.action && m.non_lu ? '<span class="tag" style="background:#fbbf2422;color:#fbbf24">À faire</span>' : ''}
         <span class="tm">${tm(m)}</span></div>
         <div class="obj">${esc(m.objet_net || m.objet)}</div>
-        ${m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
+        ${m.avis ? avisHtml(m.avis) : m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
+        ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()"><button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
         ${o ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
       </div></div>`;
   }
   document.getElementById('list').innerHTML = html || '<div class="empty">Aucun mail.</div>';
 }
+function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
+async function later(id, on){ await api('later', {id, on}); const m = W.mails.find(x => x.id === id); if (m) m.plus_tard = on ? 'maintenant' : null; renderList(); kpis(); digestCard(); }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
 function openMail(id){ show('mails'); filter = 'all'; q = ''; opened = id; renderList(); const e = document.getElementById('m-' + id); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }
@@ -317,13 +360,54 @@ function weeksCard(){
       <div class="h">${esc(d.label)}</div><div class="s">${lv ? '🌴 ' + esc(lv.kind || 'Congé') : sl.length ? esc(d.sum) + ' · ' + hm(d.minutes) : d.known ? 'Repos' : '—'}</div>
       ${sl.map(e => `<div><span class="dot" style="background:${colorOf(e.label)}"></span>${esc(e.a)} ${esc(e.label)}</div>`).join('')}</div>`; }).join('')}</div>`).join('') || '<div class="muted">Pas encore de planning relevé.</div>';
 }
+let wOff = 0, aMode = 'w';
+function wk(n){ wOff = n === 0 ? 0 : wOff + n; planGrid(); acts(); }
+document.querySelectorAll('#aseg span').forEach(x => x.onclick = () => { aMode = x.dataset.v; document.querySelectorAll('#aseg span').forEach(y => y.classList.toggle('on', y === x)); acts(); });
+function monOf(off){ const m = new Date(); m.setHours(0,0,0,0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7) + 7 * off); return m; }
+const mn = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+function planGrid(){
+  const J = W.jours || {}, mon = monOf(wOff), days = [];
+  for (let i = 0; i < 7; i++){ const x = new Date(mon); x.setDate(mon.getDate() + i); days.push(x); }
+  const end = new Date(days[6]);
+  document.getElementById('wlbl').textContent = `${mon.getDate()} ${MOIS[mon.getMonth()].slice(0,4)}. → ${end.getDate()} ${MOIS[end.getMonth()].slice(0,4)}. ${end.getFullYear()}`;
+  let a = 24 * 60, z = 0;
+  days.forEach(d => slotsOf({slots: J[iso(d)] || []}).forEach(e => { a = Math.min(a, mn(e.a)); z = Math.max(z, mn(e.z || e.a)); }));
+  if (z <= a){ a = 9 * 60; z = 19 * 60; }
+  a = Math.floor(a / 60) * 60; z = Math.ceil(z / 60) * 60;
+  const PX = window.innerWidth < 560 ? 0.55 : 0.85, H = (z - a) * PX, t = iso(new Date());
+  let html = '<div></div>' + days.map(d => { const k = iso(d), sl = slotsOf({slots: J[k] || []}), min = sl.filter(e => !/pause|déjeuner/i.test(e.label)).reduce((s, e) => s + mn(e.z) - mn(e.a), 0), lv = leaveOn(k);
+    return `<div class="gh ${k === t ? 'today' : ''}">${JOURS[d.getDay()]} ${d.getDate()}<small>${lv ? '🌴 ' + esc(lv.kind || 'Congé') : sl.length ? hm(min) : (k in J ? 'repos' : '—')}</small></div>`; }).join('');
+  html += `<div class="gtime" style="height:${H}px">` + Array.from({length: (z - a) / 60 + 1}, (_, i) => `<span style="top:${i * 60 * PX}px">${a / 60 + i}h</span>`).join('') + '</div>';
+  html += days.map(d => { const k = iso(d);
+    return `<div class="gcol ${k === t ? 'today' : ''}" style="height:${H}px">` + Array.from({length: (z - a) / 60}, (_, i) => `<div class="gline" style="top:${i * 60 * PX}px"></div>`).join('') +
+      slotsOf({slots: J[k] || []}).map(e => { const top = (mn(e.a) - a) * PX, h = Math.max(14, (mn(e.z) - mn(e.a)) * PX);
+        return `<div class="blk" style="top:${top}px;height:${h}px;background:${colorOf(e.label)}" title="${esc(e.a)}–${esc(e.z)} ${esc(e.label)}">${esc(e.label)}${h > 26 ? `<small>${esc(e.a)}–${esc(e.z)}</small>` : ''}</div>`; }).join('') + '</div>'; }).join('');
+  document.getElementById('pgrid').innerHTML = `<div class="grid">${html}</div>`;
+}
+function actRows(par){
+  const L = Object.entries(par || {}).filter(([l]) => !/pause|déjeuner/i.test(l)).sort((x, y) => y[1] - x[1]);
+  const max = Math.max(1, ...L.map(x => x[1]));
+  return L.map(([l, m]) => `<span><span class="dot" style="background:${colorOf(l)}"></span>${esc(l)}</span><div class="b"><i style="width:${m / max * 100}%;background:${colorOf(l)}"></i></div><b>${hm(m)}</b>`).join('');
+}
+function acts(){
+  const Hh = W.heures || {semaines:{}, mois:{}}, el = document.getElementById('acts');
+  if (aMode === 'w'){ const k = iso(monOf(wOff)), x = Hh.semaines[k];
+    el.innerHTML = x ? `<div class="muted" style="font-size:.8rem;margin-top:6px">Semaine du ${monOf(wOff).getDate()} ${MOIS[monOf(wOff).getMonth()]} · ${hm(x.travail)} travaillées</div><div class="act">${actRows(x.par_activite)}</div>` : '<div class="muted" style="margin-top:8px">Pas de planning pour cette semaine.</div>'; return; }
+  if (aMode === 'm'){ const d = monOf(wOff), k = iso(d).slice(0, 7), x = Hh.mois[k];
+    el.innerHTML = x ? `<div class="muted" style="font-size:.8rem;margin-top:6px">${MOIS[d.getMonth()]} ${d.getFullYear()} · ${hm(x.travail)} travaillées</div><div class="act">${actRows(x.par_activite)}</div>` : '<div class="muted" style="margin-top:8px">Pas de planning pour ce mois.</div>'; return; }
+  const labs = new Set(); Object.values(Hh.mois).forEach(x => Object.keys(x.par_activite).forEach(l => { if (!/pause|déjeuner/i.test(l)) labs.add(l); }));
+  const ms = Object.keys(Hh.mois).slice(0, 8);
+  el.innerHTML = `<div style="overflow:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:.82rem"><tr><td></td>${ms.map(m => `<td class="muted" style="text-align:right;padding:4px">${MOIS[+m.slice(5) - 1].slice(0,4)}. ${m.slice(2,4)}</td>`).join('')}</tr>
+    ${[...labs].sort().map(l => `<tr><td style="padding:4px"><span class="dot" style="background:${colorOf(l)}"></span>${esc(l)}</td>${ms.map(m => `<td style="text-align:right;padding:4px">${Hh.mois[m].par_activite[l] ? hm(Hh.mois[m].par_activite[l]) : '·'}</td>`).join('')}</tr>`).join('')}
+    <tr><td style="padding:4px"><b>Total travaillé</b></td>${ms.map(m => `<td style="text-align:right;padding:4px"><b>${hm(Hh.mois[m].travail)}</b></td>`).join('')}</tr></table></div>`;
+}
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
   const cp = b.find(x => /acquis|pay/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
   const unread = W.mails.filter(m => m.non_lu).length;
-  const S = W.salaire && W.salaire.bulletins && W.salaire.bulletins[0];
+  const S = W.salaire && W.salaire.bulletins && W.salaire.bulletins[0]; const later = W.mails.filter(m => m.plus_tard).length;
   const k = [['conges', 'Congés payés', cp ? num(cp.value) + ' j' : '—'], ['conges', 'Récup. (RCE)', rce ? String(rce.value).replace(':', 'h') : '—'],
-             ['mails', 'Mails non lus', unread], ['salaire', 'Dernier net', S && S.net ? S.net + ' €' : '—']];
+             ['mails', 'Mails non lus', unread], ['salaire', 'Dernier net', S && S.net ? Math.round(S.net) + ' €' : '—']];
   document.getElementById('kpis').innerHTML = k.map(([s, l, v]) => `<div class="kpi" onclick="show('${s}')"><span>${l}</span><b>${esc(v)}</b></div>`).join('');
   const nb = document.getElementById('nbnl'); nb.textContent = unread; nb.style.display = unread ? '' : 'none';
   const today = iso(new Date()), up = (A.requests || []).filter(r => r.end >= today && !/cancel|annul|refus/i.test((r.code||'') + r.status));
@@ -331,11 +415,20 @@ function kpis(){
   document.getElementById('nextleave').innerHTML = `<h2><i class="mdi mdi-palm-tree"></i>Prochain congé</h2>` + (n ? (() => { const d = new Date(n.start + 'T00:00'), days = Math.round((d - new Date(today + 'T00:00')) / 864e5);
     return `<b style="font-size:1.2rem">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}${n.end !== n.start ? ' → ' + new Date(n.end + 'T00:00').getDate() + ' ' + MOIS[new Date(n.end + 'T00:00').getMonth()] : ''}</b><div class="muted" style="font-size:.85rem;margin-top:3px">${esc(n.kind || 'Congé')} · ${days <= 0 ? 'en cours' : 'dans ' + days + ' jour' + (days > 1 ? 's' : '')}</div>`; })() : '<div class="muted">Aucun congé posé.</div>');
 }
+const eur = v => v == null ? '—' : Number(v).toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+function moisDe(b){ const k = ((b.periode && b.periode.startDate) || b.date || '').slice(0, 7); return k ? `${MOIS[+k.slice(5) - 1]} ${k.slice(0, 4)}` : b.date; }
 function salaireCard(){
-  const el = document.getElementById('salaire'), S = W.salaire;
-  if (!S || !S.bulletins || !S.bulletins.length){ el.innerHTML = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2><div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>Les bulletins de salaire arrivent bientôt ici, avec le contrôle de cohérence avec ton planning le 28 de chaque mois.</div>'; return; }
-  el.innerHTML = '<h2><i class="mdi mdi-cash-multiple"></i>Mes bulletins</h2>' + S.bulletins.map(b => `<div class="lv"><span><b>${esc(b.mois)}</b></span><span>${b.net ? 'Net ' + esc(b.net) + ' €' : ''}</span><span class="muted">${b.heures ? esc(b.heures) + ' h payées' : ''}</span></div>`).join('')
-    + (S.controle ? `<div style="margin-top:12px"><h2><i class="mdi mdi-scale-balance"></i>Dernier contrôle planning ↔ bulletin</h2><div style="white-space:pre-wrap;font-size:.88rem">${esc(S.controle)}</div></div>` : '');
+  const el = document.getElementById('salaire'), S = W.salaire || {}, B = S.bulletins || [];
+  let html = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2>';
+  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">CONTRÔLES PLANNING ↔ BULLETIN</div>' + S.controles.slice(0, 3).map(c => `<div class="ctl ${esc(c.statut)}"><b>${esc(c.mois)}</b> · ${c.statut === 'ok' ? '✅ Cohérent' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}</div>`).join('');
+  if (!B.length){ el.innerHTML = html + `<div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>${S.erreur ? esc(S.erreur) : 'Relevé des bulletins en cours…'}</div>`; return; }
+  html += B.map((b, i) => { const prev = B[i + 1], pg = Object.fromEntries((prev && prev.gains || []).map(g => [g.libelle, g.montant]));
+    const diff = (v, o) => o == null || v == null || Math.abs(v - o) < 0.01 ? '' : `<span class="${v > o ? 'up' : 'down'}" style="font-size:.75rem"> ${v > o ? '▲' : '▼'} ${eur(Math.abs(v - o))}</span>`;
+    return `<div class="bul"><div class="hd"><b style="font-size:1.05rem">${esc(moisDe(b))}</b><span>Net à payer <b>${eur(b.net)}</b>${prev ? diff(b.net, prev.net) : ''}</span></div>
+      <table>${(b.gains || []).filter(g => g.montant).map(g => `<tr><td>${esc(g.libelle)}</td><td class="n">${eur(g.montant)}${diff(g.montant, pg[g.libelle])}</td></tr>`).join('')}
+      ${Object.entries(b.totaux || {}).map(([k, v]) => `<tr><td class="muted">${esc(k)}</td><td class="n muted">${eur(v)}</td></tr>`).join('')}</table></div>`; }).join('');
+  html += `<div class="muted" style="font-size:.72rem;margin-top:8px">Bulletins relevés : ${esc((S.releve || '—').replace('T', ' '))}</div>`;
+  el.innerHTML = html;
 }
 show(SEC);
 function chips(){
@@ -354,7 +447,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); weeksCard(); kpis(); salaireCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */

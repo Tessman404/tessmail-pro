@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 
 def _options():
@@ -123,6 +123,9 @@ def load():
     d.setdefault("last_check", "")
     d.setdefault("last_ok", "")
     d.setdefault("last_error", "")
+    d.setdefault("avis", {})        # avis clients lus dans les mails « La voix du client »
+    d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
+    d.setdefault("controles", [])   # contrôles planning ↔ bulletin faits par Claude
     return d
 
 
@@ -164,7 +167,36 @@ def refresh(reason="programmé"):
         save(d)
     new = sum(1 for m in items if m["id"] not in old)
     log("Relevé", reason, ":", len(items), "mails,", new, "nouveaux")
+    read_avis()
     return {"ok": True, "mails": len(items), "nouveaux": new}
+
+
+def read_avis(limit=5):
+    """Lit les mails d'avis clients pas encore analysés : note + commentaire du client."""
+    with LOCK:
+        d = load()
+        todo = [m for m in d["mails"] if work.is_avis(m) and m["id"] not in d["avis"]][:limit]
+    for m in todo:
+        try:
+            a = work.parse_avis(read_mail(m["id"]))
+        except Exception as e:
+            log("Avis illisible :", e)
+            continue
+        with LOCK:
+            d = load()
+            d["avis"][m["id"]] = a
+            save(d)
+
+
+def set_later(mid, on):
+    with LOCK:
+        d = load()
+        if on:
+            d["plus_tard"][mid] = {"depuis": now_s()}
+        else:
+            d["plus_tard"].pop(mid, None)
+        save(d)
+    return {"ok": True}
 
 
 def read_mail(mid):
@@ -186,11 +218,29 @@ def read_mail(mid):
 def work_payload(public=False):
     with LOCK:
         d = load()
-    mails = [work.classify(m) for m in d["mails"][:120]]
+    mails = []
+    for m in d["mails"][:150]:
+        c = work.classify(m)
+        if m["id"] in d["avis"]:
+            c["avis"] = d["avis"][m["id"]]
+        if m["id"] in d["plus_tard"]:
+            c["plus_tard"] = d["plus_tard"][m["id"]]["depuis"]
+        mails.append(c)
     mails.sort(key=lambda m: m["iso"], reverse=True)
     plan, perr = work.fetch_planning(PLAN_KEY)
+    paie, _ = work.fetch_paie(PLAN_KEY)
+    jours = dict((paie or {}).get("planning") or {})
+    for w in (plan or {}).get("weeks", []):
+        for x in w["days"]:
+            if x.get("known"):
+                jours[x["day"]] = x["slots"]
+    P = (paie or {}).get("paie") or {}
+    bulletins = [{k: v for k, v in b.items() if k != "lignes"} for b in P.get("bulletins", [])]
     out = {"etat": _status(), "mails": mails, "resume": work.digest(mails), "categories": work.categories(),
-           "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys())}
+           "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
+           "jours": jours, "heures": work.activity_hours(jours),
+           "salaire": {"bulletins": bulletins, "releve": P.get("last_ok"), "erreur": P.get("error"),
+                       "controles": d["controles"][:12]}}
     if not public:
         out.update(cle=KEY, navigateur=BROWSER.error or None)
     return out
@@ -227,6 +277,17 @@ TOOLS = [
      "description": "Planning de travail de Thomas (Flexiplanning) : aujourd'hui, demain, semaines à venir, "
                     "et la partie Temps d'ADP (compteurs de congés, congés posés). Lecture seule.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "paie_et_planning",
+     "description": "Pour contrôler la paie de Thomas : bulletins de salaire ADP (net, brut, lignes de gains et retenues, "
+                    "texte des lignes du bulletin), planning Flexiplanning jour par jour avec les heures par activité, "
+                    "pointages ADP et congés posés, pour les mois demandés (format AAAA-MM).",
+     "inputSchema": {"type": "object", "properties": {"mois": {"type": "array", "items": {"type": "string"},
+                     "description": "Mois à fournir, ex. [\"2026-10\", \"2026-11\"]. Par défaut les 7 derniers."}}}},
+    {"name": "enregistrer_controle",
+     "description": "Enregistre dans l'appli Travail le résultat d'un contrôle planning ↔ bulletin de salaire "
+                    "(texte court en français, lisible par Thomas), pour un mois donné.",
+     "inputSchema": {"type": "object", "properties": {"mois": {"type": "string"}, "texte": {"type": "string"},
+                     "statut": {"type": "string", "enum": ["ok", "a_verifier", "erreur"]}}, "required": ["mois", "texte"]}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -273,6 +334,33 @@ def tool_call(name, args):
                 "semaines": [w for w in data.get("weeks", []) if w.get("known")][:6],
                 "adp": {k: v for k, v in (data.get("adp") or {}).items() if k in ("balances", "requests", "last_ok")},
                 "derniers_changements": (data.get("history") or [])[:10], "dernier_releve": data.get("last_ok")}
+    if name == "paie_et_planning":
+        paie, err = work.fetch_paie(PLAN_KEY)
+        if not paie:
+            raise RuntimeError(err or "Paie indisponible")
+        P = paie.get("paie") or {}
+        want = args.get("mois") or sorted({(b.get("date") or "")[:7] for b in P.get("bulletins", [])}, reverse=True)[:7]
+        heures = work.activity_hours(paie.get("planning") or {})
+        res = {"releve": P.get("last_ok"), "erreur": P.get("error"), "mois": {}}
+        for mo in want:
+            res["mois"][mo] = {
+                "bulletins": [b for b in P.get("bulletins", []) if (b.get("date") or "")[:7] == mo
+                              or ((b.get("periode") or {}).get("startDate") or "")[:7] == mo],
+                "planning": {k: v for k, v in sorted((paie.get("planning") or {}).items()) if k[:7] == mo},
+                "heures_par_activite": heures["mois"].get(mo),
+                "pointages": {k: v for k, v in sorted((P.get("pointages") or {}).items()) if k[:7] == mo},
+                "conges": [c for c in paie.get("conges") or [] if c.get("start", "")[:7] <= mo <= c.get("end", "")[:7]],
+            }
+        return res
+    if name == "enregistrer_controle":
+        with LOCK:
+            d = load()
+            d["controles"] = [c for c in d["controles"] if c.get("mois") != args.get("mois")]
+            d["controles"].insert(0, {"mois": str(args.get("mois")), "texte": str(args.get("texte"))[:6000],
+                                      "statut": args.get("statut") or "ok", "le": now_s()})
+            d["controles"] = sorted(d["controles"], key=lambda c: c["mois"], reverse=True)[:36]
+            save(d)
+        return {"ok": True}
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":
@@ -420,6 +508,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 BROWSER.call(owa.press, k, timeout=20)
             elif p == "/api/home":
                 BROWSER.call(owa.goto_mail, timeout=90)
+            elif p == "/api/later":
+                return self._send(200, set_later(str(b.get("id", "")), bool(b.get("on"))))
             elif p == "/api/read":
                 return self._send(200, {"ok": True, "texte": read_mail(str(b.get("id", "")))})
             elif p == "/api/login":
@@ -438,7 +528,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")
