@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 
 
 def _options():
@@ -195,8 +195,8 @@ def read_dates(limit=4):
     cut = (dt.datetime.now() - dt.timedelta(days=21)).isoformat()
     with LOCK:
         d = load()
-        if d.get("dates_v") != 2:            # nouvelle lecture (images, en-tête ignoré)
-            d["dates"], d["dates_v"] = {}, 2
+        if d.get("dates_v") != 3:            # nouvelle lecture (images, en-tête ignoré)
+            d["dates"], d["dates_v"] = {}, 3
             d["bodies"] = {}
             save(d)
         todo = [work.classify(m) for m in d["mails"] if m["id"] not in d["dates"] and not work.ignored(m)]

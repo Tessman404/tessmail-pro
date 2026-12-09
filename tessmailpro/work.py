@@ -291,7 +291,11 @@ def extract_dates(text, ref=None):
             if len(phrase) > 180:
                 s0 = max(0, x.start() - a - 80)
                 phrase = "…" + phrase[s0:s0 + 170].strip() + "…"
-            if re.search(r"Envoyé|De :|À :|Date de visite|UTC", phrase):
+            if re.search(r"Envoyé|De :|À ?:|Cc ?:|Date de visite|UTC|©|bloqués|\d{1,2}/\d{1,2}/\d{4} \d{1,2}:?\d{2}", phrase):
+                continue
+            words = re.findall(r"[A-Za-zÀ-ÿ']{3,}", phrase)
+            letters = sum(c.isalpha() or c.isspace() for c in phrase)
+            if len(words) < 4 or letters < 0.8 * len(phrase):      # texte illisible (lecture d'image ratée)
                 continue
             seen.add(day.isoformat())
             out.append({"date": day.isoformat(), "texte": phrase})

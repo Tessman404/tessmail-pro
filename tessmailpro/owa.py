@@ -265,8 +265,17 @@ def read(page, conv_id, folder):
         pass
     core = text.split("Transférer", 1)[-1]
     if len(core.strip()) < 200 and target:
+        # images bloquées par Outlook : les afficher (pour ce mail seulement), puis lire le corps du message
         try:
-            text += "\n" + _ocr(target)
+            show = page.get_by_text(re.compile(r"Afficher (le contenu bloqué|les images)|Show blocked content", re.I))
+            if show.count():
+                show.first.click()
+                page.wait_for_timeout(4000)
+        except Exception:
+            pass
+        try:
+            bodyel = page.locator('[aria-label="Corps du message"]')
+            text += "\n" + _ocr(bodyel.first if bodyel.count() else target)
         except Exception as e:
             log("lecture de l'image impossible :", e)
     if was_unread:
@@ -388,8 +397,12 @@ def _ocr(target):
     target.evaluate("e => e.scrollTop = 0")
     path = tempfile.mktemp(suffix=".png")
     try:
-        target.screenshot(path=path, timeout=15000)
-        r = subprocess.run(["tesseract", path, "-", "-l", "fra"], capture_output=True, text=True, timeout=60)
+        page = target.page
+        page.set_viewport_size({"width": 1280, "height": 2400})     # tout le mail visible d'un coup
+        page.wait_for_timeout(1500)
+        target.screenshot(path=path, timeout=20000)
+        page.set_viewport_size({"width": 1280, "height": 800})
+        r = subprocess.run(["tesseract", path, "-", "-l", "fra", "--psm", "4"], capture_output=True, text=True, timeout=90)
         return r.stdout
     finally:
         try:
