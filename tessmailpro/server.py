@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.14.6"
+VERSION = "0.14.7"
 
 
 def _options():

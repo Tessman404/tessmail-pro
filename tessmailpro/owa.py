@@ -805,10 +805,12 @@ def vg_explore(page, email, password, chemins=None):
             if ch.startswith("#") or ch.startswith("/"):
                 vp.goto(VG_URL + ch.lstrip("/"), wait_until="domcontentloaded", timeout=90000)
             elif ch.startswith("clic:"):
+                vp.wait_for_timeout(5000)
                 t = ch[5:].strip()
                 vp.keyboard.press("Escape")
-                vp.evaluate("""t => { const els = [...document.querySelectorAll('span,a,button,li,div,p')].filter(e => (e.innerText || '').trim() === t);
-                    const e = els[0]; if (!e) throw new Error('introuvable : ' + t);
+                vp.evaluate("""t => { const n = x => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const els = [...document.querySelectorAll('span,a,button,li,div,p,h1,h2,h3,h4,h5,h6')].filter(e => n(e.innerText).includes(n(t)));
+                    els.sort((a, b) => n(a.innerText).length - n(b.innerText).length); const e = els[0]; if (!e) throw new Error('introuvable : ' + t);
                     (e.closest('a,button,[role=button],li') || e).click(); }""", t)
             vp.wait_for_timeout(7000)
             name = "vg_%d.png" % i
