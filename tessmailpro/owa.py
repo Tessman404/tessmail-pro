@@ -49,7 +49,9 @@ def parse_item(raw, folder):
     titles = [t for t in raw["titles"] if t]
     date = next((t for t in titles if re.search(r"\d{1,2}/\d{1,2}/\d{4}", t)), "")
     sender = next((t for t in titles if t != date), "")
-    lines = list(raw["lines"])
+    # retire les icônes d'Outlook (pièce jointe, importance…) qui arrivent comme des caractères seuls
+    lines = [re.sub(r"[\ue000-\uf8ff\u25a0-\u25ff]", "", l).strip() for l in raw["lines"]]
+    lines = [l for l in lines if re.search(r"\w", l)]
     while lines and len(lines[0]) <= 2:       # initiales de l'avatar
         lines.pop(0)
     name = ""

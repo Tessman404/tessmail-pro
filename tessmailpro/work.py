@@ -84,6 +84,10 @@ def classify(m):
     if cat is None or (who and cat[0] in ("interne", "autres")):
         cat = CAT_EQUIPE if who else (cat or CAT_AUTRES)
     w = when(m)
+    clean = lambda x: re.sub(r"[\ue000-\uf8ff\u25a0-\u25ff]", "", x or "").strip()
+    m = dict(m, objet=clean(m.get("objet")), nom=clean(m.get("nom")))
+    if m["nom"] and not re.search(r"\w", m["nom"]):
+        m["nom"] = ""
     obj = re.sub(r"^(TR|RE|Fwd?|TR ?:|RE ?:)\s*:\s*", "", m.get("objet", ""), flags=re.I).strip()
     if m.get("nom") and obj.startswith(m["nom"]):
         obj = obj[len(m["nom"]):].strip()
@@ -118,7 +122,7 @@ def digest(mails):
     t = [m for m in mails if is_today(m)]
     unread = [m for m in mails if m.get("non_lu")]
     prio = [m for m in mails if m["prio"] and (m.get("non_lu") or is_today(m))][:5]
-    actions = [m for m in mails if m["action"] and m.get("non_lu") and m["cat"] not in ("securite",)][:5]
+    actions = [m for m in mails if m["action"] and m.get("non_lu") and m["cat"] in ("equipe", "clients", "formation")][:5]
     parts = []
     if t:
         parts.append(f"{len(t)} mail{'s' if len(t) > 1 else ''} aujourd'hui")

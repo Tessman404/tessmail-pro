@@ -185,7 +185,7 @@ function weekCard(){
 function adpCard(){
   const el = document.getElementById('adp'), A = W.planning && W.planning.adp;
   if (!A || !A.configured){ el.innerHTML = '<h2><i class="mdi mdi-palm-tree"></i>Congés (ADP)</h2><div class="muted">ADP non relevé.</div>'; return; }
-  const INFO = [[/acquis(?!.*cours)|^cp|pay/i, 'Congés payés', 1], [/en cours/i, 'CP en cours d’acquisition', 2], [/r\.?c\.?e/i, 'Récupération (RCE)', 3], [/anciennet/i, 'Ancienneté', 4]];
+  const INFO = [[/en cours/i, 'CP en cours d’acquisition', 2], [/acquis|^cp|pay/i, 'Congés payés', 1], [/r\.?c\.?e/i, 'Récupération (RCE)', 3], [/anciennet/i, 'Ancienneté', 4]];
   const cards = (A.balances || []).map(b => {
     const m = INFO.find(i => i[0].test(b.name)) || [null, b.name, 9];
     const big = /hour|heure/i.test(b.unit) ? String(b.value).replace(':', 'h') : num(b.value) + ' j';
