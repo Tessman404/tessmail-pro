@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.12.2"
+VERSION = "0.13.0"
 
 
 def _options():
@@ -129,6 +129,7 @@ def load():
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("capinfo", {"editions": [], "textes": {}, "resumes": {}, "periodes": [], "last_ok": "", "error": ""})
     d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
     d.setdefault("vus", [])         # mails « lus » retirés du résumé
     d.setdefault("taches", {})      # tâches récurrentes faites : {"activite_mensuelle": {"2026-12": "2026-12-03 10:12"}}
@@ -180,6 +181,7 @@ def refresh(reason="programmé"):
     read_lancements()
     refresh_agenda()
     refresh_teams()
+    refresh_capinfo()
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -216,6 +218,37 @@ def read_lancements(limit=2):
             d = load()
             d["lancements"][m["id"]] = res
             save(d)
+
+
+def refresh_capinfo(force=False):
+    """Une fois par jour : liste des Cap Info et texte des nouvelles éditions."""
+    with LOCK:
+        c = load()["capinfo"]
+    if not force and c.get("last_ok", "")[:10] == now_s()[:10]:
+        return
+    try:
+        eds = BROWSER.call(owa.capinfo_list, 8, timeout=200)
+        new = [x for x in eds if str(x["e"]) not in c.get("textes", {})][:3]
+        textes = {}
+        for x in new:
+            textes[str(x["e"])] = BROWSER.call(owa.capinfo_read, x["e"], timeout=300)
+    except Exception as e:
+        log("Cap Info :", e)
+        with LOCK:
+            d = load()
+            d["capinfo"]["error"] = str(e)
+            save(d)
+        return
+    with LOCK:
+        d = load()
+        ci = d["capinfo"]
+        ci["editions"] = eds
+        ci["textes"].update(textes)
+        keep = {str(x["e"]) for x in eds}
+        ci["textes"] = {k: v for k, v in ci["textes"].items() if k in keep}
+        ci["last_ok"], ci["error"] = now_s(), ""
+        save(d)
+    log("Cap Info :", len(eds), "éditions,", len(textes), "nouvelle(s)")
 
 
 def refresh_teams():
@@ -436,7 +469,11 @@ def work_payload(public=False):
     taches = [dict(t, mois=mois, fait=d["taches"].get(t["id"], {}).get(mois),
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    ci = d["capinfo"]
+    capinfo = {"editions": [dict(x, resume=ci["resumes"].get(str(x["e"])), lu=str(x["e"]) in ci["textes"]) for x in ci["editions"]],
+               "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
+               "last_ok": ci["last_ok"], "error": ci["error"]}
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours),
@@ -499,6 +536,19 @@ TOOLS = [
     {"name": "teams_lire",
      "description": "Derniers messages d'une conversation Teams (nom exact venant de teams_conversations). Attention : Teams la marque alors comme lue.",
      "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}}, "required": ["nom"]}},
+    {"name": "capinfo_liste",
+     "description": "Éditions du Cap Info (actualité commerciale hebdo de l'intranet Orange Store) relevées par le mini PC, avec celles déjà résumées.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "capinfo_lire",
+     "description": "Texte complet d'une édition du Cap Info (rubriques Le mot de…, Business, Vie du magasin, Check-list DM).",
+     "inputSchema": {"type": "object", "properties": {"e": {"type": "integer", "description": "Numéro d'édition (champ e de capinfo_liste)"}}, "required": ["e"]}},
+    {"name": "enregistrer_capinfo",
+     "description": "Enregistre dans l'appli Travail le résumé d'une édition du Cap Info et ses périodes commerciales. "
+                    "periodes : liste d'objets {marque (Apple, Samsung, Google, FSM, Accessoires, Orange, Pro, Divertissement…), "
+                    "operation, debut AAAA-MM-JJ, fin AAAA-MM-JJ (ou vide), details}. Les périodes de cette édition remplacent "
+                    "celles déjà enregistrées pour la même édition.",
+     "inputSchema": {"type": "object", "properties": {"e": {"type": "integer"}, "resume": {"type": "string"},
+                     "periodes": {"type": "array", "items": {"type": "object"}}}, "required": ["e", "resume"]}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -581,6 +631,36 @@ def tool_call(name, args):
             return load()["teams"]
     if name == "teams_lire":
         return {"nom": args.get("nom"), "messages": BROWSER.call(owa.teams_read, str(args.get("nom") or ""), timeout=120)}
+    if name == "capinfo_liste":
+        with LOCK:
+            ci = load()["capinfo"]
+        return {"editions": [dict(x, texte_disponible=str(x["e"]) in ci["textes"], resume_fait=str(x["e"]) in ci["resumes"]) for x in ci["editions"]],
+                "last_ok": ci["last_ok"], "erreur": ci["error"]}
+    if name == "capinfo_lire":
+        e = str(int(args.get("e")))
+        with LOCK:
+            t = load()["capinfo"]["textes"].get(e)
+        if not t:
+            t = BROWSER.call(owa.capinfo_read, int(e), timeout=300)
+            with LOCK:
+                d = load()
+                d["capinfo"]["textes"][e] = t
+                save(d)
+        return {"e": int(e), "rubriques": t}
+    if name == "enregistrer_capinfo":
+        e = str(int(args.get("e")))
+        per = []
+        for p in args.get("periodes") or []:
+            if isinstance(p, dict) and p.get("operation"):
+                per.append({"marque": str(p.get("marque") or "Autre")[:40], "operation": str(p["operation"])[:200],
+                            "debut": str(p.get("debut") or "")[:10], "fin": str(p.get("fin") or "")[:10],
+                            "details": str(p.get("details") or "")[:600], "e": int(e)})
+        with LOCK:
+            d = load()
+            d["capinfo"]["resumes"][e] = {"texte": str(args.get("resume"))[:8000], "le": now_s()}
+            d["capinfo"]["periodes"] = [p for p in d["capinfo"]["periodes"] if str(p.get("e")) != e] + per
+            save(d)
+        return {"ok": True, "periodes": len(per)}
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":

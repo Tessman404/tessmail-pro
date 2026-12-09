@@ -145,6 +145,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <a data-s="accueil" class="on"><i class="mdi mdi-home-variant"></i>Résumé</a>
     <a data-s="planning"><i class="mdi mdi-calendar-month"></i>Planning</a>
     <a data-s="agenda"><i class="mdi mdi-calendar-star"></i>Agenda</a>
+    <a data-s="capinfo"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
     <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
@@ -187,6 +188,11 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
+
+  <section class="sec" id="s-capinfo">
+    <div class="card"><div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-timeline"></i>Périodes commerciales</h2><div class="filters" id="capf" style="margin:0"></div></div><div id="capgantt"></div><div id="capper"></div></div>
+    <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</h2><div id="caped"></div></div>
+  </section>
 
   <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
 
@@ -493,6 +499,37 @@ function lancementCard(){
   el.style.display = '';
   el.innerHTML = `<h2><i class="mdi mdi-rocket-launch-outline"></i>${esc(m.objet_net)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— ${esc(m.qui)}, ${tm(m)}</span></h2>` + lancementHtml(m.lancement);
 }
+const BRAND = {apple:'#e5e7eb', samsung:'#60a5fa', google:'#34d399', fsm:'#fbbf24', accessoires:'#f472b6', orange:'#fb923c', pro:'#a78bfa', divertissement:'#f87171', reconditionné:'#86efac'};
+const brandCol = b => BRAND[(b || '').toLowerCase()] || '#94a3b8';
+let capF = 'all', capOpen = null;
+function dfr(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}`; }
+function capCard(){
+  const C = W.capinfo || {editions: [], periodes: []}, today = iso(new Date());
+  const P = C.periodes.filter(p => !p.fin || p.fin >= today);
+  const brands = [...new Set(P.map(p => p.marque))].sort();
+  document.getElementById('capf').innerHTML = `<span class="f ${capF === 'all' ? 'on' : ''}" onclick="capF='all';capCard()">Toutes <em>${P.length}</em></span>` +
+    brands.map(b => `<span class="f ${capF === b ? 'on' : ''}" onclick="capF=${JSON.stringify(b).replace(/"/g, '&quot;')};capCard()"><span class="dot" style="background:${brandCol(b)}"></span>${esc(b)} <em>${P.filter(p => p.marque === b).length}</em></span>`).join('');
+  const L = P.filter(p => capF === 'all' || p.marque === capF);
+  // frise des 6 prochaines semaines
+  const t0 = new Date(today + 'T00:00'), span = 42, pos = k => Math.max(0, Math.min(span, (new Date(k + 'T00:00') - t0) / 864e5)) / span * 100;
+  let g = '<div style="position:relative;margin:12px 0 4px;padding-top:16px">';
+  for (let w = 0; w <= 6; w++){ const d = new Date(t0); d.setDate(d.getDate() + w * 7); g += `<span class="muted" style="position:absolute;top:0;left:${w / 6 * 100}%;font-size:.65rem;transform:translateX(${w === 6 ? '-100%' : w ? '-50%' : '0'})">${d.getDate()}/${d.getMonth() + 1}</span>`; }
+  g += L.slice(0, 18).map(p => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100;
+    return `<div style="position:relative;height:20px;margin:3px 0;background:rgba(255,255,255,.03);border-radius:6px"><div title="${esc(p.operation)}" style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}cc;color:#0d0a17;font-size:.68rem;font-weight:600;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.marque)} · ${esc(p.operation)}</div></div>`; }).join('') + '</div>';
+  document.getElementById('capgantt').innerHTML = L.length ? g : '';
+  const enCours = L.filter(p => !p.debut || p.debut <= today), avenir = L.filter(p => p.debut && p.debut > today);
+  const row = p => { const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null;
+    return `<div class="todo" style="padding:8px 10px;margin-top:6px;border-radius:10px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}12;cursor:default">
+      <span style="flex:1"><span class="tag" style="background:${brandCol(p.marque)}33;color:${brandCol(p.marque)}">${esc(p.marque)}</span> <b>${esc(p.operation)}</b>
+      <span class="muted" style="display:block;font-size:.8rem">${p.debut ? 'du ' + dfr(p.debut) : ''}${p.fin ? ' au ' + dfr(p.fin) : ''}${left != null && left >= 0 && (!p.debut || p.debut <= today) ? ` · encore ${left} jour${left > 1 ? 's' : ''}` : ''}</span>
+      ${p.details ? `<span style="display:block;font-size:.82rem;margin-top:3px">${esc(p.details)}</span>` : ''}</span></div>`; };
+  document.getElementById('capper').innerHTML = (enCours.length ? '<div class="grp">En cours</div>' + enCours.map(row).join('') : '') + (avenir.length ? '<div class="grp">À venir</div>' + avenir.map(row).join('') : '') || '<div class="muted">Aucune période commerciale enregistrée pour l’instant.</div>';
+  document.getElementById('caped').innerHTML = (C.editions || []).map((x, i) => { const o = capOpen === x.e || (capOpen === null && i === 0);
+    return `<div class="mail ${o ? 'open' : ''}" onclick="capOpen = ${o ? -1 : x.e}; capCard()"><div class="av" style="background:#fb923c"><i class="mdi mdi-newspaper-variant" style="font-size:1.1rem"></i></div>
+      <div class="body"><div class="l1"><span class="who">${esc(x.titre)}</span><span class="tm">${esc(x.date)}</span></div>
+      ${o ? (x.resume ? `<div style="white-space:pre-wrap;font-size:.88rem;margin-top:6px;line-height:1.5">${esc(x.resume.texte)}</div>` : '<div class="muted" style="margin-top:6px">Résumé pas encore fait.</div>') : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
+      </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''}</div>`;
+}
 function tachesCard(){
   const T = W.taches || [], el = document.getElementById('taches');
   el.style.display = T.length ? '' : 'none';
@@ -594,7 +631,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */

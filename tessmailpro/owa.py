@@ -666,3 +666,55 @@ def teams_send(page, email, message):
     tp.wait_for_timeout(3000)
     _teams_neutral(tp)
     return True
+
+
+# ---------------------------------------------------------------- Cap Info (intranet SharePoint, même compte Microsoft)
+CAP_BASE = "https://orangestore.sharepoint.com/Sites/Intranet/Pages/"
+CAP_TABS = {1: "Le mot de …", 2: "Business", 3: "Vie du magasin", 4: "Check-list DM"}
+
+
+def _cap_page(page):
+    cp = page.context.new_page()
+    return cp
+
+
+def capinfo_list(page, n=8):
+    """Dernières éditions du Cap Info : [{e, titre, date}]."""
+    cp = _cap_page(page)
+    try:
+        cp.goto(CAP_BASE + "capinfo-archives.aspx", wait_until="domcontentloaded", timeout=90000)
+        try:
+            cp.wait_for_selector("li a[href*='capinfo.aspx']", state="attached", timeout=60000)
+        except Exception:
+            if "login" in cp.url or "microsoftonline" in cp.url:
+                raise NeedLogin("L'intranet demande une connexion")
+            raise
+        rows = cp.evaluate("""() => [...document.querySelectorAll("li a[href*='capinfo.aspx']")].map(a => {
+            const li = a.closest('li'); const m = (a.getAttribute('href') || '').match(/[?&]E=(\\d+)/);
+            return {e: m ? +m[1] : null, titre: a.innerText.trim(), date: (li ? li.innerText.split(':')[0] : '').trim()}; })""")
+    finally:
+        cp.close()
+    seen, out = set(), []
+    for r in rows:
+        if r["e"] and r["e"] not in seen:
+            seen.add(r["e"])
+            out.append(r)
+    return sorted(out, key=lambda r: -r["e"])[:n]
+
+
+def capinfo_read(page, e):
+    """Texte des 4 rubriques d'une édition du Cap Info."""
+    cp = _cap_page(page)
+    out = {}
+    try:
+        for r, name in CAP_TABS.items():
+            cp.goto(CAP_BASE + "capinfo.aspx?E=%d&R=%d" % (int(e), r), wait_until="domcontentloaded", timeout=90000)
+            cp.wait_for_timeout(5000)
+            txt = cp.locator("body").inner_text(timeout=20000)
+            # retire le menu et le bas de page
+            txt = txt.split("Imprimer\nPartager", 1)[-1]
+            txt = re.split(r"\nActiver le mode plus accessible", txt)[0]
+            out[name] = re.sub(r"\n{3,}", "\n\n", txt).strip()[:20000]
+    finally:
+        cp.close()
+    return out
