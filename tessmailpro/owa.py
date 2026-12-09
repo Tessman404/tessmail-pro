@@ -751,3 +751,67 @@ def capinfo_read(page, e, images=True):
         cp.close()
     out["_images"] = imgs
     return out
+
+
+# ---------- Ventes Gagnantes ----------
+VG_URL = "https://www.ventes-gagnantes.com/"
+_VG = {"page": None}
+
+
+def _vg_login(vp, email, password):
+    vp.goto(VG_URL + "#/fil-info/", wait_until="domcontentloaded", timeout=90000)
+    vp.wait_for_timeout(5000)
+    if "login" not in vp.url:
+        return
+    if not email or not password:
+        raise NeedLogin("Identifiant ou mot de passe Ventes Gagnantes manquant dans la configuration")
+    em = vp.locator("input[type=email], input[name*=mail i], input[placeholder*=mail i]").first
+    em.fill(email)
+    vp.get_by_text(re.compile(r"^\s*Valider\s*$", re.I)).first.click()
+    vp.wait_for_timeout(3000)
+    pw = vp.locator("input[type=password]").first
+    pw.wait_for(timeout=20000)
+    pw.fill(password)
+    btn = vp.get_by_text(re.compile(r"^\s*(Valider|Se connecter|Connexion)\s*$", re.I))
+    if btn.count():
+        btn.first.click()
+    else:
+        pw.press("Enter")
+    vp.wait_for_timeout(8000)
+    if "login" in vp.url:
+        raise NeedLogin("Connexion Ventes Gagnantes refusée : " + vp.inner_text("body")[:300])
+
+
+def vg_explore(page, email, password, chemins=None):
+    """Explore Ventes Gagnantes : texte de chaque page, réponses JSON de l'API et captures (dans capimg/vg_*.png)."""
+    vp = _VG["page"]
+    if vp is None or vp.is_closed():
+        vp = page.context.new_page()
+        _VG["page"] = vp
+    api = []
+
+    def on_resp(r):
+        try:
+            if "ventes-gagnantes" in r.url and "json" in (r.headers.get("content-type") or ""):
+                api.append({"url": r.url[:300], "status": r.status, "extrait": r.text()[:1500]})
+        except Exception:
+            pass
+    vp.on("response", on_resp)
+    try:
+        _vg_login(vp, email, password)
+        out = []
+        os.makedirs(CAP_IMG_DIR, exist_ok=True)
+        for i, ch in enumerate(chemins or ["#/fil-info/"]):
+            if ch.startswith("#") or ch.startswith("/"):
+                vp.goto(VG_URL + ch.lstrip("/"), wait_until="domcontentloaded", timeout=90000)
+            vp.wait_for_timeout(7000)
+            name = "vg_%d.png" % i
+            try:
+                vp.screenshot(path=os.path.join(CAP_IMG_DIR, name), full_page=True)
+            except Exception:
+                name = ""
+            links = vp.eval_on_selector_all("a[href]", "els => els.map(e => (e.innerText||'').trim().slice(0,40) + ' -> ' + e.getAttribute('href')).filter(x => x.includes('#'))")
+            out.append({"chemin": ch, "url": vp.url, "texte": vp.inner_text("body")[:6000], "capture": name, "liens": links[:80]})
+        return {"pages": out, "api": api[:40]}
+    finally:
+        vp.remove_listener("response", on_resp)
