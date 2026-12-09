@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.13.2"
+VERSION = "0.13.3"
 
 
 def _options():
@@ -224,8 +224,14 @@ def refresh_capinfo(force=False):
     """Une fois par jour : liste des Cap Info et texte des nouvelles éditions."""
     with LOCK:
         c = load()["capinfo"]
-    if not force and c.get("last_ok", "")[:10] == now_s()[:10] and c.get("editions"):
-        return
+    if not force:
+        t = dt.datetime.now()
+        last = c.get("last_ok", "")
+        jeudi = (t.date() - dt.timedelta(days=(t.weekday() - 3) % 7)).isoformat()     # dernier jeudi (ou aujourd'hui)
+        # relevé le jeudi soir ; s'il a échoué, le vendredi ; sinon rien (sauf si jamais relevé)
+        due = (t.weekday() == 3 and t.hour >= 19) or (t.weekday() == 4 and last[:10] < jeudi)
+        if c.get("editions") and (not due or last[:10] == t.date().isoformat() and not c.get("error")):
+            return
     try:
         eds = BROWSER.call(owa.capinfo_list, 8, timeout=200)
         if not eds:
