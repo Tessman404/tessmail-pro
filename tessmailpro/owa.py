@@ -806,7 +806,10 @@ def vg_explore(page, email, password, chemins=None):
                 vp.goto(VG_URL + ch.lstrip("/"), wait_until="domcontentloaded", timeout=90000)
             elif ch.startswith("clic:"):
                 t = ch[5:].strip()
-                vp.get_by_text(t, exact=False).first.click(timeout=15000)
+                vp.keyboard.press("Escape")
+                vp.evaluate("""t => { const els = [...document.querySelectorAll('span,a,button,li,div,p')].filter(e => (e.innerText || '').trim() === t);
+                    const e = els[0]; if (!e) throw new Error('introuvable : ' + t);
+                    (e.closest('a,button,[role=button],li') || e).click(); }""", t)
             vp.wait_for_timeout(7000)
             name = "vg_%d.png" % i
             try:
