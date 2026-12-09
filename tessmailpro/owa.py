@@ -968,7 +968,26 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
 _WEB = {"page": None}
 
 
-def web_explore(page, url, etapes=None, attente=45):
+def _sap_login(wp, email, password):
+    """Page de connexion SAP (accounts.ondemand.com) : identifiants de la configuration."""
+    if "accounts.ondemand.com" not in wp.url:
+        return
+    if not email or not password:
+        raise NeedLogin("Identifiant / mot de passe Focus absents de la configuration")
+    u = wp.locator("input[type=email], input[name=j_username], #j_username").first
+    u.fill(email)
+    pw = wp.locator("input[type=password]").first
+    if not pw.is_visible():
+        u.press("Enter")
+        wp.wait_for_timeout(3000)
+    pw.fill(password)
+    pw.press("Enter")
+    wp.wait_for_timeout(15000)
+    if "accounts.ondemand.com" in wp.url:
+        raise NeedLogin("Connexion Focus refusée : " + wp.inner_text("body")[:200])
+
+
+def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
     """Ouvre url dans un onglet du mini PC (même profil, donc même connexion Microsoft), suit les étapes
     (« clic:Texte », « attendre:N », « touche:Enter », « saisir:texte »), renvoie texte, appels réseau et captures (capimg/0_9_N.png)."""
     wp = _WEB["page"]
@@ -988,6 +1007,9 @@ def web_explore(page, url, etapes=None, attente=45):
     try:
         if url:
             wp.goto(url, wait_until="domcontentloaded", timeout=120000)
+            wp.wait_for_timeout(8000)
+            if "accounts.ondemand.com" in wp.url:
+                _sap_login(wp, *ident)
         wp.wait_for_timeout(int(attente) * 1000)
         etapes = list(etapes or []) + ["texte"]
         os.makedirs(CAP_IMG_DIR, exist_ok=True)

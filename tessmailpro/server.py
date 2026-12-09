@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.15.8"
+VERSION = "0.15.9"
 
 
 def _options():
@@ -874,7 +874,9 @@ def tool_call(name, args):
         u = str(args.get("url") or "")
         if u and not re.match(r"https://([a-z0-9-]+\.)*(hcs\.cloud\.sap|sharepoint\.com|ventes-gagnantes\.com|cloud\.microsoft|office\.com|microsoftonline\.com)/", u):
             return {"ok": False, "error": "Adresse non autorisée"}
-        return BROWSER.call(owa.web_explore, u, list(args.get("etapes") or [])[:12], int(args.get("attente") or 45), timeout=900)
+        o = _options()
+        return BROWSER.call(owa.web_explore, u, list(args.get("etapes") or [])[:12], int(args.get("attente") or 45),
+                            ((o.get("focus_identifiant") or "").strip(), o.get("focus_mot_de_passe") or ""), timeout=900)
     if name == "ventes_gagnantes_api":
         o = _options()
         return BROWSER.call(owa.vg_api, (o.get("ventes_gagnantes_identifiant") or "").strip(),
