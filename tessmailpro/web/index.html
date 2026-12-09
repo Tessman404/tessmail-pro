@@ -286,7 +286,7 @@ function adpCard(){
   const up = (A.requests || []).filter(r => r.end >= today && !/cancel|annul/i.test((r.code||'') + r.status)).slice(0, 5);
   el.innerHTML = `<h2><i class="mdi mdi-palm-tree"></i>Congés (ADP)</h2><div class="cpts">${cards || '<span class="muted">—</span>'}</div>
     <div style="margin-top:10px">${up.length ? up.map(r => `<div class="lv"><span>${jr(r.start)}${r.end !== r.start ? ' → ' + jr(r.end) : ''}</span><span class="muted">${esc(r.kind || 'Congé')}</span><span>${st(r)}</span></div>`).join('') : '<div class="muted" style="font-size:.85rem">Aucun congé posé à venir.</div>'}</div>
-    <div class="muted" style="font-size:.72rem;margin-top:6px">ADP relevé : ${esc((A.last_ok || '—').replace('T', ' '))}</div>`;
+    <div class="muted" style="font-size:.72rem;margin-top:6px">ADP relevé : ${esc(frDT(A.last_ok))}</div>`;
 }
 function histCard(){
   const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 3);
@@ -477,7 +477,7 @@ function agendaCard(){
   let last = null, html = '<h2><i class="mdi mdi-calendar-star"></i>Événements à venir</h2>';
   for (const e of A.events){ if (e.jour !== last){ const d = new Date(e.jour + 'T00:00'); html += `<div class="grp">${e.jour === iso(new Date()) ? 'Aujourd’hui' : JL[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]}</div>`; last = e.jour; } html += evRow(e); }
   if (!A.events.length) html += '<div class="muted">Aucun événement à venir.</div>';
-  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Calendrier Outlook relevé : ${esc(A.last_ok || '—')}${A.error ? ' · ' + esc(A.error) : ''}</div>`;
+  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Calendrier Outlook relevé : ${esc(frDT(A.last_ok))}${A.error ? ' · ' + esc(A.error) : ''}</div>`;
   el.innerHTML = html;
   const alerts = A.events.filter(e => e.type === 'agenda' && !e.annule && e.planning && ((['absent', 'partiel', 'repos'].includes(e.planning.etat)) || (e.planning.etat === 'conge' && PREVENIR.test(e.titre))) && !(e.prevenu && Object.keys(e.prevenu).length) && daysTo(e.jour) <= 30);
   const nx = A.events.slice(0, 4);
@@ -523,7 +523,7 @@ function teamsCard(){
       </div></div>`;
   }
   if (!T.chats.length) html += `<div class="muted">${T.error ? esc(T.error) : 'Relevé de Teams en cours…'}</div>`;
-  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Teams relevé : ${esc(T.last_ok || '—')}</div>`;
+  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Teams relevé : ${esc(frDT(T.last_ok))}</div>`;
   el.innerHTML = html;
 }
 function teamsMsgs(L){
@@ -573,15 +573,16 @@ function salaireCard(){
     return `<div class="bul"><div class="hd"><b style="font-size:1.05rem">${esc(moisDe(b))}</b><span>Net à payer <b>${eur(b.net)}</b>${prev ? diff(b.net, prev.net) : ''}</span></div>
       <table>${(b.gains || []).filter(g => g.montant).map(g => `<tr><td>${esc(g.libelle)}</td><td class="n">${eur(g.montant)}${diff(g.montant, pg[g.libelle])}</td></tr>`).join('')}
       ${Object.entries(b.totaux || {}).map(([k, v]) => `<tr><td class="muted">${esc(k)}</td><td class="n muted">${eur(v)}</td></tr>`).join('')}</table></div>`; }).join('');
-  html += `<div class="muted" style="font-size:.72rem;margin-top:8px">Bulletins relevés : ${esc((S.releve || '—').replace('T', ' '))}</div>`;
+  html += `<div class="muted" style="font-size:.72rem;margin-top:8px">Bulletins relevés : ${esc(frDT(S.releve))}</div>`;
   el.innerHTML = html;
 }
 show(SEC);
+function frDT(x){ const m = String(x || '').match(/(\d{4})-(\d{2})-(\d{2})[T ]?(\d{2}:\d{2})?/); return m ? `${m[3]}/${m[2]}${m[4] ? ' ' + m[4] : ''}` : '—'; }
 function chips(){
   const e = W.etat, P = W.planning;
   const c = [[!e.erreur, 'mdi-email-check-outline', e.erreur ? 'Mails : à reconnecter' : 'Mails ' + (e.dernier_releve_reussi || '').slice(11)],
-             [!!P && !P.last_error, 'mdi-calendar-check', P ? 'Planning ' + String(P.last_ok || '—').replace('T', ' ').slice(5, 16) : 'Planning indisponible'],
-             [!!(P && P.adp && P.adp.last_ok && !P.adp.error), 'mdi-palm-tree', 'ADP ' + (P && P.adp && P.adp.last_ok ? String(P.adp.last_ok).slice(5, 16).replace('T', ' ') : '—')]];
+             [!!P && !P.last_error, 'mdi-calendar-check', P ? 'Planning ' + frDT(P.last_ok) : 'Planning indisponible'],
+             [!!(P && P.adp && P.adp.last_ok && !P.adp.error), 'mdi-palm-tree', 'ADP ' + frDT(P && P.adp && P.adp.last_ok)]];
   document.getElementById('chips').innerHTML = c.map(([ok, i, t]) => `<span class="chip ${ok ? 'ok' : 'ko'}"><i class="mdi ${i}"></i>${esc(t)}</span>`).join('');
   if (e.erreur) document.getElementById('chips').innerHTML += `<span class="chip ko" title="${esc(e.erreur)}"><i class="mdi mdi-alert"></i>${esc(e.erreur.slice(0, 60))}</span>`;
 }
