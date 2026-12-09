@@ -190,7 +190,9 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
   <section class="sec" id="s-capinfo">
-    <div class="card"><div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-timeline"></i>Périodes commerciales</h2><div class="filters" id="capf" style="margin:0"></div></div><div id="capgantt"></div><div id="capper"></div></div>
+    <div class="card"><div class="row"><input class="t" id="capq" placeholder="🔎 Rechercher dans le Cap Info (ex. enceintes, ODR, iPhone, taux 0…)" oninput="capSearch(this.value)"></div><div id="capres"></div></div>
+    <div class="card" style="margin-top:12px" id="captitres"></div>
+    <div class="card" style="margin-top:12px"><div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-tag-multiple-outline"></i>Offres et périodes par marque</h2><div class="filters" id="capf" style="margin:0"></div></div><div id="capper"></div><div id="capgantt"></div></div>
     <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</h2><div id="caped"></div></div>
   </section>
 
@@ -328,12 +330,13 @@ function renderList(){
   const counts = {}; W.mails.forEach(m => counts[m.cat] = (counts[m.cat] || 0) + 1);
   const unread = W.mails.filter(m => m.non_lu).length;
   document.getElementById('filters').innerHTML =
-    `<span class="f ${filter==='all'?'on':''}" onclick="setF('all')">Tous <em>${W.mails.length}</em></span>
+    `<span class="f ${filter==='all'?'on':''}" onclick="setF('all')">Tous <em>${W.mails.filter(m => !m.vu).length}</em></span>
      <span class="f ${filter==='later'?'on':''}" onclick="setF('later')"><i class="mdi mdi-bookmark" style="color:#fbbf24"></i>Plus tard <em>${W.mails.filter(m => m.plus_tard).length}</em></span>
      <span class="f ${filter==='unread'?'on':''}" onclick="setF('unread')"><i class="mdi mdi-circle" style="color:#c084fc;font-size:.6rem"></i>Non lus <em>${unread}</em></span>` +
     W.categories.filter(c => counts[c.key]).map(c => `<span class="f ${filter===c.key?'on':''}" onclick="setF('${c.key}')"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(c.label)} <em>${counts[c.key]}</em></span>`).join('') +
+    `<span class="f ${filter==='lus'?'on':''}" onclick="setF('lus')"><i class="mdi mdi-check-all"></i>Lus <em>${W.mails.filter(m => m.vu).length}</em></span>` +
     `<input class="search" placeholder="Rechercher…" value="${esc(q)}" oninput="q=this.value;renderList();this.focus();this.setSelectionRange(q.length,q.length)">`;
-  let L = W.mails.filter(m => filter === 'all' || (filter === 'unread' ? m.non_lu : filter === 'later' ? m.plus_tard : m.cat === filter));
+  let L = W.mails.filter(m => filter === 'lus' ? m.vu : !m.vu && (filter === 'all' || (filter === 'unread' ? m.non_lu : filter === 'later' ? m.plus_tard : m.cat === filter)));
   if (q) { const s = q.toLowerCase(); L = L.filter(m => (m.qui + ' ' + m.objet + ' ' + m.apercu + ' ' + m.expediteur).toLowerCase().includes(s)); }
   let last = null, html = '';
   for (const m of L){
@@ -346,7 +349,7 @@ function renderList(){
         <span class="tm">${tm(m)}</span></div>
         <div class="obj">${m.pj ? '<i class="mdi mdi-paperclip" title="Pièce jointe" style="color:#c4b5fd"></i> ' : ''}${esc(m.objet_net || m.objet)}</div>
         ${m.avis ? avisHtml(m.avis) : m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
-        ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()">${m.non_lu ? `<button class="btn alt" onclick="markRead('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Marquer comme lu dans Outlook</button>` : ''}<button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
+        ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()">${!m.vu ? `<button class="btn" onclick="vu('${m.id}', this)"><i class="mdi mdi-check"></i>Lu</button>` : ''}<button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
         ${o && m.lancement ? `<div style="margin-top:8px">${lancementHtml(m.lancement)}</div>` : ''}${o && !m.lancement ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
       </div></div>`;
   }
@@ -355,7 +358,7 @@ function renderList(){
 function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
 async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m) m.non_lu = false; } renderList(); kpis(); }
 async function ctl(mois, traite){ await api('ctl', {mois, traite}); const c = (W.salaire.controles || []).find(x => x.mois === mois); if (c) c.traite = traite ? 'maintenant' : null; salaireCard(); }
-async function vu(id, b){ b.disabled = true; W.resume.prioritaires = W.resume.prioritaires.filter(p => p.id !== id); const m = W.mails.find(x => x.id === id); if (m){ m.vu = true; m.non_lu = false; } digestCard(); kpis(); renderList(); api('vu', {id}); }
+async function vu(id, b){ b.disabled = true; W.resume.prioritaires = W.resume.prioritaires.filter(p => p.id !== id); const m = W.mails.find(x => x.id === id); if (m){ m.vu = true; m.non_lu = false; } digestCard(); kpis(); renderList(); lancementCard(); api('vu', {id}); }
 async function later(id, on){ await api('later', {id, on}); const m = W.mails.find(x => x.id === id); if (m) m.plus_tard = on ? 'maintenant' : null; renderList(); kpis(); digestCard(); }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
@@ -494,41 +497,63 @@ function lancementHtml(L){
     ${p.points && p.points.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + p.points.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<div class="muted">Pas de texte lisible dans ce fichier.</div>'}</div>`).join('');
 }
 function lancementCard(){
-  const m = W.mails.find(x => x.lancement), el = document.getElementById('lancement');
+  const m = W.mails.find(x => x.lancement && !x.vu), el = document.getElementById('lancement');
   if (!m){ el.style.display = 'none'; return; }
   el.style.display = '';
-  el.innerHTML = `<h2><i class="mdi mdi-rocket-launch-outline"></i>${esc(m.objet_net)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— ${esc(m.qui)}, ${tm(m)}</span></h2>` + lancementHtml(m.lancement);
+  el.innerHTML = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-rocket-launch-outline"></i>${esc(m.objet_net)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— ${esc(m.qui)}, ${tm(m)}</span></h2>
+    <button class="btn alt" style="padding:5px 10px;font-size:.8rem" onclick="vu('${m.id}', this)"><i class="mdi mdi-check"></i>Lu</button></div>` + lancementHtml(m.lancement);
 }
 const BRAND = {apple:'#e5e7eb', samsung:'#60a5fa', google:'#34d399', fsm:'#fbbf24', accessoires:'#f472b6', orange:'#fb923c', pro:'#a78bfa', divertissement:'#f87171', reconditionné:'#86efac'};
 const brandCol = b => BRAND[(b || '').toLowerCase()] || '#94a3b8';
 let capF = 'all', capOpen = null;
 function dfr(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}`; }
+let capT = null;
+async function capSearch(q){
+  clearTimeout(capT); capT = setTimeout(async () => {
+    const el = document.getElementById('capres');
+    if (q.trim().length < 2){ el.innerHTML = ''; return; }
+    const r = await fetch(B + '/api/capsearch?q=' + encodeURIComponent(q)).then(x => x.json());
+    const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+    el.innerHTML = (r.res || []).length ? r.res.map(x => `<div class="todo" style="cursor:default;padding:8px 0;border-bottom:1px solid var(--line)"><i class="mdi ${x.type === 'periode' ? 'mdi-tag-outline' : x.type === 'titre' ? 'mdi-format-title' : 'mdi-text'}"></i>
+      <span><b>${esc(x.titre)}</b> <span class="muted" style="font-size:.75rem">${esc(x.date || '')}</span><br><span style="font-size:.84rem">${esc(x.extrait).replace(re, '<mark style="background:#c084fc55;color:#fff">$1</mark>')}</span></span></div>`).join('') : '<div class="muted" style="margin-top:8px">Rien trouvé.</div>';
+  }, 300);
+}
+function capImg(id){ return `<a href="${B}/capimg/${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${B}/capimg/${id}" loading="lazy" style="max-width:100%;max-height:260px;border-radius:10px;margin-top:6px;display:block"></a>`; }
 function capCard(){
   const C = W.capinfo || {editions: [], periodes: []}, today = iso(new Date());
+  // gros titres (éditions récentes)
+  const TT = []; (C.editions || []).forEach(x => ((x.resume && x.resume.titres) || []).forEach(t => TT.push(Object.assign({date: x.date}, t))));
+  document.getElementById('captitres').innerHTML = '<h2><i class="mdi mdi-bullhorn-outline"></i>Gros titres</h2>' + (TT.length ? TT.slice(0, 20).map(t => `<div class="todo" style="cursor:default;padding:7px 0;border-bottom:1px solid var(--line)">
+      <span class="dot" style="background:${brandCol(t.marque)};margin-top:6px"></span><span><b>${esc(t.titre)}</b>${t.marque ? ` <span class="tag" style="background:${brandCol(t.marque)}33;color:${brandCol(t.marque)}">${esc(t.marque)}</span>` : ''} <span class="muted" style="font-size:.72rem">${esc(t.date)}</span>${t.detail ? `<br><span style="font-size:.84rem">${esc(t.detail)}</span>` : ''}</span></div>`).join('') : '<div class="muted">Pas encore de gros titres : ils arrivent avec le prochain résumé.</div>');
   const P = C.periodes.filter(p => !p.fin || p.fin >= today);
-  const brands = [...new Set(P.map(p => p.marque))].sort();
+  const brands = [...new Set(P.map(p => p.marque))].sort((a, b) => (a === 'Apple' ? -1 : b === 'Apple' ? 1 : a.localeCompare(b)));
+  if (capF !== 'all' && !brands.includes(capF)) capF = 'all';
   document.getElementById('capf').innerHTML = `<span class="f ${capF === 'all' ? 'on' : ''}" onclick="capF='all';capCard()">Toutes <em>${P.length}</em></span>` +
     brands.map(b => `<span class="f ${capF === b ? 'on' : ''}" onclick="capF=${JSON.stringify(b).replace(/"/g, '&quot;')};capCard()"><span class="dot" style="background:${brandCol(b)}"></span>${esc(b)} <em>${P.filter(p => p.marque === b).length}</em></span>`).join('');
   const L = P.filter(p => capF === 'all' || p.marque === capF);
-  // frise des 6 prochaines semaines
   const t0 = new Date(today + 'T00:00'), span = 42, pos = k => Math.max(0, Math.min(span, (new Date(k + 'T00:00') - t0) / 864e5)) / span * 100;
-  let g = '<div style="position:relative;margin:12px 0 4px;padding-top:16px">';
+  let g = '<div class="grp">Frise des 6 prochaines semaines</div><div style="position:relative;margin:6px 0 4px;padding-top:16px">';
   for (let w = 0; w <= 6; w++){ const d = new Date(t0); d.setDate(d.getDate() + w * 7); g += `<span class="muted" style="position:absolute;top:0;left:${w / 6 * 100}%;font-size:.65rem;transform:translateX(${w === 6 ? '-100%' : w ? '-50%' : '0'})">${d.getDate()}/${d.getMonth() + 1}</span>`; }
-  g += L.slice(0, 18).map(p => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100;
+  g += L.filter(p => p.debut || p.fin).slice(0, 18).map(p => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100;
     return `<div style="position:relative;height:20px;margin:3px 0;background:rgba(255,255,255,.03);border-radius:6px"><div title="${esc(p.operation)}" style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}cc;color:#0d0a17;font-size:.68rem;font-weight:600;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.marque)} · ${esc(p.operation)}</div></div>`; }).join('') + '</div>';
-  document.getElementById('capgantt').innerHTML = L.length ? g : '';
+  document.getElementById('capgantt').innerHTML = L.some(p => p.debut || p.fin) ? g : '';
   const enCours = L.filter(p => !p.debut || p.debut <= today), avenir = L.filter(p => p.debut && p.debut > today);
+  const blk = (lab, v, ico) => v ? `<div style="margin-top:5px;font-size:.84rem"><i class="mdi ${ico}" style="color:#c4b5fd"></i> <b>${lab} :</b> ${esc(v)}</div>` : '';
   const row = p => { const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null;
-    return `<div class="todo" style="padding:8px 10px;margin-top:6px;border-radius:10px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}12;cursor:default">
-      <span style="flex:1"><span class="tag" style="background:${brandCol(p.marque)}33;color:${brandCol(p.marque)}">${esc(p.marque)}</span> <b>${esc(p.operation)}</b>
+    return `<div style="padding:10px 12px;margin-top:8px;border-radius:12px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}12">
+      <span class="tag" style="background:${brandCol(p.marque)}33;color:${brandCol(p.marque)}">${esc(p.marque)}</span> <b>${esc(p.operation)}</b>
       <span class="muted" style="display:block;font-size:.8rem">${p.debut ? 'du ' + dfr(p.debut) : ''}${p.fin ? ' au ' + dfr(p.fin) : ''}${left != null && left >= 0 && (!p.debut || p.debut <= today) ? ` · encore ${left} jour${left > 1 ? 's' : ''}` : ''}</span>
-      ${p.details ? `<span style="display:block;font-size:.82rem;margin-top:3px">${esc(p.details)}</span>` : ''}</span></div>`; };
-  document.getElementById('capper').innerHTML = (enCours.length ? '<div class="grp">En cours</div>' + enCours.map(row).join('') : '') + (avenir.length ? '<div class="grp">À venir</div>' + avenir.map(row).join('') : '') || '<div class="muted">Aucune période commerciale enregistrée pour l’instant.</div>';
+      ${p.details ? `<div style="font-size:.85rem;margin-top:4px">${esc(p.details)}</div>` : ''}
+      ${blk('Mécanique', p.mecanique, 'mdi-cog-outline')}${blk('Ventes associées', p.concomitances, 'mdi-link-variant')}${blk('Exemple', p.exemples, 'mdi-calculator-variant-outline')}
+      ${(p.images || []).map(capImg).join('')}</div>`; };
+  document.getElementById('capper').innerHTML = (enCours.length ? '<div class="grp">En cours</div>' + enCours.map(row).join('') : '') + (avenir.length ? '<div class="grp">À venir</div>' + avenir.map(row).join('') : '') || '<div class="muted">Aucune offre enregistrée pour l’instant.</div>';
   document.getElementById('caped').innerHTML = (C.editions || []).map((x, i) => { const o = capOpen === x.e || (capOpen === null && i === 0);
     return `<div class="mail ${o ? 'open' : ''}" onclick="capOpen = ${o ? -1 : x.e}; capCard()"><div class="av" style="background:#fb923c"><i class="mdi mdi-newspaper-variant" style="font-size:1.1rem"></i></div>
       <div class="body"><div class="l1"><span class="who">${esc(x.titre)}</span><span class="tm">${esc(x.date)}</span></div>
-      ${o ? (x.resume ? `<div style="white-space:pre-wrap;font-size:.88rem;margin-top:6px;line-height:1.5">${esc(x.resume.texte)}</div>` : '<div class="muted" style="margin-top:6px">Résumé pas encore fait.</div>') : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
-      </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''}</div>`;
+      ${o ? (x.resume ? `<div style="white-space:pre-wrap;font-size:.88rem;margin-top:6px;line-height:1.5">${esc(x.resume.texte)}</div>` : '<div class="muted" style="margin-top:6px">Résumé pas encore fait.</div>')
+          + ((x.images || []).length ? `<div class="grp">Visuels (${x.images.length})</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">${x.images.map(im => `<div><a href="${B}/capimg/${im.id}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${B}/capimg/${im.id}" loading="lazy" style="width:100%;border-radius:8px"></a><div class="muted" style="font-size:.7rem">${esc(im.titre || im.alt || '')}</div></div>`).join('')}</div>` : '')
+        : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
+      </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''} · les Cap Info de plus de 4 semaines sont effacés, sauf si une offre court encore.</div>`;
 }
 function tachesCard(){
   const T = W.taches || [], el = document.getElementById('taches');

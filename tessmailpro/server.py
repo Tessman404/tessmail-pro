@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.13.3"
+VERSION = "0.14.0"
 
 
 def _options():
@@ -220,6 +220,73 @@ def read_lancements(limit=2):
             save(d)
 
 
+_MOIS_CI = {m: i + 1 for i, m in enumerate(["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+                                              "septembre", "octobre", "novembre", "décembre"])}
+
+
+def ed_date(x):
+    m = re.search(r"(\d{1,2})\s+(\w+)\s+(\d{4})", x.get("date", "") + " " + x.get("titre", ""))
+    try:
+        return dt.date(int(m.group(3)), _MOIS_CI[m.group(2).lower()], int(m.group(1))) if m else None
+    except (KeyError, ValueError):
+        return None
+
+
+def cap_cleanup(ci):
+    """Garde 4 semaines de Cap Info, plus les éditions dont une période commerciale est encore en cours."""
+    today = dt.date.today()
+    iso_t = today.isoformat()
+    dates = {str(x["e"]): ed_date(x) for x in ci.get("editions", [])}
+    def alive(p):
+        if p.get("fin"):
+            return p["fin"] >= iso_t
+        d0 = dates.get(str(p.get("e")))
+        return d0 is None or (today - d0).days <= 56
+    ci["periodes"] = [p for p in ci.get("periodes", []) if alive(p)]
+    live_e = {str(p.get("e")) for p in ci["periodes"]}
+    keep = {e for e, d0 in dates.items() if d0 is None or (today - d0).days <= 28 or e in live_e}
+    ci["editions"] = [x for x in ci.get("editions", []) if str(x["e"]) in keep]
+    for key in ("textes", "resumes"):
+        ci[key] = {k: v for k, v in ci.get(key, {}).items() if k in keep}
+    try:
+        for f in os.listdir(owa.CAP_IMG_DIR):
+            if f.split("_")[0] not in keep:
+                os.remove(os.path.join(owa.CAP_IMG_DIR, f))
+    except OSError:
+        pass
+    return ci
+
+
+def cap_search(q):
+    q = (q or "").strip().lower()
+    if len(q) < 2:
+        return []
+    with LOCK:
+        ci = load()["capinfo"]
+    eds = {str(x["e"]): x for x in ci["editions"]}
+    res = []
+    def snip(t):
+        i = t.lower().find(q)
+        a = max(0, i - 90)
+        return ("…" if a else "") + t[a:i + len(q) + 140].replace("\n", " ") + "…"
+    for p in ci["periodes"]:
+        blob = " ".join(str(p.get(k) or "") for k in ("marque", "operation", "details", "mecanique", "exemples", "concomitances"))
+        if q in blob.lower():
+            res.append({"type": "periode", "e": p.get("e"), "titre": f'{p.get("marque")} · {p.get("operation")}', "extrait": snip(blob), "date": eds.get(str(p.get("e")), {}).get("date", "")})
+    for e, r in ci["resumes"].items():
+        for t in r.get("titres") or []:
+            blob = (t.get("titre") or "") + " " + (t.get("detail") or "")
+            if q in blob.lower():
+                res.append({"type": "titre", "e": int(e), "titre": t.get("titre"), "extrait": snip(blob), "date": eds.get(e, {}).get("date", "")})
+    for e, tx in ci["textes"].items():
+        for rub, t in tx.items():
+            if rub.startswith("_") or not isinstance(t, str):
+                continue
+            if q in t.lower():
+                res.append({"type": "texte", "e": int(e), "titre": f'Cap Info du {eds.get(e, {}).get("date", e)} · {rub}', "extrait": snip(t), "date": eds.get(e, {}).get("date", "")})
+    return res[:40]
+
+
 def refresh_capinfo(force=False):
     """Une fois par jour : liste des Cap Info et texte des nouvelles éditions."""
     with LOCK:
@@ -255,6 +322,7 @@ def refresh_capinfo(force=False):
         keep = {str(x["e"]) for x in eds}
         ci["textes"] = {k: v for k, v in ci["textes"].items() if k in keep}
         ci["last_ok"], ci["error"] = now_s(), ""
+        cap_cleanup(ci)
         save(d)
     log("Cap Info :", len(eds), "éditions,", len(textes), "nouvelle(s)")
 
@@ -478,7 +546,8 @@ def work_payload(public=False):
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
     ci = d["capinfo"]
-    capinfo = {"editions": [dict(x, resume=ci["resumes"].get(str(x["e"])), lu=str(x["e"]) in ci["textes"]) for x in ci["editions"]],
+    capinfo = {"editions": [dict(x, resume=ci["resumes"].get(str(x["e"])), lu=str(x["e"]) in ci["textes"],
+                                 images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
     out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
@@ -549,13 +618,18 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "capinfo_lire",
      "description": "Texte complet d'une édition du Cap Info (rubriques Le mot de…, Business, Vie du magasin, Check-list DM).",
-     "inputSchema": {"type": "object", "properties": {"e": {"type": "integer", "description": "Numéro d'édition (champ e de capinfo_liste)"}}, "required": ["e"]}},
+     "inputSchema": {"type": "object", "properties": {"e": {"type": "integer", "description": "Numéro d'édition (champ e de capinfo_liste)"},
+                     "rafraichir": {"type": "boolean", "description": "Relire la page sur l'intranet"}}, "required": ["e"]}},
     {"name": "enregistrer_capinfo",
-     "description": "Enregistre dans l'appli Travail le résumé d'une édition du Cap Info et ses périodes commerciales. "
-                    "periodes : liste d'objets {marque (Apple, Samsung, Google, FSM, Accessoires, Orange, Pro, Divertissement…), "
-                    "operation, debut AAAA-MM-JJ, fin AAAA-MM-JJ (ou vide), details}. Les périodes de cette édition remplacent "
-                    "celles déjà enregistrées pour la même édition.",
+     "description": "Enregistre dans l'appli Travail le résumé d'une édition du Cap Info. resume : texte court. "
+                    "titres : gros titres de la semaine [{titre, detail, marque}] (toutes les petites infos importantes, ex. retour en stock). "
+                    "periodes : offres et périodes commerciales [{marque (Apple, Samsung, Google, Xiaomi, FSM, Accessoires, Orange, Pro, "
+                    "Divertissement, Reconditionné…), operation, debut AAAA-MM-JJ, fin AAAA-MM-JJ ou vide, details, mecanique (comment "
+                    "l'offre fonctionne : remise, ODR, codes, conditions), concomitances (achats associés : téléphone + montre, écouteurs, "
+                    "accessoires, forfait…), exemples (cas chiffrés concrets), images (ids d'images de capinfo_lire)}]. "
+                    "Remplace ce qui était enregistré pour la même édition.",
      "inputSchema": {"type": "object", "properties": {"e": {"type": "integer"}, "resume": {"type": "string"},
+                     "titres": {"type": "array", "items": {"type": "object"}},
                      "periodes": {"type": "array", "items": {"type": "object"}}}, "required": ["e", "resume"]}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
@@ -648,7 +722,7 @@ def tool_call(name, args):
         e = str(int(args.get("e")))
         with LOCK:
             t = load()["capinfo"]["textes"].get(e)
-        if not t:
+        if not t or args.get("rafraichir") or "_images" not in t:
             t = BROWSER.call(owa.capinfo_read, int(e), timeout=300)
             with LOCK:
                 d = load()
@@ -657,18 +731,24 @@ def tool_call(name, args):
         return {"e": int(e), "rubriques": t}
     if name == "enregistrer_capinfo":
         e = str(int(args.get("e")))
+        txt = lambda v, n: str(v or "")[:n]
         per = []
         for p in args.get("periodes") or []:
             if isinstance(p, dict) and p.get("operation"):
-                per.append({"marque": str(p.get("marque") or "Autre")[:40], "operation": str(p["operation"])[:200],
-                            "debut": str(p.get("debut") or "")[:10], "fin": str(p.get("fin") or "")[:10],
-                            "details": str(p.get("details") or "")[:600], "e": int(e)})
+                per.append({"marque": txt(p.get("marque") or "Autre", 40), "operation": txt(p["operation"], 200),
+                            "debut": txt(p.get("debut"), 10), "fin": txt(p.get("fin"), 10), "details": txt(p.get("details"), 800),
+                            "mecanique": txt(p.get("mecanique"), 1200), "concomitances": txt(p.get("concomitances"), 1200),
+                            "exemples": txt(p.get("exemples"), 1200),
+                            "images": [str(i)[:40] for i in (p.get("images") or [])][:4], "e": int(e)})
+        titres = [{"titre": txt(t.get("titre"), 160), "detail": txt(t.get("detail"), 500), "marque": txt(t.get("marque"), 40)}
+                  for t in (args.get("titres") or []) if isinstance(t, dict) and t.get("titre")]
         with LOCK:
             d = load()
-            d["capinfo"]["resumes"][e] = {"texte": str(args.get("resume"))[:8000], "le": now_s()}
+            d["capinfo"]["resumes"][e] = {"texte": txt(args.get("resume"), 8000), "titres": titres[:25], "le": now_s()}
             d["capinfo"]["periodes"] = [p for p in d["capinfo"]["periodes"] if str(p.get("e")) != e] + per
+            cap_cleanup(d["capinfo"])
             save(d)
-        return {"ok": True, "periodes": len(per)}
+        return {"ok": True, "periodes": len(per), "titres": len(titres)}
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":
@@ -793,6 +873,11 @@ class PageHandler(BaseHTTPRequestHandler):
         if p in ("/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):
             with open(os.path.join(BASE, "web", p[1:]), "rb") as f:
                 return self._send(200, f.read(), "image/png")
+        if p == "/api/capsearch":
+            from urllib.parse import parse_qs
+            return self._send(200, {"res": cap_search((parse_qs(urlparse(self.path).query).get("q") or [""])[0])})
+        if p.startswith("/capimg/"):
+            return self._capimg(p)
         if p == "/api/pay-raw":
             return self._send(200, work.fetch_pay_raw(PLAN_KEY) or {})
         if p == "/api/screen":
@@ -801,6 +886,16 @@ class PageHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._send(503, {"ok": False, "error": str(e)})
         self._send(404, {"ok": False})
+
+    def _capimg(self, p):
+        f = p.split("/")[-1]
+        if not re.fullmatch(r"\d+_\d+_\d+\.(jpg|png|gif)", f):
+            return self._send(404, {"ok": False})
+        try:
+            with open(os.path.join(owa.CAP_IMG_DIR, f), "rb") as fh:
+                return self._send(200, fh.read(), "image/" + ("jpeg" if f.endswith("jpg") else f.rsplit(".", 1)[1]))
+        except OSError:
+            return self._send(404, {"ok": False})
 
     def do_POST(self):
         if not self._allowed():
@@ -858,7 +953,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

@@ -136,6 +136,19 @@ def make_handler(ctx):
                 return self._send(200, html, "text/html; charset=utf-8")
             if p == "/api/work":
                 return self._send(200, ctx["work_payload"](public=True))
+            if p == "/api/capsearch":
+                from urllib.parse import parse_qs
+                return self._send(200, {"res": ctx["capsearch"]((parse_qs(urlparse(self.path).query).get("q") or [""])[0])})
+            if p.startswith("/capimg/"):
+                import re as _re
+                f = p.split("/")[-1]
+                if _re.fullmatch(r"\d+_\d+_\d+\.(jpg|png|gif)", f):
+                    try:
+                        with open(os.path.join(ctx["capimg_dir"], f), "rb") as fh:
+                            return self._send(200, fh.read(), "image/" + ("jpeg" if f.endswith("jpg") else f.rsplit(".", 1)[1]))
+                    except OSError:
+                        pass
+                return self._send(404, {"ok": False})
             self._send(404, {"ok": False})
 
         def do_POST(self):

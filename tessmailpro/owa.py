@@ -707,19 +707,47 @@ def capinfo_list(page, n=8):
     return sorted(out, key=lambda r: -r["e"])[:n]
 
 
-def capinfo_read(page, e):
-    """Texte des 4 rubriques d'une édition du Cap Info."""
+CAP_IMG_DIR = os.path.join(DATA, "capimg")
+IMG_JS = """() => { const out = []; const heads = [...document.querySelectorAll('h1,h2,h3,h4,strong,b')];
+  for (const im of document.querySelectorAll('img')) {
+    if ((im.naturalWidth || im.width) < 220 || (im.naturalHeight || im.height) < 120) continue;
+    let t = ''; for (const h of heads) { if (h.compareDocumentPosition(im) & Node.DOCUMENT_POSITION_FOLLOWING) { const x = h.innerText.trim(); if (x.length > 3) t = x; } }
+    out.push({src: im.currentSrc || im.src, alt: (im.alt || '').trim(), titre: t.slice(0, 120)}); }
+  return out; }"""
+
+
+def capinfo_read(page, e, images=True):
+    """Texte des 4 rubriques d'une édition du Cap Info, et ses images (gardées sur le mini PC)."""
     cp = _cap_page(page)
-    out = {}
+    out, imgs = {}, []
+    os.makedirs(CAP_IMG_DIR, exist_ok=True)
     try:
         for r, name in CAP_TABS.items():
             cp.goto(CAP_BASE + "capinfo.aspx?E=%d&R=%d" % (int(e), r), wait_until="domcontentloaded", timeout=90000)
             cp.wait_for_timeout(5000)
+            # fait défiler pour charger les images
+            for _ in range(8):
+                cp.mouse.wheel(0, 2500)
+                cp.wait_for_timeout(400)
             txt = cp.locator("body").inner_text(timeout=20000)
-            # retire le menu et le bas de page
             txt = txt.split("Imprimer\nPartager", 1)[-1]
             txt = re.split(r"\nActiver le mode plus accessible", txt)[0]
             out[name] = re.sub(r"\n{3,}", "\n\n", txt).strip()[:20000]
+            if images and r in (2, 3):
+                for im in cp.evaluate(IMG_JS)[:30]:
+                    try:
+                        resp = cp.request.get(im["src"], timeout=30000)
+                        body = resp.body() if resp.ok else b""
+                        if len(body) < 9000:
+                            continue
+                        ext = ".png" if body[:4] == b"\x89PNG" else ".gif" if body[:3] == b"GIF" else ".jpg"
+                        iid = "%d_%d_%d" % (int(e), r, len(imgs))
+                        with open(os.path.join(CAP_IMG_DIR, iid + ext), "wb") as f:
+                            f.write(body)
+                        imgs.append({"id": iid + ext, "rubrique": name, "titre": im["titre"], "alt": im["alt"]})
+                    except Exception as ex:
+                        log("image Cap Info :", ex)
     finally:
         cp.close()
+    out["_images"] = imgs
     return out
