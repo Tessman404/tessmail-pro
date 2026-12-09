@@ -190,10 +190,10 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
   <section class="sec" id="s-capinfo">
-    <div class="card" style="margin-bottom:12px"><h2><i class="mdi mdi-chart-timeline"></i>Frise des offres — 6 prochaines semaines <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(touche une barre pour les dates)</span></h2><div id="capgantt"></div></div>
+    <div class="card" style="margin-bottom:12px"><h2><i class="mdi mdi-chart-timeline"></i>Frise des offres — 6 prochaines semaines <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(touche une barre pour les dates)</span></h2><div class="filters" id="capf" style="margin:0 0 6px"></div><div id="capgantt"></div></div>
     <div class="card"><div class="row"><input class="t" id="capq" placeholder="🔎 Rechercher dans le Cap Info (ex. enceintes, ODR, iPhone, taux 0…)" oninput="capSearch(this.value)"></div><div id="capres"></div></div>
     <div class="card" style="margin-top:12px" id="captitres"></div>
-    <div class="card" style="margin-top:12px"><div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-tag-multiple-outline"></i>Offres et périodes par marque</h2><div class="filters" id="capf" style="margin:0"></div></div><div id="capper"></div></div>
+    <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-tag-multiple-outline"></i>Offres et périodes par marque</h2><div id="capper"></div></div>
     <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</h2><div id="caped"></div></div>
   </section>
 
@@ -520,12 +520,19 @@ async function capSearch(q){
       <span><b>${esc(x.titre)}</b> <span class="muted" style="font-size:.75rem">${esc(x.date || '')}</span><br><span style="font-size:.84rem">${esc(x.extrait).replace(re, '<mark style="background:#c084fc55;color:#fff">$1</mark>')}</span></span></div>`).join('') : '<div class="muted" style="margin-top:8px">Rien trouvé.</div>';
   }, 300);
 }
-function capImg(id){ return `<a href="${B}/capimg/${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${B}/capimg/${id}" loading="lazy" style="max-width:100%;max-height:260px;border-radius:10px;margin-top:6px;display:block"></a>`; }
+function capImg(id){
+  const [f, c] = String(id).split('@'), u = `${B}/capimg/${f}`;
+  if (!c) return `<a href="${u}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${u}" loading="lazy" style="max-width:100%;max-height:260px;border-radius:10px;margin-top:6px;display:block"></a>`;
+  const [x, y, w, h] = c.split(',').map(Number);
+  return `<a href="${u}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:block;max-width:340px;margin-top:6px"><div style="position:relative;overflow:hidden;border-radius:10px;aspect-ratio:${(w / h).toFixed(3)};background:#fff">
+    <img src="${u}" loading="lazy" data-c="${w},${h}" onload="cropFit(this)" style="position:absolute;width:${(10000 / w).toFixed(2)}%;left:-${(x / w * 100).toFixed(2)}%;top:-${(y / h * 100).toFixed(2)}%;max-width:none"></div></a>`;
+}
+function cropFit(img){ const [w, h] = img.dataset.c.split(',').map(Number); img.parentNode.style.aspectRatio = ((w * img.naturalWidth) / (h * img.naturalHeight)).toFixed(3); }
 function capCard(){
   const C = W.capinfo || {editions: [], periodes: []}, today = iso(new Date());
   // gros titres (éditions récentes)
   const TT = []; (C.editions || []).forEach(x => ((x.resume && x.resume.titres) || []).forEach(t => TT.push(Object.assign({date: x.date}, t))));
-  document.getElementById('captitres').innerHTML = '<h2><i class="mdi mdi-bullhorn-outline"></i>Gros titres</h2>' + (TT.length ? TT.filter(t => !t.fin || t.fin >= today).slice(0, 25).map(t => `<div class="todo" style="cursor:default;padding:7px 0;border-bottom:1px solid var(--line)">
+  document.getElementById('captitres').innerHTML = '<h2><i class="mdi mdi-bullhorn-outline"></i>Gros titres</h2>' + (TT.length ? TT.filter(t => (!t.fin || t.fin >= today) && (capF === 'all' || t.marque === capF)).slice(0, 25).map(t => `<div class="todo" style="cursor:default;padding:7px 0;border-bottom:1px solid var(--line)">
       <span class="dot" style="background:${brandCol(t.marque)};margin-top:6px"></span><span><b>${esc(t.titre)}</b>${t.marque ? ` <span class="tag" style="background:${brandCol(t.marque)}33;color:${brandCol(t.marque)}">${esc(t.marque)}</span>` : ''} <span class="muted" style="font-size:.72rem">${esc(t.date)}</span>${t.offre || t.fin ? `<br><span style="font-size:.78rem;font-weight:600;color:${t.fin ? (t.fin < today ? '#f87171' : '#fbbf24') : '#94a3b8'}"><i class="mdi mdi-calendar-end"></i> ${t.fin ? (t.fin < today ? 'Terminé le ' : 'Jusqu’au ') + dfr(t.fin) : 'Date de fin non précisée dans le Cap Info'}</span>` : ''}${t.detail ? `<br><span style="font-size:.84rem">${esc(t.detail)}</span>` : ''}${(t.images || []).map(capImg).join('')}</span></div>`).join('') : '<div class="muted">Pas encore de gros titres : ils arrivent avec le prochain résumé.</div>');
   const P = C.periodes.filter(p => !p.fin || p.fin >= today);
   const brands = [...new Set(P.map(p => p.marque))].sort((a, b) => (a === 'Apple' ? -1 : b === 'Apple' ? 1 : a.localeCompare(b)));
