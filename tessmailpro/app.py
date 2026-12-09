@@ -165,7 +165,7 @@ def make_handler(ctx):
                 if p == "/api/vu":
                     return self._send(200, ctx["vu"](str(b.get("id", ""))))
                 if p == "/api/teams-read":
-                    return self._send(200, {"ok": True, "texte": ctx["teams_read"](str(b.get("nom", "")))})
+                    return self._send(200, {"ok": True, "messages": ctx["teams_read"](str(b.get("nom", "")))})
                 if p == "/api/teams-send":
                     return self._send(200, ctx["teams_send"](str(b.get("email", "")), str(b.get("message", ""))))
                 if p == "/api/tache":

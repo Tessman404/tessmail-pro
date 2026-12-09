@@ -158,7 +158,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
       <div class="card wk" id="week"></div>
     </div>
     <div class="main">
-      <div class="col"><div class="card digest" id="digest"></div></div>
+      <div class="col"><div class="card" id="lancement" style="display:none"></div><div class="card digest" id="digest"></div></div>
       <div class="col">
         <div class="card" id="taches"></div>
         <div class="card" id="nextev"></div>
@@ -341,7 +341,7 @@ function renderList(){
         <div class="obj">${m.pj ? '<i class="mdi mdi-paperclip" title="Pièce jointe" style="color:#c4b5fd"></i> ' : ''}${esc(m.objet_net || m.objet)}</div>
         ${m.avis ? avisHtml(m.avis) : m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
         ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()">${m.non_lu ? `<button class="btn alt" onclick="markRead('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Marquer comme lu dans Outlook</button>` : ''}<button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
-        ${o ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
+        ${o && m.lancement ? `<div style="margin-top:8px">${lancementHtml(m.lancement)}</div>` : ''}${o && !m.lancement ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
       </div></div>`;
   }
   document.getElementById('list').innerHTML = html || '<div class="empty">Aucun mail.</div>';
@@ -483,6 +483,16 @@ function agendaCard(){
   const nx = A.events.slice(0, 4);
   document.getElementById('nextev').innerHTML = (alerts.length ? `<h2 style="color:#f87171"><i class="mdi mdi-alert"></i>Réunions à signaler (${alerts.length})</h2>` + alerts.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}</div>` + evRow(e); }).join('') + '<div style="height:12px"></div>' : '') + '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
 }
+function lancementHtml(L){
+  return `<div style="font-size:.9rem;line-height:1.5">${esc(L.texte).replace(/\n/g, '<br>')}</div>` + (L.pj || []).map(p => `<div class="avis" style="background:rgba(192,132,252,.08);border-color:rgba(192,132,252,.3)"><b><i class="mdi mdi-paperclip"></i> ${esc(p.nom)}</b>
+    ${p.points && p.points.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + p.points.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<div class="muted">Pas de texte lisible dans ce fichier.</div>'}</div>`).join('');
+}
+function lancementCard(){
+  const m = W.mails.find(x => x.lancement), el = document.getElementById('lancement');
+  if (!m){ el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.innerHTML = `<h2><i class="mdi mdi-rocket-launch-outline"></i>${esc(m.objet_net)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— ${esc(m.qui)}, ${tm(m)}</span></h2>` + lancementHtml(m.lancement);
+}
 function tachesCard(){
   const T = W.taches || [], el = document.getElementById('taches');
   el.style.display = T.length ? '' : 'none';
@@ -498,23 +508,32 @@ let teamsOpen = null, teamsTxt = {};
 function teamsCard(){
   const T = W.teams || {chats: []}, el = document.getElementById('teams'), nl = T.chats.filter(c => c.non_lu).length;
   const nb = document.getElementById('nbteams'); nb.textContent = nl; nb.style.display = nl ? '' : 'none';
-  let last = null, html = `<div class="wnav" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0"><i class="mdi mdi-microsoft-teams"></i>Conversations Teams</h2>
+  let last = null, html = `<div class="wnav" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0"><i class="mdi mdi-microsoft-teams"></i>Messages Teams non lus</h2>
     <a class="btn" href="https://teams.microsoft.com/" target="_blank" rel="noopener" style="text-decoration:none"><i class="mdi mdi-microsoft-teams"></i>Ouvrir Teams</a></div>`;
-  for (const c of T.chats){
+  const L = T.chats.filter(c => c.non_lu || teamsTxt[c.nom]);
+  if (!L.length && T.chats.length) html += '<div class="ctl">✅ Aucun message Teams non lu.</div>';
+  for (const c of L){
     if (c.section !== last){ html += `<div class="grp">${esc(c.section)}</div>`; last = c.section; }
     const o = teamsOpen === c.nom;
     html += `<div class="mail ${c.non_lu ? 'nl' : ''} ${o ? 'open' : ''}" onclick="teamsOpen = teamsOpen === ${JSON.stringify(c.nom).replace(/"/g, '&quot;')} ? null : ${JSON.stringify(c.nom).replace(/"/g, '&quot;')}; teamsCard()">
       <div class="av" style="background:#7b83eb"><i class="mdi mdi-account-multiple" style="font-size:1.1rem"></i></div>
       <div class="body"><div class="l1"><span class="who">${esc(c.nom)}</span><span class="tm">${esc(c.heure)}</span></div>
       <div class="pre">${esc(c.apercu)}</div>
-      ${o ? `<div class="full" onclick="event.stopPropagation()">${teamsTxt[c.nom] ? esc(teamsTxt[c.nom]) : `<button class="btn" onclick="teamsRead(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-message-text-outline"></i>Lire la conversation</button> <span class="muted" style="font-size:.75rem">(Teams la marquera comme lue)</span>`}</div>` : ''}
+      ${o ? `<div onclick="event.stopPropagation()" style="margin-top:8px">${teamsTxt[c.nom] ? teamsMsgs(teamsTxt[c.nom]) : `<button class="btn" onclick="teamsRead(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-message-text-outline"></i>Lire la conversation</button> <span class="muted" style="font-size:.75rem">(Teams la marquera comme lue)</span>`}</div>` : ''}
       </div></div>`;
   }
   if (!T.chats.length) html += `<div class="muted">${T.error ? esc(T.error) : 'Relevé de Teams en cours…'}</div>`;
   html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Teams relevé : ${esc(T.last_ok || '—')}</div>`;
   el.innerHTML = html;
 }
-async function teamsRead(nom, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Lecture…'; const r = await api('teams-read', {nom}); if (r.ok) teamsTxt[nom] = r.texte; else alert(r.error); teamsCard(); }
+function teamsMsgs(L){
+  if (!L.length) return '<div class="muted">Aucun message lisible.</div>';
+  return L.map(m => { const d = m.heure ? new Date(m.heure) : null;
+    return `<div style="background:rgba(123,131,235,.1);border-left:3px solid #7b83eb;border-radius:0 10px 10px 0;padding:8px 10px;margin-top:6px">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:.85rem">${esc(m.auteur || '—')}</b><span class="muted" style="font-size:.72rem">${d ? d.getDate() + '/' + (d.getMonth() + 1) + ' ' + d.getHours() + 'h' + String(d.getMinutes()).padStart(2, '0') : ''}</span></div>
+      <div style="font-size:.86rem;white-space:pre-wrap;margin-top:3px">${esc(m.texte)}</div></div>`; }).join('');
+}
+async function teamsRead(nom, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Lecture…'; const r = await api('teams-read', {nom}); if (r.ok) teamsTxt[nom] = r.messages; else alert(r.error); teamsCard(); }
 async function teamsSend(email, message, qui, cle){
   const txt = prompt(`Message Teams pour ${qui} (envoyé par le mini PC) :`, message);
   if (txt === null || !txt.trim()) return;
@@ -539,13 +558,17 @@ function kpis(){
 }
 const eur = v => v == null ? '—' : Number(v).toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
 function moisDe(b){ const k = ((b.periode && b.periode.startDate) || b.date || '').slice(0, 7); return k ? `${MOIS[+k.slice(5) - 1]} ${k.slice(0, 4)}` : b.date; }
+let SAL_SEL = '';
 function salaireCard(){
   const el = document.getElementById('salaire'), S = W.salaire || {}, B = S.bulletins || [];
   let html = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2>';
   const pb = (S.controles || []).filter(c => c.statut !== 'ok');
   if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">PROBLÈMES DÉTECTÉS SUR TES BULLETINS</div>' + (pb.length ? '' : '<div class="ctl">✅ Aucun problème détecté sur tes derniers bulletins.</div>') + pb.slice(0, 6).map(c => `<div class="ctl ${c.traite ? 'ok' : esc(c.statut)}" style="${c.traite ? 'opacity:.7' : ''}"><b>${esc(c.mois)}</b> · ${c.traite ? '✅ Signalé à la paie' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}<div style="margin-top:8px"><button class="btn ${c.traite ? 'alt' : ''}" onclick="ctl('${esc(c.mois)}', ${!c.traite})"><i class="mdi ${c.traite ? 'mdi-undo' : 'mdi-email-check-outline'}"></i>${c.traite ? 'Pas encore traité' : 'J’ai envoyé le mail'}</button>${c.traite ? ` <span class="muted" style="font-size:.75rem">le ${esc(c.traite)}</span>` : ''}</div></div>`).join('');
   if (!B.length){ el.innerHTML = html + `<div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>${S.erreur ? esc(S.erreur) : 'Relevé des bulletins en cours…'}</div>`; return; }
-  html += B.map((b, i) => { const prev = B[i + 1], pg = Object.fromEntries((prev && prev.gains || []).map(g => [g.libelle, g.montant]));
+  const shown = SAL_SEL ? B.filter(b => b.date === SAL_SEL) : B.slice(0, 3);
+  html += `<div class="row" style="margin:10px 0 0"><span class="muted" style="font-size:.8rem">Bulletin :</span><select id="salsel" onchange="SAL_SEL = this.value; salaireCard()" style="background:rgba(0,0,0,.35);color:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 8px">
+    <option value="">Les 3 derniers mois</option>${B.map(b => `<option value="${esc(b.date)}" ${SAL_SEL === b.date ? 'selected' : ''}>${esc(moisDe(b))}</option>`).join('')}</select></div>`;
+  html += shown.map((b, i) => { const prev = B[i + 1], pg = Object.fromEntries((prev && prev.gains || []).map(g => [g.libelle, g.montant]));
     const diff = () => '';
     return `<div class="bul"><div class="hd"><b style="font-size:1.05rem">${esc(moisDe(b))}</b><span>Net à payer <b>${eur(b.net)}</b>${prev ? diff(b.net, prev.net) : ''}</span></div>
       <table>${(b.gains || []).filter(g => g.montant).map(g => `<tr><td>${esc(g.libelle)}</td><td class="n">${eur(g.montant)}${diff(g.montant, pg[g.libelle])}</td></tr>`).join('')}
@@ -570,7 +593,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */

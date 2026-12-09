@@ -412,6 +412,68 @@ def _ocr(target):
             pass
 
 
+def _pdf_text(path):
+    try:
+        from pypdf import PdfReader
+        out = []
+        for pg in PdfReader(path).pages[:12]:
+            out.append(pg.extract_text() or "")
+        return re.sub(r"[ \t]+", " ", "\n".join(out)).strip()
+    except Exception as e:
+        return "(pièce jointe illisible : %s)" % e
+
+
+def read_attachments(page, conv_id, folder, max_files=2):
+    """Ouvre un mail, télécharge ses PDF joints en mémoire (fichier temporaire supprimé aussitôt) et en lit le texte."""
+    import tempfile
+    _open_inbox(page)
+    page.evaluate(SCROLL_JS, True)
+    page.wait_for_timeout(600)
+    item = page.locator('[role=listbox] [role=option][data-convid="%s"]' % conv_id.replace('"', ""))
+    for _ in range(15):
+        if item.count() or not page.evaluate(SCROLL_JS, False):
+            break
+        page.wait_for_timeout(800)
+    if not item.count():
+        raise RuntimeError("Mail introuvable")
+    was_unread = (item.first.get_attribute("aria-label") or "").startswith("Non lu")
+    item.first.click()
+    page.wait_for_timeout(3500)
+    out = []
+    cards = page.locator('[aria-label="Volet de lecture"] [role=option], [aria-label="Volet de lecture"] [role=listitem], [aria-label="Volet de lecture"] [title$=".pdf"]')
+    names = []
+    for i in range(cards.count()):
+        t = (cards.nth(i).get_attribute("title") or cards.nth(i).inner_text() or "").strip()
+        m = re.search(r"[^\n]*\.pdf", t, re.I)
+        if m and m.group(0).strip() not in names:
+            names.append(m.group(0).strip())
+    for name in names[:max_files]:
+        path = tempfile.mktemp(suffix=".pdf")
+        try:
+            card = page.locator('[aria-label="Volet de lecture"]').get_by_text(name, exact=False).first
+            card.click(button="right")
+            page.wait_for_timeout(800)
+            dl_item = page.get_by_role("menuitem", name=re.compile(r"Télécharger|Download", re.I))
+            with page.expect_download(timeout=30000) as dl:
+                dl_item.first.click()
+            dl.value.save_as(path)
+            out.append({"nom": name, "texte": _pdf_text(path)[:6000]})
+        except Exception as e:
+            log("pièce jointe", name, ":", e)
+            try:
+                page.keyboard.press("Escape")
+            except Exception:
+                pass
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    if was_unread:
+        _mark_unread(page, item.first)
+    return out
+
+
 def mark_read(page, conv_id, folder):
     """Marque un mail comme lu dans Outlook (demandé par Thomas depuis l'appli)."""
     _open_inbox(page)
@@ -561,19 +623,34 @@ def teams_list(page):
     return out
 
 
+TEAMS_MSG_JS = """() => [...document.querySelectorAll('[data-tid="chat-pane-item"]')].map(e => {
+  const a = e.querySelector('[data-tid="message-author-name"]'), m = e.querySelector('[data-tid="chat-pane-message"]'), t = e.querySelector('time');
+  if (!m) return null;
+  return {auteur: a ? a.innerText.trim() : '', heure: t ? t.getAttribute('datetime') : '', texte: m.innerText.replace(/\\n{3,}/g, '\\n\\n').trim()};
+}).filter(Boolean)"""
+
+
 def teams_read(page, nom):
-    """Ouvre une conversation (Teams la marque alors comme lue) et renvoie ses derniers messages."""
+    """Ouvre une conversation (Teams la marque alors comme lue) et renvoie ses derniers messages, un par un."""
     tp = _teams_page(page)
     item = tp.locator("[role=treeitem][aria-level='2']", has_text=nom)
     if not item.count():
         raise RuntimeError("Conversation introuvable dans Teams")
     item.first.click()
-    tp.wait_for_timeout(4000)
-    main = tp.locator("[data-tid='message-pane-list-viewport'], [data-tid='chat-pane'], [role=main]")
-    text = main.first.inner_text(timeout=15000) if main.count() else ""
+    try:
+        tp.wait_for_selector('[data-tid="chat-pane-message"]', timeout=20000)
+    except Exception:
+        pass
+    tp.wait_for_timeout(2500)
+    msgs = tp.evaluate(TEAMS_MSG_JS)
+    last = ""
+    for m in msgs:                      # messages groupés : auteur repris du message précédent
+        if m["auteur"]:
+            last = m["auteur"]
+        else:
+            m["auteur"] = last
     _teams_neutral(tp)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    return text[-8000:]
+    return msgs[-15:]
 
 
 def teams_send(page, email, message):

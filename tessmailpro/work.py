@@ -350,3 +350,39 @@ def check_event(ev, jours, conges):
     if good:
         return {"etat": "partiel", "detail": "Seulement en partie au planning : " + ", ".join(o[3] for o in good)}
     return {"etat": "absent", "detail": "Au planning sur ce créneau : " + ", ".join(o[3] for o in over)}
+
+
+LANCEMENT_RX = re.compile(r"lancement de (la )?semaine", re.I)
+
+
+def clean_body(text):
+    """Texte utile d'un mail : sans l'en-tête, sans la signature, sans la copie en double."""
+    t = text.split("Transférer", 1)[0]
+    parts = re.split(r"\n\s*\n", t)
+    keep, started = [], False
+    for p in parts:
+        p = p.strip()
+        if not p:
+            continue
+        if not started and re.search(r"^(Hello|Bonjour|Salut|Coucou|Hey)|^[A-ZÉ].{40,}", p):
+            started = True
+        if started:
+            if re.search(r"Coach des ventes|IOBSP|@generaledetelephone|^\d{10}$|rue de la fuie", p, re.I):
+                break
+            keep.append(re.sub(r"\s+", " ", p))
+    return "\n".join(keep[:15])
+
+
+def pdf_points(text, n=18):
+    """Lignes marquantes d'un PDF (offres, prix, dates)."""
+    lines = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines()]
+    lines = [l for l in lines if 4 <= len(l) <= 160]
+    rank = [l for l in lines if re.search(r"€|%|offert|offre|remise|prix|jusqu|du \d|\d{1,2}/\d{1,2}|forfait|mois|Go|iPhone|Samsung|Livebox|fibre|accessoire", l, re.I)]
+    seen, out = set(), []
+    for l in rank + lines:
+        if l.lower() not in seen:
+            seen.add(l.lower())
+            out.append(l)
+        if len(out) >= n:
+            break
+    return out

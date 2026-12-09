@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.11.1"
+VERSION = "0.12.1"
 
 
 def _options():
@@ -129,6 +129,7 @@ def load():
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
     d.setdefault("vus", [])         # mails « lus » retirés du résumé
     d.setdefault("taches", {})      # tâches récurrentes faites : {"activite_mensuelle": {"2026-12": "2026-12-03 10:12"}}
     d.setdefault("prevenus", {})    # réunions : qui a été prévenu (Ludovic / organisateur), clé jour|heure|titre
@@ -176,6 +177,7 @@ def refresh(reason="programmé"):
     log("Relevé", reason, ":", len(items), "mails,", new, "nouveaux")
     read_avis()
     read_dates()
+    read_lancements()
     refresh_agenda()
     refresh_teams()
     return {"ok": True, "mails": len(items), "nouveaux": new}
@@ -195,6 +197,24 @@ def read_avis(limit=5):
         with LOCK:
             d = load()
             d["avis"][m["id"]] = a
+            save(d)
+
+
+def read_lancements(limit=2):
+    with LOCK:
+        d = load()
+        todo = [m for m in d["mails"] if work.LANCEMENT_RX.search(m.get("objet", "")) and m["id"] not in d["lancements"]][:limit]
+    for m in todo:
+        try:
+            body = work.clean_body(read_mail(m["id"]))
+            pjs = BROWSER.call(owa.read_attachments, m["id"], m.get("dossier", ""), timeout=200) if m.get("pj") else []
+            res = {"texte": body, "pj": [{"nom": p["nom"], "points": work.pdf_points(p["texte"]), "texte": p["texte"][:4000]} for p in pjs]}
+        except Exception as e:
+            log("Lancement de semaine :", e)
+            continue
+        with LOCK:
+            d = load()
+            d["lancements"][m["id"]] = res
             save(d)
 
 
@@ -377,6 +397,8 @@ def work_payload(public=False):
         c = work.classify(m)
         if m["id"] in d["avis"]:
             c["avis"] = d["avis"][m["id"]]
+        if m["id"] in d["lancements"]:
+            c["lancement"] = d["lancements"][m["id"]]
         if m["id"] in d["vus"]:
             c["vu"] = True
         if m["id"] in d["plus_tard"]:
@@ -558,7 +580,7 @@ def tool_call(name, args):
         with LOCK:
             return load()["teams"]
     if name == "teams_lire":
-        return {"nom": args.get("nom"), "texte": BROWSER.call(owa.teams_read, str(args.get("nom") or ""), timeout=120)}
+        return {"nom": args.get("nom"), "messages": BROWSER.call(owa.teams_read, str(args.get("nom") or ""), timeout=120)}
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":
@@ -723,7 +745,7 @@ class PageHandler(BaseHTTPRequestHandler):
             elif p == "/api/vu":
                 return self._send(200, set_vu(str(b.get("id", ""))))
             elif p == "/api/teams-read":
-                return self._send(200, {"ok": True, "texte": BROWSER.call(owa.teams_read, str(b.get("nom", "")), timeout=120)})
+                return self._send(200, {"ok": True, "messages": BROWSER.call(owa.teams_read, str(b.get("nom", "")), timeout=120)})
             elif p == "/api/teams-send":
                 return self._send(200, teams_send(str(b.get("email", "")), str(b.get("message", ""))))
             elif p == "/api/tache":
