@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.9.8"
+VERSION = "0.9.9"
 
 
 def _options():
@@ -127,6 +127,7 @@ def load():
     d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
+    d.setdefault("prevenus", {})    # réunions : qui a été prévenu (Ludovic / organisateur), clé jour|heure|titre
     d.setdefault("dates", {})       # dates relevées dans les mails (communication interne, équipe…)   # contrôles planning ↔ bulletin faits par Claude
     return d
 
@@ -263,6 +264,20 @@ def set_ctl(mois, traite):
     return {"ok": True}
 
 
+def set_prevenu(key, who, on):
+    with LOCK:
+        d = load()
+        cur = d["prevenus"].setdefault(key, {})
+        if on:
+            cur[who] = now_s()
+        else:
+            cur.pop(who, None)
+        if not cur:
+            d["prevenus"].pop(key, None)
+        save(d)
+    return {"ok": True}
+
+
 def set_later(mid, on):
     with LOCK:
         d = load()
@@ -324,7 +339,9 @@ def work_payload(public=False):
         t = e["titre"].lower()
         link = next((m for m in mails if len(t) > 4 and t in (m.get("objet", "") + " " + m.get("objet_net", "")).lower()), None)
         chk = work.check_event(e, jours, ((plan or {}).get("adp") or {}).get("requests"))
-        evs.append(dict(e, type="agenda", mail=link["id"] if link else None, planning=chk))
+        key = f'{e["jour"]}|{e["debut"]}|{e["titre"]}'
+        evs.append(dict(e, type="agenda", mail=link["id"] if link else None, planning=chk, cle=key,
+                        prevenu=d["prevenus"].get(key, {})))
     for x in dates:
         evs.append({"jour": x["date"], "debut": "", "fin": "", "titre": x["texte"], "organisateur": x["qui"],
                     "type": "mail", "mail": x["id"], "objet": x["objet"]})
@@ -622,6 +639,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, mark_read(str(b.get("id", ""))))
             elif p == "/api/ctl":
                 return self._send(200, set_ctl(str(b.get("mois", "")), bool(b.get("traite"))))
+            elif p == "/api/prevenu":
+                return self._send(200, set_prevenu(str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
             elif p == "/api/later":
                 return self._send(200, set_later(str(b.get("id", "")), bool(b.get("on"))))
             elif p == "/api/read":
@@ -642,7 +661,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")

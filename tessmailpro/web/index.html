@@ -438,14 +438,24 @@ function orgLinks(e){
   const st = 'padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px';
   return ` <a class="btn" style="${st};background:#5b5fc7" href="${teams}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="mdi mdi-microsoft-teams"></i>Prévenir ${esc(prenom)} sur Teams</a><a class="btn alt" style="${st}" href="${mail}" onclick="event.stopPropagation()"><i class="mdi mdi-email-outline"></i>par mail</a>`;
 }
+function prevBtn(e, qui){
+  const done = e.prevenu && e.prevenu[qui];
+  return ` <button class="btn ${done ? '' : 'alt'}" style="padding:3px 8px;font-size:.75rem;margin-left:4px;${done ? 'background:#16a34a' : ''}" onclick="event.stopPropagation();prevenu(${JSON.stringify(e.cle).replace(/"/g, '&quot;')}, '${qui}', ${!done})"><i class="mdi ${done ? 'mdi-check-circle' : 'mdi-checkbox-blank-circle-outline'}"></i>${done ? qui + ' prévenu le ' + esc(done.slice(8, 10) + '/' + done.slice(5, 7)) : 'Marquer « ' + qui + ' prévenu »'}</button>`;
+}
+async function prevenu(cle, qui, on){
+  await api('prevenu', {cle, qui, on});
+  const e = (W.agenda.events || []).find(x => x.cle === cle);
+  if (e){ e.prevenu = e.prevenu || {}; if (on) e.prevenu[qui] = new Date().toISOString().slice(0, 16).replace('T', ' '); else delete e.prevenu[qui]; }
+  agendaCard();
+}
 function planBadge(e){
   const P = e.planning; if (!P) return '';
   const M = {ok:['#86efac','mdi-check-circle','Au planning'], absent:['#f87171','mdi-alert-circle','Pas au planning'], partiel:['#fb923c','mdi-alert','En partie au planning'],
              repos:['#f87171','mdi-alert-circle','Repos ce jour-là'], conge:['#93c5fd','mdi-palm-tree','En congé'], inconnu:['#a8a3c0','mdi-clock-outline','Planning pas encore publié']}[P.etat] || ['#a8a3c0','mdi-help-circle',''];
   const warn = ['absent', 'partiel', 'repos'].includes(P.etat);
   return `<div style="margin-top:4px;font-size:.78rem;color:${M[0]}"><i class="mdi ${M[1]}"></i> ${M[2]}${warn || P.etat === 'conge' ? ' · ' + esc(P.detail) : ''}
-    ${P.etat === 'absent' || P.etat === 'partiel' ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-calendar-edit"></i>Demander à Ludovic de l'ajouter au planning</a>` : ''}
-    ${['conge', 'repos', 'absent'].includes(P.etat) && !e.annule && PREVENIR.test(e.titre) ? `<div style="margin-top:4px"><span class="muted" style="font-size:.75rem">Indisponible ?</span>${orgLinks(e)}</div>` : ''}</div>`;
+    ${P.etat === 'absent' || P.etat === 'partiel' ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-calendar-edit"></i>Demander à Ludovic de l'ajouter au planning</a>${prevBtn(e, 'Ludovic')}` : ''}
+    ${['conge', 'repos', 'absent'].includes(P.etat) && !e.annule && PREVENIR.test(e.titre) ? `<div style="margin-top:4px"><span class="muted" style="font-size:.75rem">Indisponible ?</span>${orgLinks(e)}${prevBtn(e, (e.organisateur || '').split(/\s+/)[0] || 'Organisateur')}</div>` : ''}</div>`;
 }
 function evRow(e){
   const t = e.journee ? 'Journée' : e.debut ? e.debut + (e.fin ? '–' + e.fin : '') : '';
@@ -463,7 +473,7 @@ function agendaCard(){
   if (!A.events.length) html += '<div class="muted">Aucun événement à venir.</div>';
   html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Calendrier Outlook relevé : ${esc(A.last_ok || '—')}${A.error ? ' · ' + esc(A.error) : ''}</div>`;
   el.innerHTML = html;
-  const alerts = A.events.filter(e => e.type === 'agenda' && !e.annule && e.planning && ((['absent', 'partiel', 'repos'].includes(e.planning.etat)) || (e.planning.etat === 'conge' && PREVENIR.test(e.titre))) && daysTo(e.jour) <= 30);
+  const alerts = A.events.filter(e => e.type === 'agenda' && !e.annule && e.planning && ((['absent', 'partiel', 'repos'].includes(e.planning.etat)) || (e.planning.etat === 'conge' && PREVENIR.test(e.titre))) && !(e.prevenu && Object.keys(e.prevenu).length) && daysTo(e.jour) <= 30);
   const nx = A.events.slice(0, 4);
   document.getElementById('nextev').innerHTML = (alerts.length ? `<h2 style="color:#f87171"><i class="mdi mdi-alert"></i>Réunions à signaler (${alerts.length})</h2>` + alerts.map(evRow).join('') + '<div style="height:12px"></div>' : '') + '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
 }
