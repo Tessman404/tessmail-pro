@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 def _options():
@@ -394,6 +394,8 @@ class PageHandler(BaseHTTPRequestHandler):
                                     "navigateur": BROWSER.error or None})
         if p == "/api/work":
             return self._send(200, work_payload())
+        if p == "/api/pay-raw":
+            return self._send(200, work.fetch_pay_raw(PLAN_KEY) or {})
         if p == "/api/screen":
             try:
                 return self._send(200, BROWSER.call(owa.screenshot, timeout=30), "image/jpeg")

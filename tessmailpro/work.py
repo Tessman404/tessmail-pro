@@ -47,6 +47,17 @@ def fetch_planning(key):
         return _CACHE["data"], _CACHE["err"]
 
 
+def fetch_pay_raw(key):
+    if not key:
+        return None
+    try:
+        r = urllib.request.Request(PLANNING_URL.replace("/interne/view", "/interne/pay-raw"), headers={"X-Tesswork-Key": key})
+        with urllib.request.urlopen(r, timeout=15) as resp:
+            return json.loads(resp.read().decode())
+    except Exception as e:
+        return {"erreur": str(e)}
+
+
 def person(m):
     """« ludovic.nourry@… » ou « Ludovic NOURRY » → « Ludovic Nourry » (None si c'est un robot)."""
     addr = m.get("expediteur", "")

@@ -83,8 +83,26 @@ details.set summary{cursor:pointer;color:var(--mut);font-size:.85rem}
 input.t{flex:1;min-width:180px;background:rgba(0,0,0,.35);color:#fff;border:1px solid var(--line);border-radius:10px;padding:8px}
 code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:break-all;display:block;margin-top:6px;font-size:.78rem}
 .empty{color:var(--mut);font-size:.85rem;padding:10px}
+.nav{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.nav a{display:flex;align-items:center;gap:6px;padding:9px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--txt);text-decoration:none;font-size:.9rem;cursor:pointer;position:relative}
+.nav a i{font-size:1.1rem;color:#c4b5fd}
+.nav a.on{background:linear-gradient(135deg,rgba(168,85,247,.55),rgba(236,72,153,.35));border-color:rgba(255,255,255,.25);font-weight:650}
+.nav a.on i{color:#fff}
+.nav a b{position:absolute;top:-5px;right:-5px;background:#ec4899;color:#fff;font-size:.65rem;border-radius:999px;padding:1px 6px}
+.sec{display:none}.sec.on{display:block}
+.wkrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.pd{background:rgba(255,255,255,.04);border-radius:12px;padding:8px;font-size:.78rem;min-height:92px}
+.pd.today{outline:2px solid rgba(192,132,252,.6)}.pd.off{opacity:.55}
+.pd .h{font-weight:650;font-size:.8rem;margin-bottom:4px}.pd .s{color:var(--mut);margin-bottom:4px}
+.wkt{font-size:.78rem;color:var(--mut);margin:12px 2px 6px;display:flex;justify-content:space-between}
+.mini{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpi{background:rgba(255,255,255,.04);border-radius:12px;padding:10px;cursor:pointer}
+.kpi span{display:block;font-size:.72rem;color:var(--mut)}.kpi b{font-size:1.3rem}
+.soon{color:var(--mut);font-size:.9rem;padding:20px;text-align:center}
 @media (max-width:980px){.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
-@media (max-width:560px){.wrap{padding:10px 10px 40px}.grid3{grid-template-columns:1fr 1fr;gap:8px}.shift b{font-size:1.45rem}.chips{margin-left:0}.top h1{font-size:1.3rem}.cpts{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.nav{position:fixed;bottom:0;left:0;right:0;z-index:20;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(13,10,23,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);flex-wrap:nowrap;justify-content:space-around}
+.nav a{flex-direction:column;gap:2px;font-size:.65rem;padding:6px 4px;background:none;border:0;flex:1;justify-content:center}.nav a.on{background:rgba(168,85,247,.3)}
+.wrap{padding-bottom:90px!important}.wkrow{grid-template-columns:repeat(2,1fr)}.mini{grid-template-columns:1fr 1fr}.wrap{padding:10px 10px 40px}.grid3{grid-template-columns:1fr 1fr;gap:8px}.shift b{font-size:1.45rem}.chips{margin-left:0}.top h1{font-size:1.3rem}.cpts{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -96,44 +114,63 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <button class="btn alt" id="logout" style="display:none" onclick="fetch('/logout',{method:'POST'}).then(()=>location.reload())" title="Se déconnecter"><i class="mdi mdi-logout"></i></button>
   </div>
 
-  <div class="grid3">
-    <div class="card shift" id="today"></div>
-    <div class="card shift" id="tomorrow"></div>
-    <div class="card wk" id="week"></div>
-  </div>
+  <nav class="nav" id="nav">
+    <a data-s="accueil" class="on"><i class="mdi mdi-home-variant"></i>Résumé</a>
+    <a data-s="planning"><i class="mdi mdi-calendar-month"></i>Planning</a>
+    <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
+    <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
+    <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
+  </nav>
 
-  <div class="main">
-    <div class="col">
-      <div class="card digest" id="digest"></div>
-      <div class="card">
-        <h2><i class="mdi mdi-email-multiple-outline"></i>Boîte mail pro</h2>
-        <div class="filters" id="filters"></div>
-        <div id="list"></div>
+  <section class="sec on" id="s-accueil">
+    <div class="grid3">
+      <div class="card shift" id="today"></div>
+      <div class="card shift" id="tomorrow"></div>
+      <div class="card wk" id="week"></div>
+    </div>
+    <div class="main">
+      <div class="col"><div class="card digest" id="digest"></div></div>
+      <div class="col">
+        <div class="card"><h2><i class="mdi mdi-view-dashboard-outline"></i>En un coup d'œil</h2><div class="mini" id="kpis"></div></div>
+        <div class="card" id="nextleave"></div>
       </div>
     </div>
-    <div class="col">
-      <div class="card" id="adp"></div>
-      <div class="card" id="hist"></div>
-      <div class="card" id="settings">
-        <details class="set"><summary><i class="mdi mdi-cog-outline"></i> Réglages : connexion Outlook & Claude</summary>
-          <div style="margin-top:10px" class="row">
-            <button class="btn alt" onclick="post('login')">Connexion automatique</button>
-            <button class="btn alt" onclick="toggleScreen()">Écran de connexion</button>
-          </div>
-          <div id="loginbox" style="display:none;margin-top:8px">
-            <div class="row"><input class="t" id="txt" placeholder="Texte à taper (e-mail, code…)" autocomplete="off">
-              <button class="btn" onclick="sendText()">Envoyer</button>
-              <button class="btn alt" onclick="key('Enter')">Entrée</button><button class="btn alt" onclick="key('Tab')">Tab</button>
-              <button class="btn alt" onclick="key('Backspace')">⌫</button><button class="btn alt" onclick="key('Escape')">Échap</button>
-              <button class="btn alt" onclick="post('home')">Ouvrir Outlook</button></div>
-            <img id="screen" alt="écran du navigateur" onclick="clickScreen(event)">
-          </div>
-          <div class="muted" style="margin-top:10px;font-size:.8rem">Adresse du connecteur Claude « Orange_Mail » (secrète) :</div>
-          <code id="mcpurl"></code>
-        </details>
-      </div>
+  </section>
+
+  <section class="sec" id="s-planning">
+    <div class="card"><h2><i class="mdi mdi-calendar-month"></i>Mon planning</h2><div id="weeks"></div></div>
+    <div class="card" id="hist" style="margin-top:12px"></div>
+  </section>
+
+  <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
+
+  <section class="sec" id="s-salaire"><div class="card" id="salaire"></div></section>
+
+  <section class="sec" id="s-mails">
+    <div class="card">
+      <h2><i class="mdi mdi-email-multiple-outline"></i>Boîte mail pro</h2>
+      <div class="filters" id="filters"></div>
+      <div id="list"></div>
     </div>
-  </div>
+    <div class="card" id="settings" style="margin-top:12px">
+      <details class="set"><summary><i class="mdi mdi-cog-outline"></i> Réglages : connexion Outlook & Claude</summary>
+        <div style="margin-top:10px" class="row">
+          <button class="btn alt" onclick="post('login')">Connexion automatique</button>
+          <button class="btn alt" onclick="toggleScreen()">Écran de connexion</button>
+        </div>
+        <div id="loginbox" style="display:none;margin-top:8px">
+          <div class="row"><input class="t" id="txt" placeholder="Texte à taper (e-mail, code…)" autocomplete="off">
+            <button class="btn" onclick="sendText()">Envoyer</button>
+            <button class="btn alt" onclick="key('Enter')">Entrée</button><button class="btn alt" onclick="key('Tab')">Tab</button>
+            <button class="btn alt" onclick="key('Backspace')">⌫</button><button class="btn alt" onclick="key('Escape')">Échap</button>
+            <button class="btn alt" onclick="post('home')">Ouvrir Outlook</button></div>
+          <img id="screen" alt="écran du navigateur" onclick="clickScreen(event)">
+        </div>
+        <div class="muted" style="margin-top:10px;font-size:.8rem">Adresse du connecteur Claude « Orange_Mail » (secrète) :</div>
+        <code id="mcpurl"></code>
+      </details>
+    </div>
+  </section>
 </div>
 <script>
 const B = location.pathname.replace(/\/$/, '');
@@ -145,6 +182,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const hm = m => m ? `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}` : '0h';
 const num = v => (Math.round(+v * 100) / 100).toString().replace('.', ',');
+document.addEventListener('DOMContentLoaded', () => {});
 if (window.TW_APP){ document.getElementById('settings').style.display = 'none'; document.getElementById('logout').style.display = ''; }
 async function api(p, body){
   const r = await fetch(B + '/api/' + p, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -254,12 +292,52 @@ function renderList(){
 }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
-function openMail(id){ filter = 'all'; q = ''; opened = id; renderList(); const e = document.getElementById('m-' + id); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }
+function openMail(id){ show('mails'); filter = 'all'; q = ''; opened = id; renderList(); const e = document.getElementById('m-' + id); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }
 async function readMail(id, b){
   b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Lecture…';
   try { const r = await api('read', {id}); if (r.ok) bodies[id] = r.texte; else alert(r.error); } catch(e){ alert(e); }
   renderList();
 }
+let SEC = 'accueil';
+try { SEC = localStorage.getItem('tw_sec') || 'accueil'; } catch(e) {}
+function show(sec){
+  SEC = sec; try { localStorage.setItem('tw_sec', sec); } catch(e) {}
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.s === sec));
+  document.querySelectorAll('.sec').forEach(x => x.classList.toggle('on', x.id === 's-' + sec));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('.nav a').forEach(a => a.onclick = () => show(a.dataset.s));
+function weeksCard(){
+  const el = document.getElementById('weeks'), P = W.planning;
+  if (!P){ el.innerHTML = `<div class="err">${esc(W.planning_erreur || 'Planning indisponible')}</div>`; return; }
+  const t = iso(new Date()), mon = new Date(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const W0 = (P.weeks || []).filter(w => w.monday >= iso(mon) && w.known);
+  el.innerHTML = W0.map(w => `<div class="wkt"><span>Semaine du ${new Date(w.monday + 'T00:00').getDate()} ${MOIS[new Date(w.monday + 'T00:00').getMonth()]}</span><span>${hm(w.minutes)}</span></div>
+    <div class="wkrow">${w.days.map(d => { const lv = leaveOn(d.day), sl = slotsOf(d); return `<div class="pd ${d.day === t ? 'today' : ''} ${!sl.length && !lv ? 'off' : ''}">
+      <div class="h">${esc(d.label)}</div><div class="s">${lv ? '🌴 ' + esc(lv.kind || 'Congé') : sl.length ? esc(d.sum) + ' · ' + hm(d.minutes) : d.known ? 'Repos' : '—'}</div>
+      ${sl.map(e => `<div><span class="dot" style="background:${colorOf(e.label)}"></span>${esc(e.a)} ${esc(e.label)}</div>`).join('')}</div>`; }).join('')}</div>`).join('') || '<div class="muted">Pas encore de planning relevé.</div>';
+}
+function kpis(){
+  const A = W.planning && W.planning.adp || {}, b = A.balances || [];
+  const cp = b.find(x => /acquis|pay/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
+  const unread = W.mails.filter(m => m.non_lu).length;
+  const S = W.salaire && W.salaire.bulletins && W.salaire.bulletins[0];
+  const k = [['conges', 'Congés payés', cp ? num(cp.value) + ' j' : '—'], ['conges', 'Récup. (RCE)', rce ? String(rce.value).replace(':', 'h') : '—'],
+             ['mails', 'Mails non lus', unread], ['salaire', 'Dernier net', S && S.net ? S.net + ' €' : '—']];
+  document.getElementById('kpis').innerHTML = k.map(([s, l, v]) => `<div class="kpi" onclick="show('${s}')"><span>${l}</span><b>${esc(v)}</b></div>`).join('');
+  const nb = document.getElementById('nbnl'); nb.textContent = unread; nb.style.display = unread ? '' : 'none';
+  const today = iso(new Date()), up = (A.requests || []).filter(r => r.end >= today && !/cancel|annul|refus/i.test((r.code||'') + r.status));
+  const n = up.sort((x, y) => x.start.localeCompare(y.start))[0];
+  document.getElementById('nextleave').innerHTML = `<h2><i class="mdi mdi-palm-tree"></i>Prochain congé</h2>` + (n ? (() => { const d = new Date(n.start + 'T00:00'), days = Math.round((d - new Date(today + 'T00:00')) / 864e5);
+    return `<b style="font-size:1.2rem">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}${n.end !== n.start ? ' → ' + new Date(n.end + 'T00:00').getDate() + ' ' + MOIS[new Date(n.end + 'T00:00').getMonth()] : ''}</b><div class="muted" style="font-size:.85rem;margin-top:3px">${esc(n.kind || 'Congé')} · ${days <= 0 ? 'en cours' : 'dans ' + days + ' jour' + (days > 1 ? 's' : '')}</div>`; })() : '<div class="muted">Aucun congé posé.</div>');
+}
+function salaireCard(){
+  const el = document.getElementById('salaire'), S = W.salaire;
+  if (!S || !S.bulletins || !S.bulletins.length){ el.innerHTML = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2><div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>Les bulletins de salaire arrivent bientôt ici, avec le contrôle de cohérence avec ton planning le 28 de chaque mois.</div>'; return; }
+  el.innerHTML = '<h2><i class="mdi mdi-cash-multiple"></i>Mes bulletins</h2>' + S.bulletins.map(b => `<div class="lv"><span><b>${esc(b.mois)}</b></span><span>${b.net ? 'Net ' + esc(b.net) + ' €' : ''}</span><span class="muted">${b.heures ? esc(b.heures) + ' h payées' : ''}</span></div>`).join('')
+    + (S.controle ? `<div style="margin-top:12px"><h2><i class="mdi mdi-scale-balance"></i>Dernier contrôle planning ↔ bulletin</h2><div style="white-space:pre-wrap;font-size:.88rem">${esc(S.controle)}</div></div>` : '');
+}
+show(SEC);
 function chips(){
   const e = W.etat, P = W.planning;
   const c = [[!e.erreur, 'mdi-email-check-outline', e.erreur ? 'Mails : à reconnecter' : 'Mails ' + (e.dernier_releve_reussi || '').slice(11)],
@@ -276,7 +354,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); weeksCard(); kpis(); salaireCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
