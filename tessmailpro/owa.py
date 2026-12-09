@@ -52,22 +52,30 @@ def parse_item(raw, folder):
     lines = list(raw["lines"])
     while lines and len(lines[0]) <= 2:       # initiales de l'avatar
         lines.pop(0)
+    name = ""
     if sender and lines and lines[0] == sender:
         lines.pop(0)
     elif not sender and lines:
         sender = lines.pop(0)
+    t0 = next((i for i, l in enumerate(lines) if TIME_RE.match(l)), None)
+    if "@" in sender and lines and t0 is not None and t0 >= 2 and lines[0] not in ("Promotions", "Réunion"):
+        name = lines.pop(0)          # nom affiché de l'expéditeur (le titre donne l'adresse)
     t_idx = next((i for i, l in enumerate(lines) if TIME_RE.match(l)), None)
     if t_idx is None:
         subject, preview = (lines[0] if lines else ""), " ".join(lines[1:])
     else:
         subject = " ".join(l for l in lines[:t_idx] if l not in ("Promotions", "Réunion"))
         preview = " ".join(lines[t_idx + 1:])
+    if re.match(r"Nous ne pouvons pas obtenir", preview):
+        preview = ""
         if not date:
             date = lines[t_idx]
     return {
         "id": raw["id"],
         "dossier": folder,
         "expediteur": sender,
+        "nom": name,
+        "reunion": "Réunion" in raw["lines"][:4],
         "objet": subject,
         "date": date,
         "apercu": preview[:400],

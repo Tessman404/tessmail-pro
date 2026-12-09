@@ -1,0 +1,143 @@
+"""Appli Travail : regroupe le planning et ADP (lus dans Tessplanning) et les mails pro classés.
+
+Le classement des mails se fait ici, sur le mini PC, sans service extérieur.
+"""
+import datetime as dt
+import json
+import re
+import threading
+import time
+import urllib.request
+
+PLANNING_URL = "http://61328c9e-tessplanning:8098/interne/view"
+_CACHE = {"t": 0, "data": None, "err": ""}
+_LOCK = threading.Lock()
+
+JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+
+CATS = [
+    # (clé, libellé, icône, couleur, règle sur « expéditeur + nom + objet »)
+    ("clients", "Clients", "mdi-star-face", "#facc15", r"avis|étoile|client vous|réclamation"),
+    ("securite", "Sécurité & codes", "mdi-shield-key", "#94a3b8", r"code de vérification|mot de passe|password|securityservices|réinitialis|connexion inhabituelle"),
+    ("formation", "Formations", "mdi-school", "#38bdf8", r"beedeez|campus|formation|parcours|e-learning|collection"),
+    ("sondage", "Sondages", "mdi-poll", "#a78bfa", r"sondage|questionnaire|enquête|ecoute_salarie|satisfaction"),
+    ("interne", "Infos internes", "mdi-bullhorn", "#fb923c", r"communicationinterne|newsletter|cse |cse$|kadeos|meyclub|cap info|actualit|msurvey|one sell"),
+]
+CAT_EQUIPE = ("equipe", "Équipe & managers", "mdi-account-group", "#f472b6")
+CAT_AUTRES = ("autres", "Autres", "mdi-email-outline", "#9ca3af")
+ROBOTS = r"no-?reply|noreply|info|service|communication|questionnaire|ecoute|security|notification|newsletter|mailer|support"
+ACTION = r"merci de|à faire|avant le|n'oubliez pas|rappel|invitation|réunion|deadline|urgent|à compléter|répondre|valider|objectif"
+
+
+def fetch_planning(key):
+    """Planning + ADP depuis Tessplanning (cache 2 min)."""
+    with _LOCK:
+        if _CACHE["data"] is not None and time.time() - _CACHE["t"] < 120:
+            return _CACHE["data"], _CACHE["err"]
+        if not key:
+            return None, "Clé de partage avec Tessplanning manquante"
+        try:
+            r = urllib.request.Request(PLANNING_URL, headers={"X-Tesswork-Key": key})
+            with urllib.request.urlopen(r, timeout=15) as resp:
+                data = json.loads(resp.read().decode())
+            _CACHE.update(t=time.time(), data=data, err="")
+        except Exception as e:
+            _CACHE.update(t=time.time() - 90, err="Planning indisponible : " + str(e))
+        return _CACHE["data"], _CACHE["err"]
+
+
+def person(m):
+    """« ludovic.nourry@… » ou « Ludovic NOURRY » → « Ludovic Nourry » (None si c'est un robot)."""
+    addr = m.get("expediteur", "")
+    if re.search(ROBOTS, addr, re.I):
+        return None
+    nom = (m.get("nom") or "").strip()
+    if nom and not re.search(ROBOTS, nom, re.I) and len(nom.split()) in (2, 3):
+        return " ".join(w.capitalize() if w.isupper() or w.islower() else w for w in nom.split())
+    local = addr.split("@")[0]
+    if "@" in addr and re.fullmatch(r"[a-zà-ü]+[._-][a-zà-ü-]+", local, re.I):
+        return " ".join(p.capitalize() for p in re.split(r"[._]", local))
+    return None
+
+
+def when(m):
+    s = m.get("date", "")
+    x = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?", s)
+    if x:
+        d, mo, y, h, mi = x.groups()
+        try:
+            return dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0))
+        except ValueError:
+            pass
+    return None
+
+
+def classify(m):
+    who = person(m)
+    blob = " ".join([m.get("expediteur", ""), m.get("nom", ""), m.get("objet", "")]).lower()
+    cat = None
+    for key, lab, ico, col, rx in CATS:
+        if re.search(rx, blob, re.I):
+            cat = (key, lab, ico, col)
+            break
+    if cat is None or (who and cat[0] in ("interne", "autres")):
+        cat = CAT_EQUIPE if who else (cat or CAT_AUTRES)
+    w = when(m)
+    obj = re.sub(r"^(TR|RE|Fwd?|TR ?:|RE ?:)\s*:\s*", "", m.get("objet", ""), flags=re.I).strip()
+    if m.get("nom") and obj.startswith(m["nom"]):
+        obj = obj[len(m["nom"]):].strip()
+    txt = (m.get("objet", "") + " " + m.get("apercu", "")).lower()
+    action = bool(re.search(ACTION, txt)) or m.get("reunion")
+    prio = cat[0] in ("equipe", "clients")
+    return dict(m, cat=cat[0], cat_label=cat[1], icon=cat[2], color=cat[3],
+                qui=who or m.get("nom") or _domain(m.get("expediteur", "")),
+                initiales="".join(p[0] for p in (who or m.get("nom") or "?").split()[:2]).upper(),
+                objet_net=obj, iso=w.isoformat() if w else "", action=bool(action), prio=prio)
+
+
+def _domain(addr):
+    """« SecurityServices_NoReply@adp.com » → « ADP »."""
+    if "@" not in addr:
+        return addr
+    parts = addr.split("@")[1].split(".")
+    base = parts[-2] if len(parts) >= 2 else parts[0]
+    return base.upper() if len(base) <= 4 else base.capitalize()
+
+
+def nice_day(d):
+    return f"{JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]}"
+
+
+def digest(mails):
+    """Résumé du jour, écrit à partir des mails classés."""
+    now = dt.datetime.now()
+    today = now.date()
+    def is_today(m):
+        return m["iso"][:10] == today.isoformat()
+    t = [m for m in mails if is_today(m)]
+    unread = [m for m in mails if m.get("non_lu")]
+    prio = [m for m in mails if m["prio"] and (m.get("non_lu") or is_today(m))][:5]
+    actions = [m for m in mails if m["action"] and m.get("non_lu") and m["cat"] not in ("securite",)][:5]
+    parts = []
+    if t:
+        parts.append(f"{len(t)} mail{'s' if len(t) > 1 else ''} aujourd'hui")
+    else:
+        parts.append("Aucun nouveau mail aujourd'hui")
+    if unread:
+        parts.append(f"{len(unread)} non lu{'s' if len(unread) > 1 else ''} au total")
+    by = {}
+    for m in t:
+        by.setdefault(m["cat_label"], 0)
+        by[m["cat_label"]] += 1
+    lines = []
+    for m in prio:
+        lines.append({"id": m["id"], "qui": m["qui"], "objet": m["objet_net"], "color": m["color"], "icon": m["icon"]})
+    return {"titre": " · ".join(parts), "repartition": by, "prioritaires": lines,
+            "a_faire": [{"id": m["id"], "qui": m["qui"], "objet": m["objet_net"]} for m in actions],
+            "jour": nice_day(today)}
+
+
+def categories():
+    return [{"key": k, "label": l, "icon": i, "color": c} for k, l, i, c in
+            [CAT_EQUIPE[:4]] + [c[:4] for c in CATS] + [CAT_AUTRES[:4]]]

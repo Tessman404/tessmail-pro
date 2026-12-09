@@ -2,92 +2,287 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mail pro</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Travail</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#ede9fe;min-height:100vh;
-  background:radial-gradient(1100px 620px at 8% -8%,rgba(139,92,246,.35),transparent 60%),linear-gradient(160deg,#0d0a17 0%,#160f26 55%,#0b0814 100%) fixed}
-.wrap{max-width:1300px;margin:0 auto;padding:14px}
-h1{font-size:1.3rem;margin:4px 0 12px}
-.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:12px;margin-bottom:12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{background:rgba(168,85,247,.35);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 12px;font-size:.9rem;cursor:pointer}
-button.alt{background:rgba(255,255,255,.08)}
-input{flex:1;min-width:200px;background:rgba(0,0,0,.35);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px;font-size:.95rem}
-.ok{color:#86efac}.ko{color:#fca5a5}
-#screen{width:100%;max-width:1280px;border-radius:10px;border:1px solid rgba(255,255,255,.15);cursor:crosshair;display:block;margin-top:8px}
-.mail{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07)}
-.mail b{font-weight:600}.mail.nl b{color:#f0abfc}
-.mail small{color:#a8a3c0}
-code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:break-all;display:block;margin-top:6px;font-size:.8rem}
-details summary{cursor:pointer}
+:root{--bg1:#0d0a17;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.09);--txt:#ede9fe;--mut:#a8a3c0;--acc:#c084fc}
+body{margin:0;font-family:-apple-system,system-ui,"SF Pro Text","Segoe UI",sans-serif;color:var(--txt);min-height:100vh;
+  background:radial-gradient(1100px 620px at 8% -8%,rgba(139,92,246,.32),transparent 60%),radial-gradient(900px 520px at 105% 8%,rgba(236,72,153,.18),transparent 60%),linear-gradient(160deg,#0d0a17 0%,#160f26 55%,#0b0814 100%) fixed}
+.wrap{max-width:1400px;margin:0 auto;padding:16px 16px 40px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top h1{font-size:1.5rem;margin:0;font-weight:700;letter-spacing:-.01em}
+.top .date{color:var(--mut);font-size:.95rem}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.chip{font-size:.75rem;padding:5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--mut);display:flex;align-items:center;gap:5px}
+.chip.ok i{color:#86efac}.chip.ko i{color:#fca5a5}
+.btn{background:rgba(168,85,247,.3);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:7px 12px;font-size:.85rem;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.btn.alt{background:rgba(255,255,255,.07)}
+.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;backdrop-filter:blur(8px)}
+.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600;display:flex;align-items:center;gap:6px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+.main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.shift b{font-size:1.9rem;display:block;font-weight:700;letter-spacing:-.02em}
+.shift .sub{color:var(--mut);font-size:.85rem;margin-top:2px}
+.shift .sl{margin-top:8px;font-size:.82rem;line-height:1.6}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.leave{display:inline-block;margin-top:6px;font-size:.8rem;background:rgba(134,239,172,.15);color:#86efac;padding:3px 8px;border-radius:8px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+.wd{text-align:center;font-size:.7rem;color:var(--mut)}
+.wd .bar{height:46px;border-radius:7px;background:rgba(255,255,255,.05);margin:4px 0;display:flex;align-items:flex-end;overflow:hidden}
+.wd .bar i{display:block;width:100%;background:linear-gradient(180deg,#c084fc,#7c3aed);border-radius:7px}
+.wd.today{color:#fff;font-weight:700}.wd.today .bar{outline:2px solid rgba(192,132,252,.6)}
+.wd.cg .bar i{background:linear-gradient(180deg,#86efac,#16a34a)}
+/* résumé */
+.digest .titre{font-size:1.15rem;font-weight:650;line-height:1.35}
+.digest .rep{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.pill{font-size:.75rem;padding:3px 9px;border-radius:999px;border:1px solid var(--line);display:inline-flex;align-items:center;gap:4px}
+.prio{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.04);margin-top:6px;cursor:pointer}
+.prio:hover{background:rgba(255,255,255,.08)}
+.prio .t{min-width:0}.prio .t b{display:block;font-size:.9rem}.prio .t span{color:var(--mut);font-size:.82rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todo{display:flex;gap:8px;align-items:flex-start;font-size:.85rem;margin-top:6px;cursor:pointer}
+.todo i{color:#fbbf24}
+.av{flex:none;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;color:#0d0a17}
+/* filtres + liste */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.f{font-size:.8rem;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);cursor:pointer;color:var(--txt);display:inline-flex;gap:5px;align-items:center}
+.f.on{background:rgba(168,85,247,.35);border-color:rgba(255,255,255,.3)}
+.f em{font-style:normal;color:var(--mut);font-size:.72rem}
+.search{flex:1;min-width:150px;background:rgba(0,0,0,.3);color:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:.85rem}
+.grp{font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:14px 4px 6px}
+.mail{display:flex;gap:11px;padding:11px;border-radius:14px;cursor:pointer;border:1px solid transparent;position:relative}
+.mail:hover{background:rgba(255,255,255,.04);border-color:var(--line)}
+.mail.open{background:rgba(255,255,255,.06);border-color:var(--line)}
+.mail .body{min-width:0;flex:1}
+.mail .l1{display:flex;gap:8px;align-items:center}
+.mail .who{font-weight:600;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mail .tm{margin-left:auto;color:var(--mut);font-size:.75rem;flex:none}
+.mail .obj{font-size:.9rem;margin-top:2px}
+.mail .pre{color:var(--mut);font-size:.82rem;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mail.nl .who::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#c084fc;margin-right:6px;vertical-align:middle}
+.mail.nl .obj{font-weight:600}
+.tag{font-size:.68rem;padding:2px 7px;border-radius:999px;flex:none}
+.full{margin-top:10px;white-space:pre-wrap;font-size:.86rem;line-height:1.5;background:rgba(0,0,0,.28);border-radius:12px;padding:12px;max-height:420px;overflow:auto}
+/* ADP */
+.cpts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cpt{background:rgba(255,255,255,.04);border-radius:12px;padding:10px}
+.cpt span{font-size:.75rem;color:var(--mut);display:block}.cpt b{font-size:1.35rem}
+.cpt .bar{height:5px;border-radius:5px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}.cpt .bar i{display:block;height:100%;background:#86efac}
+.lv{display:flex;justify-content:space-between;gap:8px;font-size:.84rem;padding:7px 0;border-bottom:1px solid var(--line)}
+.lv:last-child{border:0}
+.muted{color:var(--mut)}
+.hist{font-size:.82rem;padding:6px 0;border-bottom:1px solid var(--line)}
+.hist:last-child{border:0}
+.err{color:#fca5a5;font-size:.85rem}
+details.set summary{cursor:pointer;color:var(--mut);font-size:.85rem}
+#screen{width:100%;border-radius:10px;border:1px solid rgba(255,255,255,.15);cursor:crosshair;display:block;margin-top:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input.t{flex:1;min-width:180px;background:rgba(0,0,0,.35);color:#fff;border:1px solid var(--line);border-radius:10px;padding:8px}
+code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:break-all;display:block;margin-top:6px;font-size:.78rem}
+.empty{color:var(--mut);font-size:.85rem;padding:10px}
+@media (max-width:980px){.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
+@media (max-width:560px){.wrap{padding:10px 10px 40px}.grid3{grid-template-columns:1fr 1fr;gap:8px}.shift b{font-size:1.45rem}.chips{margin-left:0}.top h1{font-size:1.3rem}.cpts{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>📧 Mail pro Orange</h1>
-  <div class="card"><div id="etat">Chargement…</div>
-    <div class="row" style="margin-top:8px"><button onclick="post('refresh')">Relever maintenant</button>
-    <button class="alt" onclick="post('login')">Connexion automatique</button>
-    <button class="alt" onclick="toggleScreen()">Écran de connexion Outlook</button></div></div>
-
-  <div class="card" id="loginbox" style="display:none">
-    <div><b>Connexion à Outlook</b> — clique directement sur l'image comme sur un écran. Pour écrire, tape dans la case puis « Envoyer le texte ».
-    Coche « Rester connecté » si Microsoft le propose.</div>
-    <div class="row" style="margin-top:8px">
-      <input id="txt" type="text" placeholder="Texte à taper (e-mail, mot de passe, code…)" autocomplete="off">
-      <button onclick="sendText()">Envoyer le texte</button>
-      <button class="alt" onclick="key('Enter')">Entrée</button>
-      <button class="alt" onclick="key('Tab')">Tab</button>
-      <button class="alt" onclick="key('Backspace')">⌫</button>
-      <button class="alt" onclick="key('Escape')">Échap</button>
-      <button class="alt" onclick="post('home')">Ouvrir Outlook</button>
-    </div>
-    <img id="screen" alt="écran du navigateur" onclick="clickScreen(event)">
+  <div class="top">
+    <h1>💼 Travail</h1><span class="date" id="date"></span>
+    <div class="chips" id="chips"></div>
+    <button class="btn alt" onclick="refreshAll(this)"><i class="mdi mdi-refresh"></i>Actualiser</button>
   </div>
 
-  <div class="card"><b>Derniers mails relevés</b><div id="mails"></div></div>
+  <div class="grid3">
+    <div class="card shift" id="today"></div>
+    <div class="card shift" id="tomorrow"></div>
+    <div class="card wk" id="week"></div>
+  </div>
 
-  <div class="card"><details><summary><b>Brancher Claude</b> (adresse secrète, ne la partage pas)</summary>
-    <div style="margin-top:6px">Dans Claude : Réglages → Connecteurs → Ajouter un connecteur personnalisé, nom <b>Orange_Mail</b>, adresse :</div>
-    <code id="mcpurl"></code></details></div>
+  <div class="main">
+    <div class="col">
+      <div class="card digest" id="digest"></div>
+      <div class="card">
+        <h2><i class="mdi mdi-email-multiple-outline"></i>Boîte mail pro</h2>
+        <div class="filters" id="filters"></div>
+        <div id="list"></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="card" id="adp"></div>
+      <div class="card" id="hist"></div>
+      <div class="card">
+        <details class="set"><summary><i class="mdi mdi-cog-outline"></i> Réglages : connexion Outlook & Claude</summary>
+          <div style="margin-top:10px" class="row">
+            <button class="btn alt" onclick="post('login')">Connexion automatique</button>
+            <button class="btn alt" onclick="toggleScreen()">Écran de connexion</button>
+          </div>
+          <div id="loginbox" style="display:none;margin-top:8px">
+            <div class="row"><input class="t" id="txt" placeholder="Texte à taper (e-mail, code…)" autocomplete="off">
+              <button class="btn" onclick="sendText()">Envoyer</button>
+              <button class="btn alt" onclick="key('Enter')">Entrée</button><button class="btn alt" onclick="key('Tab')">Tab</button>
+              <button class="btn alt" onclick="key('Backspace')">⌫</button><button class="btn alt" onclick="key('Escape')">Échap</button>
+              <button class="btn alt" onclick="post('home')">Ouvrir Outlook</button></div>
+            <img id="screen" alt="écran du navigateur" onclick="clickScreen(event)">
+          </div>
+          <div class="muted" style="margin-top:10px;font-size:.8rem">Adresse du connecteur Claude « Orange_Mail » (secrète) :</div>
+          <code id="mcpurl"></code>
+        </details>
+      </div>
+    </div>
+  </div>
 </div>
 <script>
 const B = location.pathname.replace(/\/$/, '');
-let timer = null;
+const JOURS = ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+const JL = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+let W = null, filter = 'all', q = '', opened = null, bodies = {}, timer = null;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const hm = m => m ? `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}` : '0h';
+const num = v => (Math.round(+v * 100) / 100).toString().replace('.', ',');
 async function api(p, body){
   const r = await fetch(B + '/api/' + p, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   return r.json();
 }
-async function post(p, body){ const r = await api(p, body || {}); if (r && r.ok === false && r.error) alert(r.error); refreshShot(); load(); }
-function esc(s){ return String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function post(p, body){ const r = await api(p, body || {}); if (r && r.ok === false && r.error) alert(r.error); load(); }
+async function refreshAll(b){ b.disabled = true; try { await api('refresh', {}); } finally { b.disabled = false; load(); } }
+
+function slotsOf(d){ return (d && d.slots || []).map(s => { const [t, ...r] = s.split(' '); const [a, z] = t.split('-'); return {a, z, label:r.join(' ')}; }); }
+function colorOf(l){ return (W.planning && W.planning.colors && W.planning.colors[l]) || '#c084fc'; }
+function dayData(k){
+  const P = W.planning; if (!P) return null;
+  for (const w of P.weeks || []) for (const d of w.days) if (d.day === k) return d;
+  return null;
+}
+function leaveOn(k){
+  const A = W.planning && W.planning.adp; if (!A || !A.requests) return null;
+  return A.requests.find(r => r.start <= k && k <= r.end && !/refus|annul|cancel|reject/i.test((r.code||'') + r.status)) || null;
+}
+function shiftCard(el, title, d){
+  if (!W.planning){ el.innerHTML = `<h2>${title}</h2><div class="err">${esc(W.planning_erreur || 'Planning indisponible')}</div>`; return; }
+  const k = d.day, full = dayData(k) || {slots:[]}, lv = leaveOn(k), sl = slotsOf(full);
+  el.innerHTML = `<h2><i class="mdi ${title === 'Aujourd’hui' ? 'mdi-calendar-today' : 'mdi-calendar-arrow-right'}"></i>${title}</h2>
+    <b>${!d.known ? '—' : sl.length ? esc(d.sum) : 'Repos'}</b>
+    <div class="sub">${esc(d.label || '')}${sl.length ? ' · ' + hm(d.minutes) + ' de travail' : ''}</div>
+    ${lv ? `<span class="leave">🌴 ${esc(lv.kind || 'Congé')}</span>` : ''}
+    <div class="sl">${sl.map(e => `<span class="dot" style="background:${colorOf(e.label)}"></span>${esc(e.a)}–${esc(e.z)} ${esc(e.label)}`).join('<br>')}</div>`;
+}
+function weekCard(){
+  const el = document.getElementById('week');
+  if (!W.planning){ el.innerHTML = '<h2>Cette semaine</h2>'; return; }
+  const t = new Date(); const mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+  let tot = 0; const days = [];
+  for (let i = 0; i < 7; i++){ const x = new Date(mon); x.setDate(mon.getDate() + i); const k = iso(x), d = dayData(k) || {minutes:0, slots:[]}; tot += d.minutes || 0; days.push({x, k, d}); }
+  const max = Math.max(480, ...days.map(o => o.d.minutes || 0));
+  el.innerHTML = `<h2><i class="mdi mdi-calendar-week"></i>Cette semaine · ${hm(tot)}</h2><div class="week">${days.map(o => `
+    <div class="wd ${o.k === iso(t) ? 'today' : ''} ${leaveOn(o.k) ? 'cg' : ''}" title="${esc(o.d.sum || '')}">${JOURS[o.x.getDay()]}
+      <div class="bar"><i style="height:${leaveOn(o.k) ? 100 : Math.round((o.d.minutes || 0) / max * 100)}%"></i></div>${leaveOn(o.k) ? '🌴' : o.d.slots && o.d.slots.length ? esc(o.d.sum) : 'repos'}</div>`).join('')}</div>`;
+}
+function adpCard(){
+  const el = document.getElementById('adp'), A = W.planning && W.planning.adp;
+  if (!A || !A.configured){ el.innerHTML = '<h2><i class="mdi mdi-palm-tree"></i>Congés (ADP)</h2><div class="muted">ADP non relevé.</div>'; return; }
+  const INFO = [[/acquis(?!.*cours)|^cp|pay/i, 'Congés payés', 1], [/en cours/i, 'CP en cours d’acquisition', 2], [/r\.?c\.?e/i, 'Récupération (RCE)', 3], [/anciennet/i, 'Ancienneté', 4]];
+  const cards = (A.balances || []).map(b => {
+    const m = INFO.find(i => i[0].test(b.name)) || [null, b.name, 9];
+    const big = /hour|heure/i.test(b.unit) ? String(b.value).replace(':', 'h') : num(b.value) + ' j';
+    const bar = (b.earned != null && b.taken != null && +b.earned > 0) ? `<div class="bar"><i style="width:${Math.min(100, +b.taken / +b.earned * 100)}%"></i></div>` : '';
+    return {o: m[2], h: `<div class="cpt"><span>${esc(m[1])}</span><b>${esc(big)}</b>${bar}</div>`};
+  }).sort((a, b) => a.o - b.o).map(x => x.h).join('');
+  const today = iso(new Date());
+  const jr = s => { const x = new Date(s + 'T00:00'); return `${JOURS[x.getDay()]} ${x.getDate()} ${MOIS[x.getMonth()].slice(0, 4)}.`; };
+  const st = r => /pending|cours|attente/i.test((r.code||'') + r.status) ? '⏳ En attente' : /approv|valid/i.test((r.code||'') + r.status) ? '✅ Validé' : /refus|reject/i.test((r.code||'') + r.status) ? '❌ Refusé' : esc(r.status || '');
+  const up = (A.requests || []).filter(r => r.end >= today && !/cancel|annul/i.test((r.code||'') + r.status)).slice(0, 5);
+  el.innerHTML = `<h2><i class="mdi mdi-palm-tree"></i>Congés (ADP)</h2><div class="cpts">${cards || '<span class="muted">—</span>'}</div>
+    <div style="margin-top:10px">${up.length ? up.map(r => `<div class="lv"><span>${jr(r.start)}${r.end !== r.start ? ' → ' + jr(r.end) : ''}</span><span class="muted">${esc(r.kind || 'Congé')}</span><span>${st(r)}</span></div>`).join('') : '<div class="muted" style="font-size:.85rem">Aucun congé posé à venir.</div>'}</div>
+    <div class="muted" style="font-size:.72rem;margin-top:6px">ADP relevé : ${esc((A.last_ok || '—').replace('T', ' '))}</div>`;
+}
+function histCard(){
+  const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 5);
+  el.innerHTML = `<h2><i class="mdi mdi-history"></i>Changements de planning</h2>${H.length ? H.map(h => `<div class="hist"><b>${esc(h.label)}</b> · ${esc(h.text)}</div>`).join('') : '<div class="muted" style="font-size:.85rem">Aucun changement récent.</div>'}`;
+}
+function avatar(m){ return `<div class="av" style="background:${m.color}">${m.cat === 'equipe' ? esc(m.initiales) : `<i class="mdi ${m.icon}" style="font-size:1.15rem"></i>`}</div>`; }
+function digestCard(){
+  const R = W.resume, el = document.getElementById('digest');
+  const byId = Object.fromEntries(W.mails.map(m => [m.id, m]));
+  el.innerHTML = `<h2><i class="mdi mdi-text-box-check-outline"></i>Résumé du ${esc(R.jour)}</h2>
+    <div class="titre">${esc(R.titre)}</div>
+    <div class="rep">${Object.entries(R.repartition).map(([k, n]) => { const c = W.categories.find(x => x.label === k) || {}; return `<span class="pill" style="border-color:${c.color}55"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(k)} · ${n}</span>`; }).join('')}</div>
+    ${R.prioritaires.length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">À LIRE EN PRIORITÉ</div>` + R.prioritaires.map(p => { const m = byId[p.id]; return `<div class="prio" onclick="openMail('${p.id}')">${avatar(m)}<div class="t"><b>${esc(p.qui)}</b><span>${esc(p.objet)}</span></div></div>`; }).join('') : ''}
+    ${R.a_faire.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">ACTIONS POSSIBLES</div>` + R.a_faire.map(a => `<div class="todo" onclick="openMail('${a.id}')"><i class="mdi mdi-checkbox-blank-circle-outline"></i><span><b>${esc(a.qui)}</b> — ${esc(a.objet)}</span></div>`).join('') : ''}`;
+}
+function grpLabel(isoS){
+  if (!isoS) return 'Plus ancien';
+  const d = new Date(isoS), t = new Date(); const k = iso(d);
+  if (k === iso(t)) return 'Aujourd’hui';
+  const y = new Date(t); y.setDate(t.getDate() - 1); if (k === iso(y)) return 'Hier';
+  if ((t - d) / 864e5 < 7) return JL[d.getDay()];
+  return `${d.getDate()} ${MOIS[d.getMonth()]}${d.getFullYear() !== t.getFullYear() ? ' ' + d.getFullYear() : ''}`;
+}
+function tm(m){ if (!m.iso) return esc(m.date); const d = new Date(m.iso); return iso(d) === iso(new Date()) ? `${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}` : `${d.getDate()}/${d.getMonth()+1}`; }
+function renderList(){
+  const counts = {}; W.mails.forEach(m => counts[m.cat] = (counts[m.cat] || 0) + 1);
+  const unread = W.mails.filter(m => m.non_lu).length;
+  document.getElementById('filters').innerHTML =
+    `<span class="f ${filter==='all'?'on':''}" onclick="setF('all')">Tous <em>${W.mails.length}</em></span>
+     <span class="f ${filter==='unread'?'on':''}" onclick="setF('unread')"><i class="mdi mdi-circle" style="color:#c084fc;font-size:.6rem"></i>Non lus <em>${unread}</em></span>` +
+    W.categories.filter(c => counts[c.key]).map(c => `<span class="f ${filter===c.key?'on':''}" onclick="setF('${c.key}')"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(c.label)} <em>${counts[c.key]}</em></span>`).join('') +
+    `<input class="search" placeholder="Rechercher…" value="${esc(q)}" oninput="q=this.value;renderList();this.focus();this.setSelectionRange(q.length,q.length)">`;
+  let L = W.mails.filter(m => filter === 'all' || (filter === 'unread' ? m.non_lu : m.cat === filter));
+  if (q) { const s = q.toLowerCase(); L = L.filter(m => (m.qui + ' ' + m.objet + ' ' + m.apercu + ' ' + m.expediteur).toLowerCase().includes(s)); }
+  let last = null, html = '';
+  for (const m of L){
+    const g = grpLabel(m.iso); if (g !== last){ html += `<div class="grp">${esc(g)}</div>`; last = g; }
+    const o = opened === m.id;
+    html += `<div class="mail ${m.non_lu ? 'nl' : ''} ${o ? 'open' : ''}" id="m-${m.id}" onclick="toggleMail('${m.id}')">${avatar(m)}
+      <div class="body"><div class="l1"><span class="who">${esc(m.qui)}</span>
+        <span class="tag" style="background:${m.color}22;color:${m.color}">${esc(m.cat_label)}</span>
+        ${m.action && m.non_lu ? '<span class="tag" style="background:#fbbf2422;color:#fbbf24">À faire</span>' : ''}
+        <span class="tm">${tm(m)}</span></div>
+        <div class="obj">${esc(m.objet_net || m.objet)}</div>
+        ${m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
+        ${o ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
+      </div></div>`;
+  }
+  document.getElementById('list').innerHTML = html || '<div class="empty">Aucun mail.</div>';
+}
+function setF(f){ filter = f; renderList(); }
+function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
+function openMail(id){ filter = 'all'; q = ''; opened = id; renderList(); const e = document.getElementById('m-' + id); if (e) e.scrollIntoView({behavior:'smooth', block:'center'}); }
+async function readMail(id, b){
+  b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Lecture…';
+  try { const r = await api('read', {id}); if (r.ok) bodies[id] = r.texte; else alert(r.error); } catch(e){ alert(e); }
+  renderList();
+}
+function chips(){
+  const e = W.etat, P = W.planning;
+  const c = [[!e.erreur, 'mdi-email-check-outline', e.erreur ? 'Mails : à reconnecter' : 'Mails ' + (e.dernier_releve_reussi || '').slice(11)],
+             [!!P && !P.last_error, 'mdi-calendar-check', P ? 'Planning ' + String(P.last_ok || '—').replace('T', ' ').slice(5, 16) : 'Planning indisponible'],
+             [!!(P && P.adp && P.adp.last_ok && !P.adp.error), 'mdi-palm-tree', 'ADP ' + (P && P.adp && P.adp.last_ok ? String(P.adp.last_ok).slice(5, 16).replace('T', ' ') : '—')]];
+  document.getElementById('chips').innerHTML = c.map(([ok, i, t]) => `<span class="chip ${ok ? 'ok' : 'ko'}"><i class="mdi ${i}"></i>${esc(t)}</span>`).join('');
+  if (e.erreur) document.getElementById('chips').innerHTML += `<span class="chip ko" title="${esc(e.erreur)}"><i class="mdi mdi-alert"></i>${esc(e.erreur.slice(0, 60))}</span>`;
+}
 async function load(){
-  const v = await api('view'); const e = v.etat;
-  document.getElementById('etat').innerHTML = (e.erreur ? '<span class="ko">⚠️ ' + esc(e.erreur) + '</span>' : '<span class="ok">✅ Boîte relevée</span>')
-    + '<br><small>Dernier relevé réussi : ' + esc(e.dernier_releve_reussi || 'jamais') + ' — toutes les ' + e.intervalle_minutes + ' min — ' + e.mails_en_memoire + ' mails en mémoire</small>'
-    + (v.navigateur ? '<br><span class="ko">Navigateur : ' + esc(v.navigateur) + '</span>' : '');
-  document.getElementById('mails').innerHTML = v.mails.map(m => '<div class="mail' + (m.non_lu ? ' nl' : '') + '"><b>' + esc(m.expediteur) + '</b> — ' + esc(m.objet)
-    + '<br><small>' + esc(m.date) + ' · ' + esc(m.dossier) + (m.non_lu ? ' · non lu' : '') + '</small><br><small>' + esc(m.apercu.slice(0,180)) + '</small></div>').join('') || '<small>Rien pour l\'instant.</small>';
-  const host = 'https://mail-pro.tesswoods.fr';
-  document.getElementById('mcpurl').textContent = host + '/mcp/' + v.cle;
-  if (e.erreur && /reconnecte/i.test(e.erreur) && document.getElementById('loginbox').style.display === 'none') toggleScreen();
+  W = await api('work');
+  (W.lus || []).forEach(id => bodies[id] = bodies[id] || null);
+  const t = new Date();
+  document.getElementById('date').textContent = `${JL[t.getDay()]} ${t.getDate()} ${MOIS[t.getMonth()]}`;
+  chips();
+  if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
+  else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
+  weekCard(); adpCard(); histCard(); digestCard(); renderList();
+  document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
+/* écran de connexion */
 function refreshShot(){ const i = document.getElementById('screen'); if (i.offsetParent) i.src = B + '/api/screen?t=' + Date.now(); }
-function toggleScreen(){
-  const b = document.getElementById('loginbox'); const on = b.style.display === 'none';
-  b.style.display = on ? '' : 'none';
-  clearInterval(timer); if (on){ refreshShot(); timer = setInterval(refreshShot, 2000); }
-}
-function clickScreen(ev){
-  const i = ev.target, r = i.getBoundingClientRect();
-  const x = (ev.clientX - r.left) * i.naturalWidth / r.width, y = (ev.clientY - r.top) * i.naturalHeight / r.height;
-  api('click', {x, y}).then(() => setTimeout(refreshShot, 700));
-}
+function toggleScreen(){ const b = document.getElementById('loginbox'), on = b.style.display === 'none'; b.style.display = on ? '' : 'none'; clearInterval(timer); if (on){ refreshShot(); timer = setInterval(refreshShot, 2000); } }
+function clickScreen(ev){ const i = ev.target, r = i.getBoundingClientRect(); api('click', {x:(ev.clientX - r.left) * i.naturalWidth / r.width, y:(ev.clientY - r.top) * i.naturalHeight / r.height}).then(() => setTimeout(refreshShot, 700)); }
 function sendText(){ const t = document.getElementById('txt'); api('type', {text:t.value}).then(() => { t.value = ''; setTimeout(refreshShot, 500); }); }
 function key(k){ api('key', {key:k}).then(() => setTimeout(refreshShot, 700)); }
-document.getElementById('txt').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); sendText(); } });
-load(); setInterval(load, 30000);
+load(); setInterval(() => { if (!opened) load(); }, 60000);
 </script>
 </body>
 </html>

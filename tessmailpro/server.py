@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 import owa
+import work
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = owa.DATA
@@ -27,7 +28,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.3.3"
+VERSION = "0.4.0"
 
 
 def _options():
@@ -46,6 +47,7 @@ PASSWORD = OPT.get("password") or ""
 NOTIFY = (OPT.get("notify_service") or "").strip().removeprefix("notify.")
 HA_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 LAST_AUTO = [0.0]
+PLAN_KEY = (OPT.get("cle_tessplanning") or "").strip()
 
 
 def _key():
@@ -206,6 +208,10 @@ TOOLS = [
      "description": "Cherche un mot dans l'expéditeur, l'objet ou l'aperçu des mails déjà relevés.",
      "inputSchema": {"type": "object", "properties": {"texte": {"type": "string"}, "limite": {"type": "integer"}},
                      "required": ["texte"]}},
+    {"name": "planning_travail",
+     "description": "Planning de travail de Thomas (Flexiplanning) : aujourd'hui, demain, semaines à venir, "
+                    "et la partie Temps d'ADP (compteurs de congés, congés posés). Lecture seule.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -244,6 +250,14 @@ def tool_call(name, args):
             d = load()
         res = [m for m in d["mails"] if t in (m["expediteur"] + " " + m["objet"] + " " + m["apercu"]).lower()]
         return {"mails": res[:max(1, min(int(args.get("limite") or 30), 200))]}
+    if name == "planning_travail":
+        data, err = work.fetch_planning(PLAN_KEY)
+        if not data:
+            raise RuntimeError(err or "Planning indisponible")
+        return {"aujourdhui": data.get("today"), "demain": data.get("tomorrow"),
+                "semaines": [w for w in data.get("weeks", []) if w.get("known")][:6],
+                "adp": {k: v for k, v in (data.get("adp") or {}).items() if k in ("balances", "requests", "last_ok")},
+                "derniers_changements": (data.get("history") or [])[:10], "dernier_releve": data.get("last_ok")}
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":
@@ -363,6 +377,16 @@ class PageHandler(BaseHTTPRequestHandler):
                 d = load()
             return self._send(200, {"etat": _status(), "mails": d["mails"][:40], "cle": KEY,
                                     "navigateur": BROWSER.error or None})
+        if p == "/api/work":
+            with LOCK:
+                d = load()
+            mails = [work.classify(m) for m in d["mails"][:120]]
+            mails.sort(key=lambda m: m["iso"], reverse=True)
+            plan, perr = work.fetch_planning(PLAN_KEY)
+            return self._send(200, {"etat": _status(), "mails": mails, "resume": work.digest(mails),
+                                    "categories": work.categories(), "planning": plan, "planning_erreur": perr,
+                                    "cle": KEY, "navigateur": BROWSER.error or None,
+                                    "lus": list(d["bodies"].keys())})
         if p == "/api/screen":
             try:
                 return self._send(200, BROWSER.call(owa.screenshot, timeout=30), "image/jpeg")
@@ -387,6 +411,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 BROWSER.call(owa.press, k, timeout=20)
             elif p == "/api/home":
                 BROWSER.call(owa.goto_mail, timeout=90)
+            elif p == "/api/read":
+                return self._send(200, {"ok": True, "texte": read_mail(str(b.get("id", "")))})
             elif p == "/api/login":
                 login(force=True)
                 return self._send(200, refresh("après connexion"))
