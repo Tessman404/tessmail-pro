@@ -808,7 +808,7 @@ def vg_explore(page, email, password, chemins=None):
                 vp.wait_for_timeout(5000)
                 t = ch[5:].strip()
                 vp.keyboard.press("Escape")
-                vp.evaluate("""t => { const n = x => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                vp.evaluate(r"""t => { const n = x => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const els = [...document.querySelectorAll('span,a,button,li,div,p,h1,h2,h3,h4,h5,h6')].filter(e => n(e.innerText).includes(n(t)));
                     els.sort((a, b) => n(a.innerText).length - n(b.innerText).length); const e = els[0]; if (!e) throw new Error('introuvable : ' + t);
                     (e.closest('a,button,[role=button],li') || e).click(); }""", t)
@@ -842,7 +842,7 @@ def _vg_headers(vp, email, password):
     try:
         _vg_login(vp, email, password)
         if not got:
-            vp.reload(wait_until="domcontentloaded")
+            vp.reload(wait_until="domcontentloaded", timeout=60000)
             vp.wait_for_timeout(6000)
     finally:
         vp.remove_listener("request", on_req)
@@ -864,7 +864,8 @@ def vg_api(page, email, password, requetes, maxc=6000):
         t = ""
         for essai in range(2):
             try:
-                t = vp.evaluate("""([q, h]) => fetch('/index.php?' + q, {credentials: 'include', headers: h}).then(r => r.text())""", [q, dict(_VGH)])
+                t = vp.evaluate("""([q, h]) => { const c = new AbortController(); setTimeout(() => c.abort(), 25000);
+                    return fetch('/index.php?' + q, {credentials: 'include', headers: h, signal: c.signal}).then(r => r.text()).catch(e => 'ERREUR ' + e); }""", [q, dict(_VGH)])
             except Exception as ex:
                 t = "ERREUR " + str(ex)
             if "Token" in t[:120] and '"success":false' in t.replace(" ", "")[:40] and essai == 0:
