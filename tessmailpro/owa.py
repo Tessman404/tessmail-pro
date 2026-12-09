@@ -1011,10 +1011,19 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
         _WEB["page"] = wp
     net = []
 
+    os.makedirs(os.path.join(DATA, "explore"), exist_ok=True)
+
     def on_resp(r):
         try:
-            if r.request.resource_type in ("xhr", "fetch") and len(net) < 60:
-                net.append({"url": r.url[:220], "status": r.status, "type": (r.headers.get("content-type") or "")[:40]})
+            if r.request.resource_type in ("xhr", "fetch") and len(net) < 80:
+                item = {"url": r.url[:220], "status": r.status, "type": (r.headers.get("content-type") or "")[:40]}
+                if "GetResponse" in r.url:
+                    n = len([x for x in net if x.get("fichier")])
+                    f = "ina_%d.json" % n
+                    with open(os.path.join(DATA, "explore", f), "w", encoding="utf-8") as fh:
+                        json.dump({"url": r.url, "requete": r.request.post_data, "reponse": r.text()}, fh, ensure_ascii=False)
+                    item["fichier"] = f
+                net.append(item)
         except Exception:
             pass
     wp.on("response", on_resp)
@@ -1061,3 +1070,14 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
         return {"pages": out, "reseau": net}
     finally:
         wp.remove_listener("response", on_resp)
+
+
+def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sap/bc/ina/service/v2/GetResponse"):
+    """Rejoue une requête InA (SAP Analytics Cloud) depuis l'onglet Focus connecté."""
+    wp = _WEB["page"]
+    if wp is None or wp.is_closed():
+        raise RuntimeError("Onglet Focus fermé : ouvre d'abord Focus avec explorer_page")
+    return wp.evaluate("""async ([u, b]) => { const h = {'Content-Type': 'application/json'};
+        const tok = await fetch('/sap/fpa/services/rest/epm/session?action=logon', {method: 'GET', headers: {'X-CSRF-Token': 'Fetch'}}).then(r => r.headers.get('x-csrf-token')).catch(() => null);
+        if (tok) h['X-CSRF-Token'] = tok;
+        const r = await fetch(u, {method: 'POST', headers: h, body: b, credentials: 'include'}); return r.status + ' ' + await r.text(); }""", [url, body])

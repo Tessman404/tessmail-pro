@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.16.1"
+VERSION = "0.16.2"
 
 
 def _options():
@@ -738,6 +738,12 @@ TOOLS = [
     {"name": "explorer_page",
      "description": "Le mini PC ouvre une page (ex. Focus SAP Analytics Cloud, intranet) avec sa session Microsoft et renvoie texte, captures (/capimg/0_9_N.png) et appels réseau. etapes : « clic:Texte », « attendre:N », « touche:Enter », « saisir:texte », « texte ».",
      "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "etapes": {"type": "array", "items": {"type": "string"}}, "attente": {"type": "integer"}}}},
+    {"name": "lire_capture",
+     "description": "Lit un morceau d'une requête/réponse InA capturée par explorer_page (fichier ina_N.json).",
+     "inputSchema": {"type": "object", "properties": {"fichier": {"type": "string"}, "partie": {"type": "string", "description": "requete ou reponse"}, "debut": {"type": "integer"}, "longueur": {"type": "integer"}}}},
+    {"name": "requete_focus",
+     "description": "Rejoue une requête InA (JSON) sur Focus depuis l'onglet connecté du mini PC.",
+     "inputSchema": {"type": "object", "properties": {"corps": {"type": "string"}, "fichier_modele": {"type": "string"}, "remplacer": {"type": "object"}, "debut": {"type": "integer"}, "longueur": {"type": "integer"}}}},
     {"name": "ventes_gagnantes_api",
      "description": "Appelle l'API Ventes Gagnantes (requêtes « rub=29&p=3&… ») avec la session du mini PC.",
      "inputSchema": {"type": "object", "properties": {"requetes": {"type": "array", "items": {"type": "string"}}, "max": {"type": "integer"},
@@ -871,6 +877,28 @@ def tool_call(name, args):
             refresh_vg(force=True)
         with LOCK:
             return load()["vg"]
+    if name == "lire_capture":
+        f = os.path.basename(str(args.get("fichier") or ""))
+        with open(os.path.join(DATA, "explore", f), encoding="utf-8") as fh:
+            c = json.load(fh)
+        t = c.get(str(args.get("partie") or "reponse")) or ""
+        a = int(args.get("debut") or 0)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "requete_focus":
+        body = str(args.get("corps") or "")
+        if args.get("fichier_modele"):
+            with open(os.path.join(DATA, "explore", os.path.basename(str(args["fichier_modele"]))), encoding="utf-8") as fh:
+                body = json.load(fh)["requete"]
+        for k, v in (args.get("remplacer") or {}).items():
+            body = body.replace(str(k), str(v))
+        t = BROWSER.call(owa.ina_query, body, timeout=300)
+        try:
+            with open(os.path.join(DATA, "explore", "derniere_requete.json"), "w", encoding="utf-8") as fh:
+                json.dump({"requete": body, "reponse": t}, fh, ensure_ascii=False)
+        except OSError:
+            pass
+        a = int(args.get("debut") or 0)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "explorer_page":
         u = str(args.get("url") or "")
         if u and not re.match(r"https://([a-z0-9-]+\.)*(hcs\.cloud\.sap|sharepoint\.com|ventes-gagnantes\.com|cloud\.microsoft|office\.com|microsoftonline\.com)/", u):
