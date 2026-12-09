@@ -504,3 +504,88 @@ def calendar(page, months=3):
     page.goto(MAIL_URL + "inbox", wait_until="domcontentloaded", timeout=60000)
     uniq = {(e["jour"], e["debut"], e["titre"]): e for e in out}
     return sorted(uniq.values(), key=lambda e: (e["jour"], e["debut"]))
+
+
+# ---------------------------------------------------------------- Teams (même compte Microsoft, onglet séparé)
+TEAMS_URL = "https://teams.cloud.microsoft/"
+_TEAMS = {"page": None}
+
+
+def _teams_page(page):
+    """Onglet Teams gardé ouvert, posé sur « Brouillons » pour ne jamais ouvrir (et marquer lue) une conversation."""
+    tp = _TEAMS["page"]
+    if tp is None or tp.is_closed():
+        tp = page.context.new_page()
+        tp.goto(TEAMS_URL, wait_until="domcontentloaded", timeout=90000)
+        _TEAMS["page"] = tp
+    try:
+        tp.wait_for_selector("[role=treeitem]", timeout=60000)
+    except Exception:
+        if "login" in tp.url or "microsoftonline" in tp.url:
+            raise NeedLogin("Teams demande une connexion")
+        raise RuntimeError("Teams ne s'est pas chargé")
+    _teams_neutral(tp)
+    return tp
+
+
+def _teams_neutral(tp):
+    try:
+        b = tp.locator("[role=treeitem][aria-level='2']", has_text=re.compile(r"^\s*Brouillons", re.I))
+        if b.count():
+            b.first.click()
+            tp.wait_for_timeout(800)
+    except Exception:
+        pass
+
+
+TEAMS_JS = """() => { let sec = ''; const out = [];
+  for (const e of document.querySelectorAll('[role=treeitem]')) {
+    const parts = e.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+    if (e.getAttribute('aria-level') === '1') { sec = parts[0] || ''; continue; }
+    if (/Vues rapides/i.test(sec)) continue;
+    const unread = parts[0] === 'Non lu'; if (unread) parts.shift();
+    const t = parts.findIndex(p => /^(\\d{1,2}:\\d{2}|\\d{1,2}\\/\\d{1,2}(\\/\\d{2,4})?|hier|lun\\.?|mar\\.?|mer\\.?|jeu\\.?|ven\\.?|sam\\.?|dim\\.?)$/i.test(p));
+    out.push({section: sec, nom: parts[0] || '', heure: t > 0 ? parts[t] : '', apercu: (t > 0 ? parts.slice(t + 1) : parts.slice(1)).join(' ').replace(/\\s*Non$/, ''), non_lu: unread});
+  } return out; }"""
+
+
+def teams_list(page):
+    tp = _teams_page(page)
+    tp.wait_for_timeout(1500)
+    seen, out = set(), []
+    for x in tp.evaluate(TEAMS_JS):
+        k = (x["nom"], x["heure"], x["apercu"][:40])
+        if x["nom"] and k not in seen:
+            seen.add(k)
+            out.append(x)
+    return out
+
+
+def teams_read(page, nom):
+    """Ouvre une conversation (Teams la marque alors comme lue) et renvoie ses derniers messages."""
+    tp = _teams_page(page)
+    item = tp.locator("[role=treeitem][aria-level='2']", has_text=nom)
+    if not item.count():
+        raise RuntimeError("Conversation introuvable dans Teams")
+    item.first.click()
+    tp.wait_for_timeout(4000)
+    main = tp.locator("[data-tid='message-pane-list-viewport'], [data-tid='chat-pane'], [role=main]")
+    text = main.first.inner_text(timeout=15000) if main.count() else ""
+    _teams_neutral(tp)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return text[-8000:]
+
+
+def teams_send(page, email, message):
+    """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli)."""
+    tp = _teams_page(page)
+    tp.goto(TEAMS_URL + "l/chat/0/0?users=" + email, wait_until="domcontentloaded", timeout=90000)
+    box = tp.locator("[role=textbox][contenteditable=true]")
+    box.first.wait_for(timeout=60000)
+    box.first.click()
+    tp.keyboard.type(message, delay=15)
+    tp.wait_for_timeout(500)
+    tp.keyboard.press("Enter")
+    tp.wait_for_timeout(3000)
+    _teams_neutral(tp)
+    return True

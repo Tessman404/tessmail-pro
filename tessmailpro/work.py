@@ -132,7 +132,7 @@ def digest(mails):
         return m["iso"][:10] == today.isoformat()
     t = [m for m in mails if is_today(m)]
     unread = [m for m in mails if m.get("non_lu")]
-    prio = [m for m in mails if m["prio"] and (m.get("non_lu") or is_today(m))][:5]
+    prio = [m for m in mails if m["prio"] and not m.get("vu") and (m.get("non_lu") or is_today(m))][:5]
     actions = [m for m in mails if m["action"] and m.get("non_lu") and m["cat"] in ("equipe", "clients", "formation")][:5]
     parts = []
     if t:

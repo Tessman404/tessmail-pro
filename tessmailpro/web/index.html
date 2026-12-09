@@ -97,7 +97,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 .pd.today{outline:2px solid rgba(192,132,252,.6)}.pd.off{opacity:.55}
 .pd .h{font-weight:650;font-size:.8rem;margin-bottom:4px}.pd .s{color:var(--mut);margin-bottom:4px}
 .wkt{font-size:.78rem;color:var(--mut);margin:12px 2px 6px;display:flex;justify-content:space-between}
-.mini{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mini{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .kpi{background:rgba(255,255,255,.04);border-radius:12px;padding:10px;cursor:pointer}
 .kpi span{display:block;font-size:.72rem;color:var(--mut)}.kpi b{font-size:1.3rem}
 .grid{position:relative;display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr));gap:0 4px;margin-top:8px}
@@ -148,6 +148,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
+    <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
   </nav>
 
   <section class="sec on" id="s-accueil">
@@ -184,6 +185,8 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   </section>
 
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
+
+  <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
   <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
 
@@ -300,7 +303,7 @@ function digestCard(){
   el.innerHTML = `<h2><i class="mdi mdi-text-box-check-outline"></i>Résumé du ${esc(R.jour)}</h2>
     <div class="titre">${esc(R.titre)}</div>
     <div class="rep">${Object.entries(R.repartition).map(([k, n]) => { const c = W.categories.find(x => x.label === k) || {}; return `<span class="pill" style="border-color:${c.color}55"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(k)} · ${n}</span>`; }).join('')}</div>
-    ${R.prioritaires.length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">À LIRE EN PRIORITÉ</div>` + R.prioritaires.map(p => { const m = byId[p.id]; return `<div class="prio" onclick="openMail('${p.id}')">${avatar(m)}<div class="t"><b>${esc(p.qui)}</b><span>${m.pj ? '📎 ' : ''}${esc(p.objet)}</span></div></div>`; }).join('') : ''}
+    ${R.prioritaires.length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">À LIRE EN PRIORITÉ</div>` + R.prioritaires.map(p => { const m = byId[p.id]; return `<div class="prio" onclick="openMail('${p.id}')">${avatar(m)}<div class="t" style="flex:1"><b>${esc(p.qui)}</b><span>${m.pj ? '📎 ' : ''}${esc(p.objet)}</span></div><button class="btn alt" style="padding:5px 10px;font-size:.8rem;flex:none" onclick="event.stopPropagation();vu('${p.id}', this)"><i class="mdi mdi-check"></i>Lu</button></div>`; }).join('') : ''}
     ${(W.dates || []).length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">DATES À RETENIR</div>` + W.dates.slice(0, 6).map(x => { const d = new Date(x.date + 'T00:00'); return `<div class="todo" onclick="openMail('${x.id}')"><i class="mdi mdi-calendar-star" style="color:#c084fc"></i><span><b>${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</b> — ${esc(x.texte)} <span class="muted">(${esc(x.qui)})</span></span></div>`; }).join('') : ''}
     ${(() => { const A = W.mails.filter(m => m.avis).slice(0, 3); return A.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">DERNIERS AVIS CLIENTS</div>` + A.map(m => `<div onclick="openMail('${m.id}')" style="cursor:pointer">${avisHtml(m.avis)}</div>`).join('') : ''; })()}
     ${(() => { const P = W.mails.filter(m => m.plus_tard); return P.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">MIS DE CÔTÉ POUR PLUS TARD (${P.length})</div>` + P.slice(0, 4).map(m => `<div class="todo" onclick="openMail('${m.id}')"><i class="mdi mdi-bookmark"></i><span><b>${esc(m.qui)}</b> — ${esc(m.objet_net)}</span></div>`).join('') : ''; })()}
@@ -346,6 +349,7 @@ function renderList(){
 function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
 async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m) m.non_lu = false; } renderList(); kpis(); }
 async function ctl(mois, traite){ await api('ctl', {mois, traite}); const c = (W.salaire.controles || []).find(x => x.mois === mois); if (c) c.traite = traite ? 'maintenant' : null; salaireCard(); }
+async function vu(id, b){ b.disabled = true; W.resume.prioritaires = W.resume.prioritaires.filter(p => p.id !== id); const m = W.mails.find(x => x.id === id); if (m){ m.vu = true; m.non_lu = false; } digestCard(); kpis(); renderList(); api('vu', {id}); }
 async function later(id, on){ await api('later', {id, on}); const m = W.mails.find(x => x.id === id); if (m) m.plus_tard = on ? 'maintenant' : null; renderList(); kpis(); digestCard(); }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
@@ -437,7 +441,8 @@ function orgLinks(e){
   const teams = `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(to)}&message=${encodeURIComponent(msg)}`;
   const mail = `mailto:${to}?subject=${encodeURIComponent('Absence – ' + e.titre + ' du ' + quand)}&body=${encodeURIComponent(msg.replace(' Bonne réunion', '\nBonne réunion').replace(' Thomas', '\n\nThomas'))}`;
   const st = 'padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px';
-  return ` <a class="btn" style="${st};background:#5b5fc7" href="${teams}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="mdi mdi-microsoft-teams"></i>Prévenir ${esc(prenom)} sur Teams</a><a class="btn alt" style="${st}" href="${mail}" onclick="event.stopPropagation()"><i class="mdi mdi-email-outline"></i>par mail</a>`;
+  const arg = s => JSON.stringify(s).replace(/"/g, '&quot;');
+  return ` <button class="btn" style="${st};background:#5b5fc7" onclick="event.stopPropagation();teamsSend(${arg(to)}, ${arg(msg)}, ${arg(prenom)}, ${arg(e.cle)})"><i class="mdi mdi-microsoft-teams"></i>Prévenir ${esc(prenom)} sur Teams</button><a class="btn alt" style="${st}" href="${mail}" onclick="event.stopPropagation()"><i class="mdi mdi-email-outline"></i>par mail</a>`;
 }
 function prevBtn(e, qui){
   const done = e.prevenu && e.prevenu[qui];
@@ -455,7 +460,7 @@ function planBadge(e){
              repos:['#f87171','mdi-alert-circle','Repos ce jour-là'], conge:['#93c5fd','mdi-palm-tree','En congé'], inconnu:['#a8a3c0','mdi-clock-outline','Planning pas encore publié']}[P.etat] || ['#a8a3c0','mdi-help-circle',''];
   const warn = ['absent', 'partiel', 'repos'].includes(P.etat);
   return `<div style="margin-top:4px;font-size:.78rem;color:${M[0]}"><i class="mdi ${M[1]}"></i> ${M[2]}${warn || P.etat === 'conge' ? ' · ' + esc(P.detail) : ''}
-    ${P.etat === 'absent' || P.etat === 'partiel' ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-calendar-edit"></i>Demander à Ludovic de l'ajouter au planning</a>${prevBtn(e, 'Ludovic')}` : ''}
+    ${P.etat === 'absent' || P.etat === 'partiel' ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-calendar-edit"></i>Demander à Ludovic (mail)</a> <button class="btn" style="padding:3px 8px;font-size:.75rem;background:#5b5fc7" onclick="event.stopPropagation();teamsSend('ludovic.nourry@orange-store.com', ${JSON.stringify(`Bonjour Ludovic, je suis invité à « ${e.titre} » le ${e.jour.split('-').reverse().join('/')}${e.debut ? ' de ' + e.debut + ' à ' + e.fin : ''}. Ce créneau n'est pas encore dans mon planning Flexiplanning, peux-tu l'ajouter ? Merci, Thomas`).replace(/"/g, '&quot;')}, 'Ludovic', ${JSON.stringify(e.cle).replace(/"/g, '&quot;')})"><i class="mdi mdi-microsoft-teams"></i>Demander à Ludovic sur Teams</button>${prevBtn(e, 'Ludovic')}` : ''}
     ${['conge', 'repos', 'absent'].includes(P.etat) && !e.annule && PREVENIR.test(e.titre) ? `<div style="margin-top:4px"><span class="muted" style="font-size:.75rem">Indisponible ?</span>${orgLinks(e)}${prevBtn(e, (e.organisateur || '').split(/\s+/)[0] || 'Organisateur')}</div>` : ''}</div>`;
 }
 function evRow(e){
@@ -489,13 +494,42 @@ function tachesCard(){
       <button class="btn ${t.fait ? 'alt' : ''}" style="padding:5px 10px;font-size:.8rem" onclick="tache('${t.id}', '${t.mois}', ${!t.fait})"><i class="mdi ${t.fait ? 'mdi-undo' : 'mdi-check'}"></i>${t.fait ? 'Annuler' : 'Fait'}</button></div>`; }).join('');
 }
 async function tache(id, mois, fait){ await api('tache', {id, mois, fait}); const t = (W.taches || []).find(x => x.id === id); if (t) t.fait = fait ? new Date().toISOString().slice(0, 16).replace('T', ' ') : null; tachesCard(); }
+let teamsOpen = null, teamsTxt = {};
+function teamsCard(){
+  const T = W.teams || {chats: []}, el = document.getElementById('teams'), nl = T.chats.filter(c => c.non_lu).length;
+  const nb = document.getElementById('nbteams'); nb.textContent = nl; nb.style.display = nl ? '' : 'none';
+  let last = null, html = `<div class="wnav" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0"><i class="mdi mdi-microsoft-teams"></i>Conversations Teams</h2>
+    <a class="btn" href="https://teams.microsoft.com/" target="_blank" rel="noopener" style="text-decoration:none"><i class="mdi mdi-microsoft-teams"></i>Ouvrir Teams</a></div>`;
+  for (const c of T.chats){
+    if (c.section !== last){ html += `<div class="grp">${esc(c.section)}</div>`; last = c.section; }
+    const o = teamsOpen === c.nom;
+    html += `<div class="mail ${c.non_lu ? 'nl' : ''} ${o ? 'open' : ''}" onclick="teamsOpen = teamsOpen === ${JSON.stringify(c.nom).replace(/"/g, '&quot;')} ? null : ${JSON.stringify(c.nom).replace(/"/g, '&quot;')}; teamsCard()">
+      <div class="av" style="background:#7b83eb"><i class="mdi mdi-account-multiple" style="font-size:1.1rem"></i></div>
+      <div class="body"><div class="l1"><span class="who">${esc(c.nom)}</span><span class="tm">${esc(c.heure)}</span></div>
+      <div class="pre">${esc(c.apercu)}</div>
+      ${o ? `<div class="full" onclick="event.stopPropagation()">${teamsTxt[c.nom] ? esc(teamsTxt[c.nom]) : `<button class="btn" onclick="teamsRead(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-message-text-outline"></i>Lire la conversation</button> <span class="muted" style="font-size:.75rem">(Teams la marquera comme lue)</span>`}</div>` : ''}
+      </div></div>`;
+  }
+  if (!T.chats.length) html += `<div class="muted">${T.error ? esc(T.error) : 'Relevé de Teams en cours…'}</div>`;
+  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Teams relevé : ${esc(T.last_ok || '—')}</div>`;
+  el.innerHTML = html;
+}
+async function teamsRead(nom, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Lecture…'; const r = await api('teams-read', {nom}); if (r.ok) teamsTxt[nom] = r.texte; else alert(r.error); teamsCard(); }
+async function teamsSend(email, message, qui, cle){
+  const txt = prompt(`Message Teams pour ${qui} (envoyé par le mini PC) :`, message);
+  if (txt === null || !txt.trim()) return;
+  const r = await api('teams-send', {email, message: txt});
+  if (r.ok === false) { alert('Envoi impossible : ' + r.error); return; }
+  alert('✅ Message envoyé à ' + qui + ' sur Teams.');
+  if (cle) prevenu(cle, qui, true);
+}
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
   const cp = b.find(x => /écoul|acquis/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
   const unread = W.mails.filter(m => m.non_lu).length;
   const S = W.salaire && W.salaire.bulletins && W.salaire.bulletins[0]; const later = W.mails.filter(m => m.plus_tard).length;
   const k = [['conges', 'Congés payés', cp ? num(cp.value) + ' j' : '—'], ['conges', 'Récup. (RCE)', rce ? String(rce.value).replace(':', 'h') : '—'],
-             ['mails', 'Mails non lus', unread], ['salaire', 'Dernier net', S && S.net ? Math.round(S.net) + ' €' : '—']];
+             ['mails', 'Mails non lus', unread], ['teams', 'Teams non lus', ((W.teams || {}).chats || []).filter(c => c.non_lu).length], ['salaire', 'Dernier net', S && S.net ? Math.round(S.net) + ' €' : '—']];
   document.getElementById('kpis').innerHTML = k.map(([s, l, v]) => `<div class="kpi" onclick="show('${s}')"><span>${l}</span><b>${esc(v)}</b></div>`).join('');
   const nb = document.getElementById('nbnl'); nb.textContent = unread; nb.style.display = unread ? '' : 'none';
   const today = iso(new Date()), up = (A.requests || []).filter(r => r.end >= today && !/cancel|annul|refus/i.test((r.code||'') + r.status));
@@ -536,7 +570,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */

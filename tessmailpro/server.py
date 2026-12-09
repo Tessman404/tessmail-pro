@@ -14,6 +14,7 @@ import os
 import secrets
 import sys
 import threading
+import re
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.10.1"
+VERSION = "0.11.0"
 
 
 def _options():
@@ -127,6 +128,8 @@ def load():
     d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
+    d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("vus", [])         # mails « lus » retirés du résumé
     d.setdefault("taches", {})      # tâches récurrentes faites : {"activite_mensuelle": {"2026-12": "2026-12-03 10:12"}}
     d.setdefault("prevenus", {})    # réunions : qui a été prévenu (Ludovic / organisateur), clé jour|heure|titre
     d.setdefault("dates", {})       # dates relevées dans les mails (communication interne, équipe…)   # contrôles planning ↔ bulletin faits par Claude
@@ -174,6 +177,7 @@ def refresh(reason="programmé"):
     read_avis()
     read_dates()
     refresh_agenda()
+    refresh_teams()
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -192,6 +196,47 @@ def read_avis(limit=5):
             d = load()
             d["avis"][m["id"]] = a
             save(d)
+
+
+def refresh_teams():
+    try:
+        chats = BROWSER.call(owa.teams_list, timeout=180)
+    except Exception as e:
+        log("Teams :", e)
+        with LOCK:
+            d = load()
+            d["teams"]["error"] = str(e)
+            save(d)
+        return
+    with LOCK:
+        d = load()
+        d["teams"] = {"chats": chats, "last_ok": now_s(), "error": ""}
+        save(d)
+
+
+def teams_send(email, message):
+    if not re.fullmatch(r"[\w.+-]+@orange-store\.com", email or ""):
+        raise RuntimeError("Destinataire non autorisé (adresses @orange-store.com seulement)")
+    if not (message or "").strip():
+        raise RuntimeError("Message vide")
+    BROWSER.call(owa.teams_send, email, message[:2000], timeout=180)
+    log("Teams : message envoyé à", email)
+    return {"ok": True}
+
+
+def set_vu(mid):
+    with LOCK:
+        d = load()
+        if mid not in d["vus"]:
+            d["vus"] = (d["vus"] + [mid])[-500:]
+        m = next((x for x in d["mails"] if x["id"] == mid), None)
+        save(d)
+    if m and m.get("non_lu"):
+        try:
+            mark_read(mid)
+        except Exception as e:
+            log("lu Outlook :", e)
+    return {"ok": True}
 
 
 def refresh_agenda(force=False):
@@ -332,6 +377,8 @@ def work_payload(public=False):
         c = work.classify(m)
         if m["id"] in d["avis"]:
             c["avis"] = d["avis"][m["id"]]
+        if m["id"] in d["vus"]:
+            c["vu"] = True
         if m["id"] in d["plus_tard"]:
             c["plus_tard"] = d["plus_tard"][m["id"]]["depuis"]
         mails.append(c)
@@ -367,7 +414,7 @@ def work_payload(public=False):
     taches = [dict(t, mois=mois, fait=d["taches"].get(t["id"], {}).get(mois),
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
-    out = {"etat": _status(), "taches": taches, "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours),
@@ -424,6 +471,12 @@ TOOLS = [
      "description": "Événements à venir du calendrier Outlook pro de Thomas (réunions, invitations) et dates "
                     "relevées dans ses mails pro, avec le mail lié quand il existe.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "teams_conversations",
+     "description": "Conversations Teams pro de Thomas (nom, dernier message, heure, non lu), relevées par le mini PC.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "teams_lire",
+     "description": "Derniers messages d'une conversation Teams (nom exact venant de teams_conversations). Attention : Teams la marque alors comme lue.",
+     "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}}, "required": ["nom"]}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -501,6 +554,11 @@ def tool_call(name, args):
         return {"ok": True}
     if name == "agenda_pro":
         return work_payload(public=True)["agenda"]
+    if name == "teams_conversations":
+        with LOCK:
+            return load()["teams"]
+    if name == "teams_lire":
+        return {"nom": args.get("nom"), "texte": BROWSER.call(owa.teams_read, str(args.get("nom") or ""), timeout=120)}
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":
@@ -662,6 +720,12 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, set_ctl(str(b.get("mois", "")), bool(b.get("traite"))))
             elif p == "/api/prevenu":
                 return self._send(200, set_prevenu(str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
+            elif p == "/api/vu":
+                return self._send(200, set_vu(str(b.get("id", ""))))
+            elif p == "/api/teams-read":
+                return self._send(200, {"ok": True, "texte": BROWSER.call(owa.teams_read, str(b.get("nom", "")), timeout=120)})
+            elif p == "/api/teams-send":
+                return self._send(200, teams_send(str(b.get("email", "")), str(b.get("message", ""))))
             elif p == "/api/tache":
                 return self._send(200, set_tache(str(b.get("id", "")), str(b.get("mois", ""))[:7], bool(b.get("fait"))))
             elif p == "/api/later":
@@ -684,7 +748,8 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "teams_send": teams_send,
+           "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")

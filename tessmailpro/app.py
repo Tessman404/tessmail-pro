@@ -162,6 +162,12 @@ def make_handler(ctx):
                     return self._send(200, ctx["ctl"](str(b.get("mois", "")), bool(b.get("traite"))))
                 if p == "/api/prevenu":
                     return self._send(200, ctx["prevenu"](str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
+                if p == "/api/vu":
+                    return self._send(200, ctx["vu"](str(b.get("id", ""))))
+                if p == "/api/teams-read":
+                    return self._send(200, {"ok": True, "texte": ctx["teams_read"](str(b.get("nom", "")))})
+                if p == "/api/teams-send":
+                    return self._send(200, ctx["teams_send"](str(b.get("email", "")), str(b.get("message", ""))))
                 if p == "/api/tache":
                     return self._send(200, ctx["tache"](str(b.get("id", "")), str(b.get("mois", ""))[:7], bool(b.get("fait"))))
                 if p == "/api/later":
