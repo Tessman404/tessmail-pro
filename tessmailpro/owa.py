@@ -110,6 +110,18 @@ class Browser(threading.Thread):
                     locale="fr-FR", timezone_id="Europe/Paris", viewport={"width": 1280, "height": 800},
                     args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"])
                 self.page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                # pas de clé d'accès possible ici : un « faux lecteur » vide fait échouer tout de suite
+                # la demande de clé d'accès, et Microsoft propose alors une autre méthode
+                try:
+                    cdp = ctx.new_cdp_session(self.page)
+                    cdp.send("WebAuthn.enable", {"enableUI": False})
+                    cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+                        "protocol": "ctap2", "transport": "usb", "hasResidentKey": True,
+                        "hasUserVerification": True, "isUserVerified": False,
+                        "automaticPresenceSimulation": True}})
+                    self.cdp = cdp
+                except Exception as e:
+                    log("lecteur de clé virtuel :", e)
                 try:
                     self.page.goto(MAIL_URL, wait_until="domcontentloaded", timeout=60000)
                 except Exception as e:
