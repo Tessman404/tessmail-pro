@@ -689,9 +689,14 @@ def capinfo_list(page, n=8):
             if "login" in cp.url or "microsoftonline" in cp.url:
                 raise NeedLogin("L'intranet demande une connexion")
             raise
-        rows = cp.evaluate("""() => [...document.querySelectorAll("li a[href*='capinfo.aspx']")].map(a => {
+        cp.wait_for_timeout(5000)
+        rows = cp.evaluate("""() => [...document.querySelectorAll("a[href*='capinfo.aspx']")].map(a => {
             const li = a.closest('li'); const m = (a.getAttribute('href') || '').match(/[?&]E=(\\d+)/);
             return {e: m ? +m[1] : null, titre: a.innerText.trim(), date: (li ? li.innerText.split(':')[0] : '').trim()}; })""")
+        if not [r for r in rows if r.get("e")]:
+            html = cp.content()
+            rows = [{"e": int(m.group(1)), "titre": re.sub(r"<[^>]+>", "", m.group(2)).strip(), "date": ""}
+                    for m in re.finditer(r"capinfo\.aspx\?E=(\d+)[^>]*>(.*?)</a>", html, re.S | re.I)]
     finally:
         cp.close()
     seen, out = set(), []

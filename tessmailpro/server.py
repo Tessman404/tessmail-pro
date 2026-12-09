@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.13.0"
+VERSION = "0.13.1"
 
 
 def _options():
@@ -228,6 +228,8 @@ def refresh_capinfo(force=False):
         return
     try:
         eds = BROWSER.call(owa.capinfo_list, 8, timeout=200)
+        if not eds:
+            raise RuntimeError("Aucune édition trouvée sur l'intranet")
         new = [x for x in eds if str(x["e"]) not in c.get("textes", {})][:3]
         textes = {}
         for x in new:
