@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.9.3"
+VERSION = "0.9.4"
 
 
 def _options():
@@ -409,7 +409,7 @@ def tool_call(name, args):
         lim = max(1, min(int(args.get("limite") or 30), 200))
         with LOCK:
             d = load()
-        ms = d["mails"]
+        ms = [m for m in d["mails"] if not work.ignored(m)]
         if args.get("non_lus_seulement"):
             ms = [m for m in ms if m.get("non_lu")]
         if args.get("depuis_heures"):
@@ -422,7 +422,7 @@ def tool_call(name, args):
         t = str(args.get("texte") or "").lower()
         with LOCK:
             d = load()
-        res = [m for m in d["mails"] if t in (m["expediteur"] + " " + m["objet"] + " " + m["apercu"]).lower()]
+        res = [m for m in d["mails"] if not work.ignored(m) and t in (m["expediteur"] + " " + m["objet"] + " " + m["apercu"]).lower()]
         return {"mails": res[:max(1, min(int(args.get("limite") or 30), 200))]}
     if name == "planning_travail":
         data, err = work.fetch_planning(PLAN_KEY)

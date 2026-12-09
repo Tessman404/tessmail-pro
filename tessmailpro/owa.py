@@ -190,7 +190,7 @@ def _open_inbox(page):
 
 def _folder_tabs(page):
     tabs = []
-    for name in ("Prioritaire", "Autres"):
+    for name in ("Prioritaire",):               # le dossier « Autres » est ignoré
         loc = page.get_by_role("tab", name=re.compile("^" + name, re.I))
         if loc.count():
             tabs.append((name, loc.first))

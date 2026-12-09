@@ -248,6 +248,8 @@ IGNORE = [r"questionnaire de satisfaction hlb", r"questionnaire-hlb"]
 
 
 def ignored(m):
+    if m.get("dossier") == "Autres":            # dossier « Autres » d'Outlook : ignoré
+        return True
     blob = " ".join([m.get("expediteur", ""), m.get("objet", "")]).lower()
     return any(re.search(rx, blob) for rx in IGNORE)
 
