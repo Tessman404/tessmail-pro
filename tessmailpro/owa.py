@@ -962,3 +962,65 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
     except Exception as ex:
         fil = [{"date": "", "texte": "Fil illisible : " + str(ex)[:100]}]
     return {"challenges": out, "fil": fil}
+
+
+# ---------- exploration générique (Focus SAP, intranet…) ----------
+_WEB = {"page": None}
+
+
+def web_explore(page, url, etapes=None, attente=45):
+    """Ouvre url dans un onglet du mini PC (même profil, donc même connexion Microsoft), suit les étapes
+    (« clic:Texte », « attendre:N », « touche:Enter », « saisir:texte »), renvoie texte, appels réseau et captures (capimg/0_9_N.png)."""
+    wp = _WEB["page"]
+    if wp is None or wp.is_closed():
+        wp = page.context.new_page()
+        _WEB["page"] = wp
+    net = []
+
+    def on_resp(r):
+        try:
+            if r.request.resource_type in ("xhr", "fetch") and len(net) < 60:
+                net.append({"url": r.url[:220], "status": r.status, "type": (r.headers.get("content-type") or "")[:40]})
+        except Exception:
+            pass
+    wp.on("response", on_resp)
+    out = []
+    try:
+        if url:
+            wp.goto(url, wait_until="domcontentloaded", timeout=120000)
+        wp.wait_for_timeout(int(attente) * 1000)
+        etapes = list(etapes or []) + ["texte"]
+        os.makedirs(CAP_IMG_DIR, exist_ok=True)
+        n = 0
+        for st in etapes:
+            if st.startswith("clic:"):
+                t = st[5:].strip()
+                wp.evaluate(r"""t => { const n = x => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const els = [...document.querySelectorAll('span,a,button,li,div,p,td,h1,h2,h3,h4,label')].filter(e => n(e.innerText || e.getAttribute('title') || e.getAttribute('aria-label')).includes(n(t)));
+                    els.sort((a, b) => n(a.innerText).length - n(b.innerText).length); const e = els[0];
+                    if (!e) throw new Error('introuvable : ' + t); (e.closest('a,button,[role=button],[role=tab],[role=option],li') || e).click(); }""", t)
+                wp.wait_for_timeout(8000)
+            elif st.startswith("attendre:"):
+                wp.wait_for_timeout(int(st[9:]) * 1000)
+            elif st.startswith("touche:"):
+                wp.keyboard.press(st[7:])
+                wp.wait_for_timeout(3000)
+            elif st.startswith("saisir:"):
+                wp.keyboard.type(st[7:], delay=40)
+            elif st == "texte":
+                name = "0_9_%d.png" % n
+                n += 1
+                try:
+                    wp.screenshot(path=os.path.join(CAP_IMG_DIR, name), full_page=False)
+                except Exception:
+                    name = ""
+                txt = ""
+                for fr in wp.frames:
+                    try:
+                        txt += "\n" + fr.inner_text("body")
+                    except Exception:
+                        pass
+                out.append({"url": wp.url, "titre": wp.title(), "texte": txt[:12000], "capture": name})
+        return {"pages": out, "reseau": net}
+    finally:
+        wp.remove_listener("response", on_resp)

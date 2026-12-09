@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.15.7"
+VERSION = "0.15.8"
 
 
 def _options():
@@ -734,6 +734,9 @@ TOOLS = [
     {"name": "ventes_gagnantes",
      "description": "Résultats Ventes Gagnantes relevés par le mini PC : challenges en cours, classement de Thomas (conseiller) et du magasin G587 Guérande, fil d'info. rafraichir: true pour relever tout de suite (long).",
      "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
+    {"name": "explorer_page",
+     "description": "Le mini PC ouvre une page (ex. Focus SAP Analytics Cloud, intranet) avec sa session Microsoft et renvoie texte, captures (/capimg/0_9_N.png) et appels réseau. etapes : « clic:Texte », « attendre:N », « touche:Enter », « saisir:texte », « texte ».",
+     "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "etapes": {"type": "array", "items": {"type": "string"}}, "attente": {"type": "integer"}}}},
     {"name": "ventes_gagnantes_api",
      "description": "Appelle l'API Ventes Gagnantes (requêtes « rub=29&p=3&… ») avec la session du mini PC.",
      "inputSchema": {"type": "object", "properties": {"requetes": {"type": "array", "items": {"type": "string"}}, "max": {"type": "integer"},
@@ -867,6 +870,11 @@ def tool_call(name, args):
             refresh_vg(force=True)
         with LOCK:
             return load()["vg"]
+    if name == "explorer_page":
+        u = str(args.get("url") or "")
+        if u and not re.match(r"https://([a-z0-9-]+\.)*(hcs\.cloud\.sap|sharepoint\.com|ventes-gagnantes\.com|cloud\.microsoft|office\.com|microsoftonline\.com)/", u):
+            return {"ok": False, "error": "Adresse non autorisée"}
+        return BROWSER.call(owa.web_explore, u, list(args.get("etapes") or [])[:12], int(args.get("attente") or 45), timeout=900)
     if name == "ventes_gagnantes_api":
         o = _options()
         return BROWSER.call(owa.vg_api, (o.get("ventes_gagnantes_identifiant") or "").strip(),
