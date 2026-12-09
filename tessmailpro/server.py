@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.8.3"
+VERSION = "0.9.0"
 
 
 def _options():
@@ -126,6 +126,7 @@ def load():
     d.setdefault("avis", {})        # avis clients lus dans les mails « La voix du client »
     d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
     d.setdefault("controles", [])
+    d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("dates", {})       # dates relevées dans les mails (communication interne, équipe…)   # contrôles planning ↔ bulletin faits par Claude
     return d
 
@@ -170,6 +171,7 @@ def refresh(reason="programmé"):
     log("Relevé", reason, ":", len(items), "mails,", new, "nouveaux")
     read_avis()
     read_dates()
+    refresh_agenda()
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -188,6 +190,27 @@ def read_avis(limit=5):
             d = load()
             d["avis"][m["id"]] = a
             save(d)
+
+
+def refresh_agenda(force=False):
+    with LOCK:
+        last = load()["agenda"].get("last_ok", "")
+    if not force and last and last > (dt.datetime.now() - dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"):
+        return
+    try:
+        evs = BROWSER.call(owa.calendar, 3, timeout=240)
+    except Exception as e:
+        log("Agenda :", e)
+        with LOCK:
+            d = load()
+            d["agenda"]["error"] = str(e)
+            save(d)
+        return
+    with LOCK:
+        d = load()
+        d["agenda"] = {"events": evs, "last_ok": now_s(), "error": ""}
+        save(d)
+    log("Agenda :", len(evs), "événement(s)")
 
 
 def read_dates(limit=4):
@@ -284,7 +307,19 @@ def work_payload(public=False):
     by_id = {m["id"]: m for m in mails}
     dates = sorted(({"date": x["date"], "texte": x["texte"], "id": mid, "qui": by_id[mid]["qui"], "objet": by_id[mid]["objet_net"]}
                     for mid, lst in d["dates"].items() if mid in by_id for x in lst if x["date"] >= today), key=lambda x: x["date"])
+    evs = []
+    for e in d["agenda"].get("events", []):
+        if e["jour"] < today:
+            continue
+        t = e["titre"].lower()
+        link = next((m for m in mails if len(t) > 4 and t in (m.get("objet", "") + " " + m.get("objet_net", "")).lower()), None)
+        evs.append(dict(e, type="agenda", mail=link["id"] if link else None))
+    for x in dates:
+        evs.append({"jour": x["date"], "debut": "", "fin": "", "titre": x["texte"], "organisateur": x["qui"],
+                    "type": "mail", "mail": x["id"], "objet": x["objet"]})
+    evs.sort(key=lambda e: (e["jour"], e.get("debut") or "99"))
     out = {"etat": _status(), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+           "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours),
            "salaire": {"bulletins": bulletins, "releve": P.get("last_ok"), "erreur": P.get("error"),
@@ -336,6 +371,10 @@ TOOLS = [
                     "(texte court en français, lisible par Thomas), pour un mois donné.",
      "inputSchema": {"type": "object", "properties": {"mois": {"type": "string"}, "texte": {"type": "string"},
                      "statut": {"type": "string", "enum": ["ok", "a_verifier", "erreur"]}}, "required": ["mois", "texte"]}},
+    {"name": "agenda_pro",
+     "description": "Événements à venir du calendrier Outlook pro de Thomas (réunions, invitations) et dates "
+                    "relevées dans ses mails pro, avec le mail lié quand il existe.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -409,6 +448,8 @@ def tool_call(name, args):
             d["controles"] = sorted(d["controles"], key=lambda c: c["mois"], reverse=True)[:36]
             save(d)
         return {"ok": True}
+    if name == "agenda_pro":
+        return work_payload(public=True)["agenda"]
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":

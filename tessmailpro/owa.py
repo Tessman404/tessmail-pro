@@ -450,3 +450,56 @@ def _mark_unread(page, item):
         page.keyboard.press("Control+U")
     except Exception as e:
         log("remise en non lu impossible :", e)
+
+
+# ---------------------------------------------------------------- calendrier pro (lecture seule)
+CAL_URL = "https://outlook.cloud.microsoft/calendar/view/month"
+_MOIS = {m: i + 1 for i, m in enumerate(["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+                                           "septembre", "octobre", "novembre", "décembre"])}
+
+
+def _parse_event(label):
+    m = re.search(r"(\d{1,2}) (" + "|".join(_MOIS) + r") (\d{4})", label, re.I)
+    if not m:
+        return None
+    day = "%04d-%02d-%02d" % (int(m.group(3)), _MOIS[m.group(2).lower()], int(m.group(1)))
+    t = re.search(r"(\d{1,2}:\d{2}) à (\d{1,2}:\d{2})", label)
+    parts = [p.strip() for p in label.split(",")]
+    org = next((p[4:] for p in parts if p.startswith("Par ")), "")
+    title = parts[0]
+    extra = [p for p in parts[1:] if p and not re.search(r"\d{1,2}:\d{2}|\d{4}$|^Par |^(Busy|Free|Tentative|Occupé|Libre|Provisoire|Absent)|périodique|Toute la journée|annulé", p, re.I)]
+    return {"jour": day, "debut": t.group(1) if t else "", "fin": t.group(2) if t else "",
+            "journee": bool(re.search(r"toute la journée|all day", label, re.I)), "titre": title,
+            "organisateur": org, "lieu": ", ".join(extra[:2]), "annule": bool(re.search(r"annulé|canceled", label, re.I)),
+            "periodique": "périodique" in label.lower()}
+
+
+def calendar(page, months=3):
+    """Événements du calendrier pro : ce mois-ci et les suivants (vue mois d'Outlook)."""
+    page.goto(CAL_URL, wait_until="domcontentloaded", timeout=60000)
+    try:
+        page.wait_for_selector("[role=grid], [role=main]", timeout=40000)
+    except Exception:
+        if "login" in page.url or "microsoftonline" in page.url:
+            raise NeedLogin("Session Outlook fermée")
+    page.wait_for_timeout(4000)
+    seen, out = set(), []
+    js = """() => [...document.querySelectorAll('[role=button][aria-label], div[aria-label][title]')]
+                 .map(e => e.getAttribute('aria-label')).filter(a => a && a.length > 20)"""
+    for i in range(months):
+        for lab in page.evaluate(js):
+            if lab in seen:
+                continue
+            ev = _parse_event(lab)
+            if ev:
+                seen.add(lab)
+                out.append(ev)
+        if i < months - 1:
+            nxt = page.get_by_role("button", name=re.compile(r"^(Mois suivant|Next month)", re.I))
+            if not nxt.count():
+                break
+            nxt.first.click()
+            page.wait_for_timeout(3500)
+    page.goto(MAIL_URL + "inbox", wait_until="domcontentloaded", timeout=60000)
+    uniq = {(e["jour"], e["debut"], e["titre"]): e for e in out}
+    return sorted(uniq.values(), key=lambda e: (e["jour"], e["debut"]))

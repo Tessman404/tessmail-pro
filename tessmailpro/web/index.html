@@ -144,6 +144,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <nav class="nav" id="nav">
     <a data-s="accueil" class="on"><i class="mdi mdi-home-variant"></i>Résumé</a>
     <a data-s="planning"><i class="mdi mdi-calendar-month"></i>Planning</a>
+    <a data-s="agenda"><i class="mdi mdi-calendar-star"></i>Agenda</a>
     <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
@@ -159,6 +160,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
       <div class="col"><div class="card digest" id="digest"></div></div>
       <div class="col">
         <div class="card"><h2><i class="mdi mdi-view-dashboard-outline"></i>En un coup d'œil</h2><div class="mini" id="kpis"></div></div>
+        <div class="card" id="nextev"></div>
         <div class="card" id="nextleave"></div>
         <div class="card" id="hist"></div>
       </div>
@@ -179,6 +181,8 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     </div>
     <div class="card" style="margin-top:12px;display:none"><div id="weeks"></div></div>
   </section>
+
+  <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
   <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
 
@@ -405,6 +409,23 @@ function acts(){
     ${[...labs].sort().map(l => `<tr><td style="padding:4px"><span class="dot" style="background:${colorOf(l)}"></span>${esc(l)}</td>${ms.map(m => `<td style="text-align:right;padding:4px">${Hh.mois[m].par_activite[l] ? hm(Hh.mois[m].par_activite[l]) : '·'}</td>`).join('')}</tr>`).join('')}
     <tr><td style="padding:4px"><b>Total travaillé</b></td>${ms.map(m => `<td style="text-align:right;padding:4px"><b>${hm(Hh.mois[m].travail)}</b></td>`).join('')}</tr></table></div>`;
 }
+function evRow(e){
+  const t = e.journee ? 'Journée' : e.debut ? e.debut + (e.fin ? '–' + e.fin : '') : '';
+  return `<div class="todo" style="${e.mail ? 'cursor:pointer' : 'cursor:default'};padding:6px 0" ${e.mail ? `onclick="openMail('${e.mail}')"` : ''}>
+    <i class="mdi ${e.type === 'mail' ? 'mdi-email-outline' : 'mdi-calendar-clock'}" style="color:${e.type === 'mail' ? '#fb923c' : '#c084fc'}"></i>
+    <span>${t ? `<b>${esc(t)}</b> · ` : ''}${e.type === 'mail' ? esc(e.titre) : `<b>${esc(e.titre)}</b>`}${e.annule ? ' <span class="tag" style="background:#f8717133;color:#f87171">Annulé</span>' : ''}
+    <span class="muted" style="font-size:.8rem;display:block">${esc([e.organisateur ? (e.type === 'mail' ? 'Mail de ' : 'Par ') + e.organisateur : '', e.lieu].filter(Boolean).join(' · '))}${e.mail ? ' · <i class="mdi mdi-link-variant"></i> voir le mail' : ''}</span></span></div>`;
+}
+function agendaCard(){
+  const A = W.agenda || {events: []}, el = document.getElementById('agenda');
+  let last = null, html = '<h2><i class="mdi mdi-calendar-star"></i>Événements à venir</h2>';
+  for (const e of A.events){ if (e.jour !== last){ const d = new Date(e.jour + 'T00:00'); html += `<div class="grp">${e.jour === iso(new Date()) ? 'Aujourd’hui' : JL[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]}</div>`; last = e.jour; } html += evRow(e); }
+  if (!A.events.length) html += '<div class="muted">Aucun événement à venir.</div>';
+  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Calendrier Outlook relevé : ${esc(A.last_ok || '—')}${A.error ? ' · ' + esc(A.error) : ''}</div>`;
+  el.innerHTML = html;
+  const nx = A.events.slice(0, 4);
+  document.getElementById('nextev').innerHTML = '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
+}
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
   const cp = b.find(x => /écoul|acquis/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
@@ -452,7 +473,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
