@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.14.3"
+VERSION = "0.14.4"
 
 
 def _options():
@@ -622,7 +622,8 @@ TOOLS = [
                      "rafraichir": {"type": "boolean", "description": "Relire la page sur l'intranet"}}, "required": ["e"]}},
     {"name": "enregistrer_capinfo",
      "description": "Enregistre dans l'appli Travail le résumé d'une édition du Cap Info. resume : texte court. "
-                    "titres : gros titres de la semaine [{titre, detail, marque}] (toutes les petites infos importantes, ex. retour en stock). "
+                    "titres : gros titres de la semaine [{titre, detail, marque, offre (true si c'est un prix ou une promo), debut, fin (AAAA-MM-JJ, "
+                    "vide si le Cap Info ne la donne pas), images}] (toutes les petites infos importantes, ex. retour en stock). "
                     "periodes : offres et périodes commerciales [{marque (Apple, Samsung, Google, Xiaomi, FSM, Accessoires, Orange, Pro, "
                     "Divertissement, Reconditionné…), operation, debut AAAA-MM-JJ, fin AAAA-MM-JJ ou vide, details, mecanique (comment "
                     "l'offre fonctionne : remise, ODR, codes, conditions), concomitances (achats associés : téléphone + montre, écouteurs, "
@@ -743,7 +744,9 @@ def tool_call(name, args):
                             "mecanique": txt(p.get("mecanique"), 1200), "concomitances": txt(p.get("concomitances"), 1200),
                             "exemples": txt(p.get("exemples"), 1200),
                             "images": [str(i)[:40] for i in (p.get("images") or [])][:4], "e": int(e)})
-        titres = [{"titre": txt(t.get("titre"), 160), "detail": txt(t.get("detail"), 500), "marque": txt(t.get("marque"), 40)}
+        titres = [{"titre": txt(t.get("titre"), 160), "detail": txt(t.get("detail"), 500), "marque": txt(t.get("marque"), 40),
+                   "offre": bool(t.get("offre")), "debut": txt(t.get("debut"), 10), "fin": txt(t.get("fin"), 10),
+                   "images": [str(i)[:40] for i in (t.get("images") or [])][:2]}
                   for t in (args.get("titres") or []) if isinstance(t, dict) and t.get("titre")]
         with LOCK:
             d = load()
