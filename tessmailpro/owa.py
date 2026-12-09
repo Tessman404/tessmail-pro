@@ -281,7 +281,12 @@ def auto_login(page, email, password, notify):
         pw = _vis(page, "input[type=password]")
         if pw and not pw.input_value():
             if not password:
-                raise NeedLogin("Mot de passe manquant dans les réglages de l'appli")
+                o = page.get_by_text(re.compile(r"autres? (façons?|manières?|méthodes?)|Other ways|Sign in another way|Approuver une demande|application Microsoft Authenticator", re.I))
+                o = next((o.nth(i) for i in range(o.count()) if o.nth(i).is_visible()), None)
+                if o:
+                    o.click()
+                    continue
+                raise NeedLogin("Microsoft demande le mot de passe : ajoute-le dans les réglages de l'appli")
             pw.fill(password)
             b = _vis(page, "#idSIButton9, input[type=submit], button[type=submit], #submitButton")
             b.click() if b else page.keyboard.press("Enter")
@@ -292,6 +297,25 @@ def auto_login(page, email, password, notify):
             txt = page.locator("body").inner_text(timeout=3000)
         except Exception:
             pass
+        # clé d'accès (passkey) impossible sur le mini PC : choisir une autre méthode
+        meth = None
+        for rx in (r"Approuver une demande|Approve a request|application Microsoft Authenticator",
+                   (r"mot de passe|password") if password else None):
+            if rx:
+                loc = page.get_by_role("button", name=re.compile(rx, re.I)).or_(page.get_by_role("link", name=re.compile(rx, re.I))).or_(page.locator("div[role=button]", has_text=re.compile(rx, re.I)))
+                meth = next((loc.nth(i) for i in range(loc.count()) if loc.nth(i).is_visible()), None)
+                if meth:
+                    break
+        if meth and not _vis(page, "#idRichContext_DisplaySign, .displaySign"):
+            meth.click()
+            log("méthode choisie :", meth.inner_text()[:60] if meth else "")
+            continue
+        other = page.get_by_text(re.compile(r"autres? (façons?|manières?|méthodes?)|Sign in another way|Other ways|Je ne peux pas utiliser|I can't use", re.I))
+        o = next((other.nth(i) for i in range(other.count()) if other.nth(i).is_visible()), None)
+        if o and not _vis(page, "#idRichContext_DisplaySign, .displaySign"):
+            o.click()
+            log("autre méthode de connexion demandée")
+            continue
         if re.search(r"mot de passe (est )?incorrect|password is incorrect", txt, re.I):
             raise NeedLogin("Microsoft refuse le mot de passe enregistré dans les réglages")
         # « Rester connecté ? »

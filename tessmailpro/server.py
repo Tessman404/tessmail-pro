@@ -27,7 +27,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def _options():
@@ -91,8 +91,8 @@ def notify(title, msg):
 
 def login(force=False):
     """Connexion automatique (au plus une tentative par heure, sauf demande manuelle)."""
-    if not (EMAIL and PASSWORD):
-        raise owa.NeedLogin("Session Outlook fermée : renseigne le mot de passe dans les réglages de l'appli, ou connecte-toi depuis la page Mail pro")
+    if not EMAIL:
+        raise owa.NeedLogin("Session Outlook fermée : renseigne l'e-mail dans les réglages de l'appli, ou connecte-toi depuis la page Mail pro")
     if not force and time.time() - LAST_AUTO[0] < 3600:
         raise owa.NeedLogin("Session Outlook fermée : nouvelle tentative de connexion automatique dans moins d'une heure")
     LAST_AUTO[0] = time.time()

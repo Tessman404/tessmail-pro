@@ -1,5 +1,5 @@
 name: Tessmail Pro
-version: "0.2.0"
+version: "0.3.0"
 slug: tessmailpro
 description: Lecture de ma boîte mail pro Orange (Outlook) pour que Claude me la résume — lecture seule, privé
 arch: [aarch64, amd64]
