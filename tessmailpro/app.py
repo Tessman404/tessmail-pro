@@ -28,7 +28,7 @@ LOGIN_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Travail">
-<meta name="theme-color" content="#160f26"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#160f26"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" type="image/png" href="/favicon-32.png">
 <title>Travail</title><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;color:#ede9fe;
 background:radial-gradient(900px 520px at 10% -10%,rgba(139,92,246,.4),transparent 60%),linear-gradient(160deg,#0d0a17,#160f26 55%,#0b0814)}
@@ -115,8 +115,10 @@ def make_handler(ctx):
 
         def do_GET(self):
             p = urlparse(self.path).path.rstrip("/") or "/"
-            if p in ("/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"):
+            if p in ("/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/favicon-32.png"):
                 return self._static(p[1:], "image/png")
+            if p == "/favicon.ico":
+                return self._static("favicon.ico", "image/x-icon")
             if p == "/manifest.json":
                 return self._send(200, MANIFEST, "application/manifest+json")
             if not self._session():

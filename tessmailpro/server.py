@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 
 def _options():
@@ -482,6 +482,9 @@ class PageHandler(BaseHTTPRequestHandler):
                                     "navigateur": BROWSER.error or None})
         if p == "/api/work":
             return self._send(200, work_payload())
+        if p in ("/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):
+            with open(os.path.join(BASE, "web", p[1:]), "rb") as f:
+                return self._send(200, f.read(), "image/png")
         if p == "/api/pay-raw":
             return self._send(200, work.fetch_pay_raw(PLAN_KEY) or {})
         if p == "/api/screen":
@@ -508,6 +511,11 @@ class PageHandler(BaseHTTPRequestHandler):
                 BROWSER.call(owa.press, k, timeout=20)
             elif p == "/api/home":
                 BROWSER.call(owa.goto_mail, timeout=90)
+            elif p == "/api/tool":      # mêmes outils que Claude, depuis la page (propriétaire seulement)
+                try:
+                    return self._send(200, {"ok": True, "res": tool_call(str(b.get("name")), b.get("args") or {})})
+                except Exception as e:
+                    return self._send(200, {"ok": False, "error": str(e)})
             elif p == "/api/later":
                 return self._send(200, set_later(str(b.get("id", "")), bool(b.get("on"))))
             elif p == "/api/read":
