@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.7.1"
+VERSION = "0.8.0"
 
 
 def _options():
@@ -125,7 +125,8 @@ def load():
     d.setdefault("last_error", "")
     d.setdefault("avis", {})        # avis clients lus dans les mails « La voix du client »
     d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
-    d.setdefault("controles", [])   # contrôles planning ↔ bulletin faits par Claude
+    d.setdefault("controles", [])
+    d.setdefault("dates", {})       # dates relevées dans les mails (communication interne, équipe…)   # contrôles planning ↔ bulletin faits par Claude
     return d
 
 
@@ -168,6 +169,7 @@ def refresh(reason="programmé"):
     new = sum(1 for m in items if m["id"] not in old)
     log("Relevé", reason, ":", len(items), "mails,", new, "nouveaux")
     read_avis()
+    read_dates()
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -185,6 +187,26 @@ def read_avis(limit=5):
         with LOCK:
             d = load()
             d["avis"][m["id"]] = a
+            save(d)
+
+
+def read_dates(limit=4):
+    """Lit les mails internes / équipe récents pour en tirer les dates à retenir."""
+    cut = (dt.datetime.now() - dt.timedelta(days=21)).isoformat()
+    with LOCK:
+        d = load()
+        todo = [work.classify(m) for m in d["mails"] if m["id"] not in d["dates"] and not work.ignored(m)]
+    todo = [m for m in todo if work.wants_dates(m) and m["iso"] >= cut][:limit]
+    for m in todo:
+        try:
+            ref = dt.date.fromisoformat(m["iso"][:10]) if m["iso"] else dt.date.today()
+            found = work.extract_dates(read_mail(m["id"]), ref)
+        except Exception as e:
+            log("Dates illisibles :", e)
+            continue
+        with LOCK:
+            d = load()
+            d["dates"][m["id"]] = found
             save(d)
 
 
@@ -220,6 +242,8 @@ def work_payload(public=False):
         d = load()
     mails = []
     for m in d["mails"][:150]:
+        if work.ignored(m):
+            continue
         c = work.classify(m)
         if m["id"] in d["avis"]:
             c["avis"] = d["avis"][m["id"]]
@@ -236,7 +260,11 @@ def work_payload(public=False):
                 jours[x["day"]] = x["slots"]
     P = (paie or {}).get("paie") or {}
     bulletins = [{k: v for k, v in b.items() if k != "lignes"} for b in P.get("bulletins", [])]
-    out = {"etat": _status(), "mails": mails, "resume": work.digest(mails), "categories": work.categories(),
+    today = dt.date.today().isoformat()
+    by_id = {m["id"]: m for m in mails}
+    dates = sorted(({"date": x["date"], "texte": x["texte"], "id": mid, "qui": by_id[mid]["qui"], "objet": by_id[mid]["objet_net"]}
+                    for mid, lst in d["dates"].items() if mid in by_id for x in lst if x["date"] >= today), key=lambda x: x["date"])
+    out = {"etat": _status(), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours),
            "salaire": {"bulletins": bulletins, "releve": P.get("last_ok"), "erreur": P.get("error"),

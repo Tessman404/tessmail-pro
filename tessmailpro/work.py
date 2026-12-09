@@ -241,3 +241,57 @@ def parse_avis(text):
         if x:
             out[key] = x.group(1).strip()
     return out
+
+
+# ---------------------------------------------------------------- mails ignorés et dates à retenir
+IGNORE = [r"questionnaire de satisfaction hlb", r"questionnaire-hlb"]
+
+
+def ignored(m):
+    blob = " ".join([m.get("expediteur", ""), m.get("objet", "")]).lower()
+    return any(re.search(rx, blob) for rx in IGNORE)
+
+
+MOIS_RX = "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre"
+_MOIS_N = {m: i + 1 for i, m in enumerate(["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+                                             "septembre", "octobre", "novembre", "décembre"])}
+_MOIS_N.update({"fevrier": 2, "aout": 8, "decembre": 12})
+
+
+def wants_dates(m):
+    return m.get("cat") in ("interne", "equipe", "formation") or re.search(r"communicationinterne|cse", m.get("expediteur", ""), re.I)
+
+
+def extract_dates(text, ref=None):
+    """Dates mentionnées dans un mail (« jusqu'au 18 décembre », « le 12/12 ») avec la phrase autour."""
+    ref = ref or dt.date.today()
+    out, seen = [], set()
+    flat = re.sub(r"\s+", " ", text)
+    pats = [(rf"\b(\d{{1,2}})(?:er)?\s+({MOIS_RX})(?:\s+(\d{{4}}))?", "mot"),
+            (r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", "num")]
+    for rx, kind in pats:
+        for x in re.finditer(rx, flat, re.I):
+            try:
+                d = int(x.group(1))
+                mo = _MOIS_N[x.group(2).lower()] if kind == "mot" else int(x.group(2))
+                y = int(x.group(3)) if x.group(3) else ref.year
+                if y < 100:
+                    y += 2000
+                day = dt.date(y, mo, d)
+                if not x.group(3) and day < ref - dt.timedelta(days=60):
+                    day = dt.date(y + 1, mo, d)
+            except (ValueError, KeyError):
+                continue
+            if day < ref - dt.timedelta(days=1) or day > ref + dt.timedelta(days=200) or day.isoformat() in seen:
+                continue
+            a = max(flat.rfind(".", 0, x.start()), flat.rfind("!", 0, x.start()), flat.rfind("\n", 0, x.start())) + 1
+            z = min([i for i in (flat.find(".", x.end()), flat.find("!", x.end())) if i != -1] or [len(flat)])
+            phrase = flat[a:z + 1].strip()
+            if len(phrase) > 180:
+                s0 = max(0, x.start() - a - 80)
+                phrase = "…" + phrase[s0:s0 + 170].strip() + "…"
+            if re.search(r"Envoyé|De :|À :|Date de visite|UTC", phrase):
+                continue
+            seen.add(day.isoformat())
+            out.append({"date": day.isoformat(), "texte": phrase})
+    return sorted(out, key=lambda x: x["date"])[:6]
