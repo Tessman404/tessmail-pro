@@ -413,12 +413,30 @@ function acts(){
     ${[...labs].sort().map(l => `<tr><td style="padding:4px"><span class="dot" style="background:${colorOf(l)}"></span>${esc(l)}</td>${ms.map(m => `<td style="text-align:right;padding:4px">${Hh.mois[m].par_activite[l] ? hm(Hh.mois[m].par_activite[l]) : '·'}</td>`).join('')}</tr>`).join('')}
     <tr><td style="padding:4px"><b>Total travaillé</b></td>${ms.map(m => `<td style="text-align:right;padding:4px"><b>${hm(Hh.mois[m].travail)}</b></td>`).join('')}</tr></table></div>`;
 }
+function daysTo(k){ return Math.round((new Date(k + 'T00:00') - new Date(iso(new Date()) + 'T00:00')) / 864e5); }
+function urg(k){ const n = daysTo(k); return n <= 0 ? {c:'#22c55e', t:'Aujourd’hui'} : n <= 3 ? {c:'#fb923c', t:n === 1 ? 'Demain' : 'Dans ' + n + ' jours'} : n <= 5 ? {c:'#facc15', t:'Dans ' + n + ' jours'} : null; }
+function ludoLink(e){
+  const d = new Date(e.jour + 'T00:00'), quand = `${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
+  const sub = `Planning – ${e.titre} le ${quand}`;
+  const body = `Bonjour Ludovic,\n\nJe suis invité à « ${e.titre} » le ${quand}${e.debut ? ' de ' + e.debut + ' à ' + e.fin : ''}${e.organisateur ? ' (organisé par ' + e.organisateur + ')' : ''}.\nCe créneau n'apparaît pas encore dans mon planning Flexiplanning (${e.planning.detail.toLowerCase()}).\nPeux-tu l'ajouter, s'il te plaît ?\n\nMerci,\nThomas`;
+  return `mailto:ludovic.nourry@orange-store.com?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`;
+}
+function planBadge(e){
+  const P = e.planning; if (!P) return '';
+  const M = {ok:['#86efac','mdi-check-circle','Au planning'], absent:['#f87171','mdi-alert-circle','Pas au planning'], partiel:['#fb923c','mdi-alert','En partie au planning'],
+             repos:['#f87171','mdi-alert-circle','Repos ce jour-là'], conge:['#93c5fd','mdi-palm-tree','En congé'], inconnu:['#a8a3c0','mdi-clock-outline','Planning pas encore publié']}[P.etat] || ['#a8a3c0','mdi-help-circle',''];
+  const warn = ['absent', 'partiel', 'repos'].includes(P.etat);
+  return `<div style="margin-top:4px;font-size:.78rem;color:${M[0]}"><i class="mdi ${M[1]}"></i> ${M[2]}${warn || P.etat === 'conge' ? ' · ' + esc(P.detail) : ''}
+    ${warn ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-email-fast-outline"></i>Prévenir Ludovic</a>` : ''}</div>`;
+}
 function evRow(e){
   const t = e.journee ? 'Journée' : e.debut ? e.debut + (e.fin ? '–' + e.fin : '') : '';
-  return `<div class="todo" style="${e.mail ? 'cursor:pointer' : 'cursor:default'};padding:6px 0" ${e.mail ? `onclick="openMail('${e.mail}')"` : ''}>
-    <i class="mdi ${e.type === 'mail' ? 'mdi-email-outline' : 'mdi-calendar-clock'}" style="color:${e.type === 'mail' ? '#fb923c' : '#c084fc'}"></i>
-    <span>${t ? `<b>${esc(t)}</b> · ` : ''}${e.type === 'mail' ? esc(e.titre) : `<b>${esc(e.titre)}</b>`}${e.annule ? ' <span class="tag" style="background:#f8717133;color:#f87171">Annulé</span>' : ''}
-    <span class="muted" style="font-size:.8rem;display:block">${esc([e.organisateur ? (e.type === 'mail' ? 'Mail de ' : 'Par ') + e.organisateur : '', e.lieu].filter(Boolean).join(' · '))}${e.mail ? ' · <i class="mdi mdi-link-variant"></i> voir le mail' : ''}</span></span></div>`;
+  const u = urg(e.jour);
+  return `<div class="todo" style="${e.mail ? 'cursor:pointer' : 'cursor:default'};padding:8px 10px;margin-top:6px;border-radius:10px;${u ? `border-left:4px solid ${u.c};background:${u.c}14` : 'border-left:4px solid transparent'}" ${e.mail ? `onclick="openMail('${e.mail}')"` : ''}>
+    <i class="mdi ${e.type === 'mail' ? 'mdi-email-outline' : 'mdi-calendar-clock'}" style="color:${u ? u.c : e.type === 'mail' ? '#fb923c' : '#c084fc'}"></i>
+    <span style="flex:1">${u ? `<span class="tag" style="background:${u.c}33;color:${u.c};margin-right:4px">${u.t}</span>` : ''}${t ? `<b>${esc(t)}</b> · ` : ''}${e.type === 'mail' ? esc(e.titre) : `<b>${esc(e.titre)}</b>`}${e.annule ? ' <span class="tag" style="background:#f8717133;color:#f87171">Annulé</span>' : ''}
+    <span class="muted" style="font-size:.8rem;display:block">${esc([e.organisateur ? (e.type === 'mail' ? 'Mail de ' : 'Par ') + e.organisateur : '', e.lieu].filter(Boolean).join(' · '))}${e.mail ? ' · <i class="mdi mdi-link-variant"></i> voir le mail' : ''}</span>
+    ${e.type === 'agenda' ? planBadge(e) : ''}</span></div>`;
 }
 function agendaCard(){
   const A = W.agenda || {events: []}, el = document.getElementById('agenda');
@@ -427,8 +445,9 @@ function agendaCard(){
   if (!A.events.length) html += '<div class="muted">Aucun événement à venir.</div>';
   html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Calendrier Outlook relevé : ${esc(A.last_ok || '—')}${A.error ? ' · ' + esc(A.error) : ''}</div>`;
   el.innerHTML = html;
+  const alerts = A.events.filter(e => e.type === 'agenda' && e.planning && ['absent', 'partiel', 'repos'].includes(e.planning.etat) && daysTo(e.jour) <= 21);
   const nx = A.events.slice(0, 4);
-  document.getElementById('nextev').innerHTML = '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
+  document.getElementById('nextev').innerHTML = (alerts.length ? `<h2 style="color:#f87171"><i class="mdi mdi-alert"></i>À signaler à Ludovic (${alerts.length})</h2>` + alerts.map(evRow).join('') + '<div style="height:12px"></div>' : '') + '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
 }
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];

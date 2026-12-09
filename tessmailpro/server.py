@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.9.1"
+VERSION = "0.9.2"
 
 
 def _options():
@@ -313,7 +313,8 @@ def work_payload(public=False):
             continue
         t = e["titre"].lower()
         link = next((m for m in mails if len(t) > 4 and t in (m.get("objet", "") + " " + m.get("objet_net", "")).lower()), None)
-        evs.append(dict(e, type="agenda", mail=link["id"] if link else None))
+        chk = work.check_event(e, jours, ((plan or {}).get("adp") or {}).get("requests"))
+        evs.append(dict(e, type="agenda", mail=link["id"] if link else None, planning=chk))
     for x in dates:
         evs.append({"jour": x["date"], "debut": "", "fin": "", "titre": x["texte"], "organisateur": x["qui"],
                     "type": "mail", "mail": x["id"], "objet": x["objet"]})

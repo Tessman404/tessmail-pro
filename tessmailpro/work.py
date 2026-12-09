@@ -300,3 +300,46 @@ def extract_dates(text, ref=None):
             seen.add(day.isoformat())
             out.append({"date": day.isoformat(), "texte": phrase})
     return sorted(out, key=lambda x: x["date"])[:6]
+
+
+# ---------------------------------------------------------------- événement du calendrier ↔ planning Flexiplanning
+SLOT_EVENT = r"réunion|reunion|formation|apple|champion|rdv|rendez|visio|teams|séminaire|seminaire|atelier|point"
+
+
+def _mins(t):
+    h, m = t.split(":")
+    return int(h) * 60 + int(m)
+
+
+def check_event(ev, jours, conges):
+    """Dit si l'événement est bien prévu dans le planning Flexiplanning de ce jour-là."""
+    k = ev["jour"]
+    for c in conges or []:
+        if c.get("start", "") <= k <= c.get("end", "") and not re.search(r"refus|annul|cancel", (c.get("status") or "") + (c.get("code") or ""), re.I):
+            return {"etat": "conge", "detail": (c.get("kind") or "Congé") + " ce jour-là"}
+    if k not in jours:
+        return {"etat": "inconnu", "detail": "Planning pas encore publié pour ce jour"}
+    slots = jours[k] or []
+    if not slots:
+        return {"etat": "repos", "detail": "Tu es en repos ce jour-là dans ton planning"}
+    if ev.get("journee") or not ev.get("debut"):
+        hit = [s for s in slots if re.search(SLOT_EVENT, s, re.I)]
+        return {"etat": "ok", "detail": "Prévu : " + ", ".join(hit)} if hit else {"etat": "absent", "detail": "Rien de prévu pour cet événement dans ton planning"}
+    a, z = _mins(ev["debut"]), _mins(ev["fin"] or ev["debut"])
+    over = []
+    for s in slots:
+        mins, lab = slot_parts(s)
+        x = re.match(r"(\d{1,2}:\d{2})-(\d{1,2}:\d{2})", s)
+        if not x:
+            continue
+        sa, sz = _mins(x.group(1)), _mins(x.group(2))
+        if sa < z and sz > a:
+            over.append((sa, sz, lab, s))
+    if not over:
+        return {"etat": "absent", "detail": "Tu n'es pas planifié sur ce créneau (hors de tes horaires)"}
+    good = [o for o in over if re.search(SLOT_EVENT, o[2], re.I)]
+    if good and min(o[0] for o in good) <= a and max(o[1] for o in good) >= z:
+        return {"etat": "ok", "detail": "Prévu au planning : " + ", ".join(o[3] for o in good)}
+    if good:
+        return {"etat": "partiel", "detail": "Seulement en partie au planning : " + ", ".join(o[3] for o in good)}
+    return {"etat": "absent", "detail": "Au planning sur ce créneau : " + ", ".join(o[3] for o in over)}
