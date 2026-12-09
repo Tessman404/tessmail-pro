@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mail pro</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#ede9fe;min-height:100vh;
+  background:radial-gradient(1100px 620px at 8% -8%,rgba(139,92,246,.35),transparent 60%),linear-gradient(160deg,#0d0a17 0%,#160f26 55%,#0b0814 100%) fixed}
+.wrap{max-width:1300px;margin:0 auto;padding:14px}
+h1{font-size:1.3rem;margin:4px 0 12px}
+.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{background:rgba(168,85,247,.35);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 12px;font-size:.9rem;cursor:pointer}
+button.alt{background:rgba(255,255,255,.08)}
+input{flex:1;min-width:200px;background:rgba(0,0,0,.35);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:9px;font-size:.95rem}
+.ok{color:#86efac}.ko{color:#fca5a5}
+#screen{width:100%;max-width:1280px;border-radius:10px;border:1px solid rgba(255,255,255,.15);cursor:crosshair;display:block;margin-top:8px}
+.mail{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.07)}
+.mail b{font-weight:600}.mail.nl b{color:#f0abfc}
+.mail small{color:#a8a3c0}
+code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:break-all;display:block;margin-top:6px;font-size:.8rem}
+details summary{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📧 Mail pro Orange</h1>
+  <div class="card"><div id="etat">Chargement…</div>
+    <div class="row" style="margin-top:8px"><button onclick="post('refresh')">Relever maintenant</button>
+    <button class="alt" onclick="toggleScreen()">Écran de connexion Outlook</button></div></div>
+
+  <div class="card" id="loginbox" style="display:none">
+    <div><b>Connexion à Outlook</b> — clique directement sur l'image comme sur un écran. Pour écrire, tape dans la case puis « Envoyer le texte ».
+    Coche « Rester connecté » si Microsoft le propose.</div>
+    <div class="row" style="margin-top:8px">
+      <input id="txt" type="text" placeholder="Texte à taper (e-mail, mot de passe, code…)" autocomplete="off">
+      <button onclick="sendText()">Envoyer le texte</button>
+      <button class="alt" onclick="key('Enter')">Entrée</button>
+      <button class="alt" onclick="key('Tab')">Tab</button>
+      <button class="alt" onclick="key('Backspace')">⌫</button>
+      <button class="alt" onclick="post('home')">Ouvrir Outlook</button>
+    </div>
+    <img id="screen" alt="écran du navigateur" onclick="clickScreen(event)">
+  </div>
+
+  <div class="card"><b>Derniers mails relevés</b><div id="mails"></div></div>
+
+  <div class="card"><details><summary><b>Brancher Claude</b> (adresse secrète, ne la partage pas)</summary>
+    <div style="margin-top:6px">Dans Claude : Réglages → Connecteurs → Ajouter un connecteur personnalisé, nom <b>Orange_Mail</b>, adresse :</div>
+    <code id="mcpurl"></code></details></div>
+</div>
+<script>
+const B = location.pathname.replace(/\/$/, '');
+let timer = null;
+async function api(p, body){
+  const r = await fetch(B + '/api/' + p, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  return r.json();
+}
+async function post(p, body){ const r = await api(p, body || {}); if (r && r.ok === false && r.error) alert(r.error); refreshShot(); load(); }
+function esc(s){ return String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function load(){
+  const v = await api('view'); const e = v.etat;
+  document.getElementById('etat').innerHTML = (e.erreur ? '<span class="ko">⚠️ ' + esc(e.erreur) + '</span>' : '<span class="ok">✅ Boîte relevée</span>')
+    + '<br><small>Dernier relevé réussi : ' + esc(e.dernier_releve_reussi || 'jamais') + ' — toutes les ' + e.intervalle_minutes + ' min — ' + e.mails_en_memoire + ' mails en mémoire</small>'
+    + (v.navigateur ? '<br><span class="ko">Navigateur : ' + esc(v.navigateur) + '</span>' : '');
+  document.getElementById('mails').innerHTML = v.mails.map(m => '<div class="mail' + (m.non_lu ? ' nl' : '') + '"><b>' + esc(m.expediteur) + '</b> — ' + esc(m.objet)
+    + '<br><small>' + esc(m.date) + ' · ' + esc(m.dossier) + (m.non_lu ? ' · non lu' : '') + '</small><br><small>' + esc(m.apercu.slice(0,180)) + '</small></div>').join('') || '<small>Rien pour l\'instant.</small>';
+  const host = 'https://mail-pro.tesswoods.fr';
+  document.getElementById('mcpurl').textContent = host + '/mcp/' + v.cle;
+  if (e.erreur && /reconnecte/i.test(e.erreur) && document.getElementById('loginbox').style.display === 'none') toggleScreen();
+}
+function refreshShot(){ const i = document.getElementById('screen'); if (i.offsetParent) i.src = B + '/api/screen?t=' + Date.now(); }
+function toggleScreen(){
+  const b = document.getElementById('loginbox'); const on = b.style.display === 'none';
+  b.style.display = on ? '' : 'none';
+  clearInterval(timer); if (on){ refreshShot(); timer = setInterval(refreshShot, 2000); }
+}
+function clickScreen(ev){
+  const i = ev.target, r = i.getBoundingClientRect();
+  const x = (ev.clientX - r.left) * i.naturalWidth / r.width, y = (ev.clientY - r.top) * i.naturalHeight / r.height;
+  api('click', {x, y}).then(() => setTimeout(refreshShot, 700));
+}
+function sendText(){ const t = document.getElementById('txt'); api('type', {text:t.value}).then(() => { t.value = ''; setTimeout(refreshShot, 500); }); }
+function key(k){ api('key', {key:k}).then(() => setTimeout(refreshShot, 700)); }
+document.getElementById('txt').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); sendText(); } });
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>
