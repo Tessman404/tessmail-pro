@@ -136,6 +136,9 @@ def make_handler(ctx):
                 return self._send(200, html, "text/html; charset=utf-8")
             if p == "/api/work":
                 return self._send(200, ctx["work_payload"](public=True))
+            if p == "/api/team":
+                from urllib.parse import parse_qs
+                return self._send(200, ctx["team"]((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
             if p == "/api/capsearch":
                 from urllib.parse import parse_qs
                 return self._send(200, {"res": ctx["capsearch"]((parse_qs(urlparse(self.path).query).get("q") or [""])[0])})

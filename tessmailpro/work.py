@@ -386,3 +386,65 @@ def pdf_points(text, n=18):
         if len(out) >= n:
             break
     return out
+
+
+# ---------- planning de l'équipe ----------
+_TEAM = {}
+OFF_RX = re.compile(r"pause|d[ée]jeuner|repos|absen|cong[ée]|maladie|\bcp\b|rtt|r[ée]cup|f[ée]ri[ée]", re.I)
+
+
+def fetch_team(key, day, max_age=1800):
+    """Planning équipe d'un jour depuis Tessplanning (cache 30 min)."""
+    hit = _TEAM.get(day)
+    if hit and time.time() - hit[0] < max_age:
+        return hit[1]
+    if not key:
+        return {"ok": False, "error": "Clé de partage avec Tessplanning manquante"}
+    try:
+        r = urllib.request.Request(PLANNING_URL.replace("/interne/view", "/interne/team?day=" + day), headers={"X-Tesswork-Key": key})
+        with urllib.request.urlopen(r, timeout=60) as resp:
+            data = json.loads(resp.read().decode())
+    except Exception as e:
+        data = {"ok": False, "error": "Planning équipe indisponible : " + str(e)}
+    if data.get("ok"):
+        if len(_TEAM) > 40:
+            _TEAM.clear()
+        _TEAM[day] = (time.time(), data)
+    return data
+
+
+def _hm(t):
+    try:
+        h, m = t.split(":")
+        return int(h) * 60 + int(m)
+    except (ValueError, AttributeError):
+        return None
+
+
+def binomes(team):
+    """Qui ouvre et qui ferme avec Thomas ce jour-là."""
+    if not team or not team.get("ok"):
+        return None
+    pers = {}
+    for e in team.get("events") or []:
+        if OFF_RX.search(e.get("label") or ""):
+            continue
+        a, z = _hm(e.get("start")), _hm(e.get("end") or e.get("start"))
+        if a is None:
+            continue
+        p = pers.setdefault(e.get("resourceId"), [a, z or a])
+        p[0], p[1] = min(p[0], a), max(p[1], z or a)
+    names = {r["id"]: r["title"] for r in team.get("resources") or []}
+    me = next((rid for rid, t in names.items() if re.search(r"tesson", t, re.I)), None)
+    if not me or me not in pers or not pers:
+        return {"travaille": False}
+    a, z = pers[me]
+    first, last = min(p[0] for p in pers.values()), max(p[1] for p in pers.values())
+    fmt = lambda m: "%02d:%02d" % divmod(m, 60)
+    nom = lambda rid: re.sub(r"\s+", " ", names.get(rid, "?")).strip().title()
+    out = {"travaille": True, "debut": fmt(a), "fin": fmt(z)}
+    if a == first:
+        out["ouvre"] = sorted(nom(r) for r, p in pers.items() if r != me and p[0] == a)
+    if z == last:
+        out["ferme"] = sorted(nom(r) for r, p in pers.items() if r != me and p[1] == z)
+    return out

@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.15.2"
+VERSION = "0.15.3"
 
 
 def _options():
@@ -496,6 +496,33 @@ def read_mail(mid):
     return text
 
 
+BINOMES = {}
+
+
+def team_loop():
+    """Toutes les 30 min (6 h – 21 h) : qui ouvre / ferme avec Thomas aujourd'hui et demain."""
+    while True:
+        try:
+            now = dt.datetime.now()
+            if 6 <= now.hour < 21:
+                for i in (0, 1):
+                    k = (now.date() + dt.timedelta(days=i)).isoformat()
+                    b = work.binomes(work.fetch_team(PLAN_KEY, k))
+                    if b is not None:
+                        BINOMES[k] = b
+        except Exception as e:
+            print("Équipe :", e, flush=True)
+        time.sleep(1800)
+
+
+def team_api(day):
+    try:
+        dt.date.fromisoformat(day)
+    except ValueError:
+        return {"ok": False, "error": "Date invalide"}
+    return work.fetch_team(PLAN_KEY, day, max_age=600)
+
+
 def work_payload(public=False):
     with LOCK:
         d = load()
@@ -553,7 +580,7 @@ def work_payload(public=False):
     out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
-           "jours": jours, "heures": work.activity_hours(jours),
+           "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
            "salaire": {"bulletins": bulletins, "releve": P.get("last_ok"), "erreur": P.get("error"),
                        "controles": d["controles"][:12]}}
     if not public:
@@ -892,6 +919,9 @@ class PageHandler(BaseHTTPRequestHandler):
         if p in ("/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):
             with open(os.path.join(BASE, "web", p[1:]), "rb") as f:
                 return self._send(200, f.read(), "image/png")
+        if p == "/api/team":
+            from urllib.parse import parse_qs
+            return self._send(200, team_api((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
         if p == "/api/capsearch":
             from urllib.parse import parse_qs
             return self._send(200, {"res": cap_search((parse_qs(urlparse(self.path).query).get("q") or [""])[0])})
@@ -971,8 +1001,9 @@ class PageHandler(BaseHTTPRequestHandler):
 def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
+    threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

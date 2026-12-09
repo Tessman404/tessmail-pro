@@ -173,8 +173,10 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <section class="sec" id="s-planning">
     <div class="card">
       <div class="wnav"><h2 style="margin:0"><i class="mdi mdi-calendar-month"></i>Planning</h2>
+        <div class="filters" style="margin:0"><span class="f on" id="pvMe" onclick="pView('me')"><i class="mdi mdi-account"></i>Moi</span><span class="f" id="pvTeam" onclick="pView('team')"><i class="mdi mdi-account-group"></i>Équipe</span></div>
         <button class="btn alt" onclick="wk(-1)"><i class="mdi mdi-chevron-left"></i></button><span class="lbl" id="wlbl"></span>
-        <button class="btn alt" onclick="wk(1)"><i class="mdi mdi-chevron-right"></i></button><button class="btn alt" onclick="wk(0)">Aujourd'hui</button></div>
+        <button class="btn alt" onclick="wk(1)"><i class="mdi mdi-chevron-right"></i></button><button class="btn alt" onclick="wk(0)">Aujourd'hui</button>
+        <label class="muted" id="absWrap" style="display:none;align-items:center;gap:5px;font-size:.8rem"><input type="checkbox" id="abs" checked onchange="planGrid()">Masquer les absents</label></div>
       <div id="pgrid"></div>
     </div>
     <div class="card" style="margin-top:12px">
@@ -265,8 +267,13 @@ function shiftCard(el, title, d){
   el.innerHTML = `<h2><i class="mdi ${title === 'Aujourd’hui' ? 'mdi-calendar-today' : 'mdi-calendar-arrow-right'}"></i>${title}</h2>
     <b>${!d.known ? '—' : sl.length ? esc(d.sum) : 'Repos'}</b>
     <div class="sub">${esc(d.label || '')}${sl.length ? ' · ' + hm(d.minutes) + ' de travail' : ''}</div>
-    ${lv ? `<span class="leave">🌴 ${esc(lv.kind || 'Congé')}</span>` : ''}
+    ${lv ? `<span class="leave">🌴 ${esc(lv.kind || 'Congé')}</span>` : ''}${binomeHtml(k)}
 `;
+}
+function binomeHtml(k){
+  const b = (W.binomes || {})[k]; if (!b || !b.travaille) return '';
+  const l = (ico, lab, L) => `<div style="margin-top:6px;font-size:.84rem"><i class="mdi ${ico}" style="color:#c4b5fd"></i> ${lab} : <b>${L.length ? L.map(esc).join(', ') : 'personne d’autre'}</b></div>`;
+  return (b.ouvre ? l('mdi-door-open', `Ouvre avec toi à ${esc(b.debut.replace(':', 'h'))}`, b.ouvre) : '') + (b.ferme ? l('mdi-door-closed-lock', `Ferme avec toi à ${esc(b.fin.replace(':', 'h'))}`, b.ferme) : '');
 }
 function weekCard(){
   const el = document.getElementById('week');
@@ -389,11 +396,50 @@ function weeksCard(){
       ${sl.map(e => `<div><span class="dot" style="background:${colorOf(e.label)}"></span>${esc(e.a)} ${esc(e.label)}</div>`).join('')}</div>`; }).join('')}</div>`).join('') || '<div class="muted">Pas encore de planning relevé.</div>';
 }
 let wOff = 0, aMode = 'w';
-function wk(n){ wOff = n === 0 ? 0 : wOff + n; planGrid(); acts(); }
+function wk(n){ if (pv === 'team'){ dOff = n === 0 ? 0 : dOff + n; return planGrid(); } wOff = n === 0 ? 0 : wOff + n; planGrid(); acts(); }
+let pv = 'me', dOff = 0; const TEAM = {};
+function pView(v){ pv = v; document.getElementById('pvMe').classList.toggle('on', v === 'me'); document.getElementById('pvTeam').classList.toggle('on', v === 'team'); document.getElementById('absWrap').style.display = v === 'team' ? 'flex' : 'none'; planGrid(); }
+async function loadTeamDay(k){
+  if (TEAM[k]) return; TEAM[k] = {loading: true};
+  try { TEAM[k] = await fetch(B + '/api/team?day=' + k).then(r => r.json()); } catch (e) { TEAM[k] = {ok: false, error: String(e)}; }
+  if (pv === 'team') planGrid();
+}
+function teamGrid(){
+  const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() + dOff); const k = iso(d);
+  document.getElementById('wlbl').textContent = `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]} ${d.getFullYear()}`;
+  const T = TEAM[k], el = document.getElementById('pgrid');
+  if (!T) loadTeamDay(k);
+  if (!T || T.loading){ el.innerHTML = '<div class="muted" style="padding:16px">⏳ Chargement du planning de l’équipe (Flexiplanning)…</div>'; return; }
+  if (!T.ok){ el.innerHTML = `<div class="err">${esc(T.error || 'Planning équipe indisponible')}</div>`; return; }
+  const A = 8, Z = 20, pct = m => (m - A * 60) / ((Z - A) * 60) * 100, hide = document.getElementById('abs').checked;
+  const b = binomeOf(T);
+  let h = `<div class="muted" style="font-size:.8rem;margin:4px 0 8px">${esc(T.mag || '')}${b ? ' · ' + b : ''}</div><div style="overflow-x:auto"><div style="min-width:560px">
+    <div style="display:grid;grid-template-columns:150px 1fr;gap:6px;align-items:center"><div></div><div style="position:relative;height:16px">${[...Array(Z - A + 1)].map((_, i) => `<span class="muted" style="position:absolute;left:${i / (Z - A) * 100}%;font-size:.65rem;transform:translateX(-50%)">${A + i}h</span>`).join('')}</div>`;
+  const rows = T.resources.map(r => ({r, ev: T.events.filter(e => e.resourceId === r.id && e.start)})).filter(x => !hide || x.ev.some(e => !/repos|absen|cong|maladie/i.test(e.label)));
+  rows.sort((x, y) => (Math.min(...x.ev.map(e => mn(e.start)), 9999)) - (Math.min(...y.ev.map(e => mn(e.start)), 9999)));
+  for (const {r, ev} of rows){
+    const me = /tesson/i.test(r.title);
+    h += `<div style="font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${me ? 'font-weight:700;color:#c4b5fd' : ''}" title="${esc(r.title)}">${esc(r.title)}</div>
+      <div style="position:relative;height:24px;background:rgba(255,255,255,.03);border-radius:6px;${me ? 'outline:1px solid #c4b5fd66' : ''}">` +
+      ev.map(e => { const a = Math.max(A * 60, mn(e.start)), z = Math.min(Z * 60, mn(e.end || e.start)); const bg = e.color || colorOf(e.label);
+        return `<div title="${esc(e.start + '–' + e.end + ' ' + e.label)}" style="position:absolute;left:${pct(a)}%;width:calc(${Math.max(0.5, pct(z) - pct(a))}% - 1px);top:2px;bottom:2px;border-radius:5px;background:${bg};color:#0d0a17;font-size:.66rem;font-weight:600;padding:3px 4px;white-space:nowrap;overflow:hidden">${esc(e.label)}</div>`; }).join('') + '</div>';
+  }
+  el.innerHTML = h + '</div></div></div>';
+}
+function binomeOf(T){
+  const P = {}; (T.events || []).forEach(e => { if (/pause|d[ée]jeuner|repos|absen|cong|maladie|rtt|r[ée]cup/i.test(e.label) || !e.start) return; const a = mn(e.start), z = mn(e.end || e.start); const p = P[e.resourceId] = P[e.resourceId] || [a, z]; p[0] = Math.min(p[0], a); p[1] = Math.max(p[1], z); });
+  const me = (T.resources || []).find(r => /tesson/i.test(r.title)); if (!me || !P[me.id]) return '';
+  const V = Object.values(P), first = Math.min(...V.map(p => p[0])), last = Math.max(...V.map(p => p[1])), nm = id => ((T.resources.find(r => r.id === id) || {}).title || '?');
+  const f = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; const out = [];
+  if (P[me.id][0] === first) out.push(`ouvre à ${f(first)} avec ${Object.keys(P).filter(id => id !== me.id && P[id][0] === first).map(nm).join(', ') || 'personne d’autre'}`);
+  if (P[me.id][1] === last) out.push(`ferme à ${f(last)} avec ${Object.keys(P).filter(id => id !== me.id && P[id][1] === last).map(nm).join(', ') || 'personne d’autre'}`);
+  return out.length ? 'Tu ' + out.join(' · tu ') : '';
+}
 document.querySelectorAll('#aseg span').forEach(x => x.onclick = () => { aMode = x.dataset.v; document.querySelectorAll('#aseg span').forEach(y => y.classList.toggle('on', y === x)); acts(); });
 function monOf(off){ const m = new Date(); m.setHours(0,0,0,0); m.setDate(m.getDate() - ((m.getDay() + 6) % 7) + 7 * off); return m; }
 const mn = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 function planGrid(){
+  if (pv === 'team') return teamGrid();
   const J = W.jours || {}, mon = monOf(wOff), days = [];
   for (let i = 0; i < 7; i++){ const x = new Date(mon); x.setDate(mon.getDate() + i); days.push(x); }
   const end = new Date(days[6]);
