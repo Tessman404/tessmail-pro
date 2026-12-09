@@ -242,6 +242,89 @@ def read(page, conv_id, folder):
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:30000]
 
 
+def _vis(page, sel):
+    loc = page.locator(sel)
+    for i in range(loc.count()):
+        try:
+            if loc.nth(i).is_visible():
+                return loc.nth(i)
+        except Exception:
+            pass
+    return None
+
+
+def auto_login(page, email, password, notify):
+    """Connexion Microsoft automatique avec l'e-mail et le mot de passe des réglages.
+    Pour la validation sur le téléphone, envoie une notification (avec le nombre à taper
+    dans Authenticator s'il y en a un) et attend jusqu'à 3 minutes."""
+    if "outlook" not in page.url or "login" in page.url:
+        page.goto(MAIL_URL, wait_until="domcontentloaded", timeout=60000)
+    notified = ""
+    for step in range(90):
+        page.wait_for_timeout(2000)
+        url = page.url
+        if "outlook" in url and "login" not in url and page.locator("[role=listbox]").count():
+            log("connecté")
+            return True
+        # choix du compte déjà connu
+        tile = _vis(page, "[data-test-id='%s'], div[role=listitem]:has-text('%s')" % (email, email))
+        if tile and not _vis(page, "input[type=password]"):
+            tile.click()
+            continue
+        f = _vis(page, "input[type=email], input[name=loginfmt]")
+        if f and not f.input_value():
+            f.fill(email)
+            b = _vis(page, "#idSIButton9, input[type=submit], button[type=submit]")
+            b.click() if b else page.keyboard.press("Enter")
+            log("e-mail saisi")
+            continue
+        pw = _vis(page, "input[type=password]")
+        if pw and not pw.input_value():
+            if not password:
+                raise NeedLogin("Mot de passe manquant dans les réglages de l'appli")
+            pw.fill(password)
+            b = _vis(page, "#idSIButton9, input[type=submit], button[type=submit], #submitButton")
+            b.click() if b else page.keyboard.press("Enter")
+            log("mot de passe saisi")
+            continue
+        txt = ""
+        try:
+            txt = page.locator("body").inner_text(timeout=3000)
+        except Exception:
+            pass
+        if re.search(r"mot de passe (est )?incorrect|password is incorrect", txt, re.I):
+            raise NeedLogin("Microsoft refuse le mot de passe enregistré dans les réglages")
+        # « Rester connecté ? »
+        if re.search(r"Rester connecté|Stay signed in", txt, re.I):
+            cb = _vis(page, "#KmsiCheckboxField, input[name=DontShowAgain]")
+            if cb:
+                try:
+                    cb.check()
+                except Exception:
+                    pass
+            b = _vis(page, "#idSIButton9, button:has-text('Oui'), input[value=Oui]")
+            if b:
+                b.click()
+                continue
+        # validation sur le téléphone
+        num = _vis(page, "#idRichContext_DisplaySign, .displaySign")
+        if num:
+            n = num.inner_text().strip()
+            if notified != n:
+                notify("Connexion Outlook pro", "Tape %s dans Microsoft Authenticator pour valider la connexion de Tessmail Pro." % n)
+                notified = n
+            continue
+        if re.search(r"Authenticator|approuver|Approve sign in|demande de connexion", txt, re.I) and not notified:
+            notify("Connexion Outlook pro", "Valide la demande de connexion dans Microsoft Authenticator (Tessmail Pro).")
+            notified = "push"
+            continue
+        if _vis(page, "input[name=otc], input[autocomplete=one-time-code]") and notified != "code":
+            notify("Connexion Outlook pro", "Microsoft demande un code : ouvre « Mail pro » dans Home Assistant pour le taper.")
+            notified = "code"
+            raise NeedLogin("Microsoft demande un code : tape-le depuis l'écran de connexion de l'appli Mail pro")
+    raise NeedLogin("Connexion automatique non terminée : ouvre l'écran de connexion de l'appli Mail pro")
+
+
 def _mark_unread(page, item):
     try:
         item.click(button="right")

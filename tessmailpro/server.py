@@ -15,6 +15,7 @@ import secrets
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -26,7 +27,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def _options():
@@ -40,6 +41,11 @@ def _options():
 OPT = _options()
 OWNER = (OPT.get("owner_user_id") or "").strip()
 EVERY = int(OPT.get("check_minutes") or 15)
+EMAIL = (OPT.get("email") or "").strip()
+PASSWORD = OPT.get("password") or ""
+NOTIFY = (OPT.get("notify_service") or "").strip().removeprefix("notify.")
+HA_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
+LAST_AUTO = [0.0]
 
 
 def _key():
@@ -70,6 +76,37 @@ def now_s():
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
+def notify(title, msg):
+    log("Notification :", msg)
+    if not NOTIFY or not HA_TOKEN:
+        return
+    try:
+        r = urllib.request.Request("http://supervisor/core/api/services/notify/" + NOTIFY,
+                                   data=json.dumps({"title": title, "message": msg}).encode(),
+                                   headers={"Authorization": "Bearer " + HA_TOKEN, "Content-Type": "application/json"})
+        urllib.request.urlopen(r, timeout=15).read()
+    except Exception as e:
+        log("notification impossible :", e)
+
+
+def login(force=False):
+    """Connexion automatique (au plus une tentative par heure, sauf demande manuelle)."""
+    if not (EMAIL and PASSWORD):
+        raise owa.NeedLogin("Session Outlook fermée : renseigne le mot de passe dans les réglages de l'appli, ou connecte-toi depuis la page Mail pro")
+    if not force and time.time() - LAST_AUTO[0] < 3600:
+        raise owa.NeedLogin("Session Outlook fermée : nouvelle tentative de connexion automatique dans moins d'une heure")
+    LAST_AUTO[0] = time.time()
+    BROWSER.call(owa.auto_login, EMAIL, PASSWORD, notify, timeout=300)
+
+
+def collect():
+    try:
+        return BROWSER.call(owa.collect, timeout=240)
+    except owa.NeedLogin:
+        login()
+        return BROWSER.call(owa.collect, timeout=240)
+
+
 # ---------------------------------------------------------------- stockage
 def load():
     try:
@@ -98,7 +135,7 @@ def refresh(reason="programmé"):
         d["last_check"] = now_s()
         save(d)
     try:
-        items = BROWSER.call(owa.collect, timeout=240)
+        items = collect()
     except Exception as e:
         log("Relevé", reason, ":", e)
         with LOCK:
@@ -350,6 +387,9 @@ class PageHandler(BaseHTTPRequestHandler):
                 BROWSER.call(owa.press, k, timeout=20)
             elif p == "/api/home":
                 BROWSER.call(owa.goto_mail, timeout=90)
+            elif p == "/api/login":
+                login(force=True)
+                return self._send(200, refresh("après connexion"))
             elif p == "/api/refresh":
                 return self._send(200, refresh("manuel"))
             else:
