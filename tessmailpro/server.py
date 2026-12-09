@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.16.0"
+VERSION = "0.16.1"
 
 
 def _options():
@@ -538,6 +538,7 @@ def read_mail(mid):
 
 
 BINOMES = {}
+JOBS = {}
 
 
 def _my_slots(k):
@@ -1050,6 +1051,19 @@ class PageHandler(BaseHTTPRequestHandler):
                 BROWSER.call(owa.press, k, timeout=20)
             elif p == "/api/home":
                 BROWSER.call(owa.goto_mail, timeout=90)
+            elif p == "/api/tool-async":   # outil long : lancé en arrière-plan, résultat via /api/tool-result
+                jid = str(int(time.time() * 1000))
+                JOBS[jid] = {"etat": "en cours"}
+
+                def run(n=str(b.get("name")), a=b.get("args") or {}, j=jid):
+                    try:
+                        JOBS[j] = {"etat": "fini", "ok": True, "res": tool_call(n, a)}
+                    except Exception as e:
+                        JOBS[j] = {"etat": "fini", "ok": False, "error": str(e)}
+                threading.Thread(target=run, daemon=True).start()
+                return self._send(200, {"ok": True, "job": jid})
+            elif p == "/api/tool-result":
+                return self._send(200, JOBS.get(str(b.get("job")), {"etat": "inconnu"}))
             elif p == "/api/tool":      # mêmes outils que Claude, depuis la page (propriétaire seulement)
                 try:
                     return self._send(200, {"ok": True, "res": tool_call(str(b.get("name")), b.get("args") or {})})
