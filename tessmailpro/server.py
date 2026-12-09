@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.14.7"
+VERSION = "0.14.8"
 
 
 def _options():
@@ -635,6 +635,9 @@ TOOLS = [
     {"name": "ventes_gagnantes_explorer",
      "description": "Le mini PC se connecte à Ventes Gagnantes (identifiants de la configuration) et renvoie le texte, les liens et les réponses de l'API des pages demandées (chemins comme « #/fil-info/ »). Captures visibles via /capimg/vg_N.png.",
      "inputSchema": {"type": "object", "properties": {"chemins": {"type": "array", "items": {"type": "string"}}}}},
+    {"name": "ventes_gagnantes_api",
+     "description": "Appelle l'API Ventes Gagnantes (requêtes « rub=29&p=3&… ») avec la session du mini PC.",
+     "inputSchema": {"type": "object", "properties": {"requetes": {"type": "array", "items": {"type": "string"}}, "max": {"type": "integer"}}}},
     {"name": "actualiser",
      "description": "Relève la boîte tout de suite (sinon c'est fait automatiquement toutes les quelques minutes).",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -759,6 +762,11 @@ def tool_call(name, args):
         o = _options()
         return BROWSER.call(owa.vg_explore, (o.get("ventes_gagnantes_identifiant") or "").strip(),
                             o.get("ventes_gagnantes_mot_de_passe") or "", list(args.get("chemins") or [])[:6], timeout=300)
+    if name == "ventes_gagnantes_api":
+        o = _options()
+        return BROWSER.call(owa.vg_api, (o.get("ventes_gagnantes_identifiant") or "").strip(),
+                            o.get("ventes_gagnantes_mot_de_passe") or "", list(args.get("requetes") or [])[:10],
+                            int(args.get("max") or 6000), timeout=240)
     if name == "actualiser":
         return refresh("demande de Claude")
     if name == "etat_connexion":

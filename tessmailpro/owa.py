@@ -823,3 +823,23 @@ def vg_explore(page, email, password, chemins=None):
         return {"pages": out, "api": api[:40]}
     finally:
         vp.remove_listener("response", on_resp)
+
+
+def vg_api(page, email, password, requetes, maxc=6000):
+    """Appelle l'API Ventes Gagnantes (index.php?…) depuis la page connectée. Renvoie le texte de chaque réponse."""
+    vp = _VG["page"]
+    if vp is None or vp.is_closed():
+        vp = page.context.new_page()
+        _VG["page"] = vp
+    if "ventes-gagnantes" not in vp.url or "login" in vp.url:
+        _vg_login(vp, email, password)
+    out = []
+    for q in requetes:
+        try:
+            t = vp.evaluate("""q => fetch('/index.php?' + q, {credentials: 'include'}).then(r => r.text())""", q)
+        except Exception as ex:
+            t = "ERREUR " + str(ex)
+        if t.strip().startswith("{") and '"success": false' in t[:80].replace('"success":false', '"success": false') and "login" in vp.url:
+            pass
+        out.append({"q": q, "texte": t[:maxc]})
+    return out
