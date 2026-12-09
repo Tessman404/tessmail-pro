@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.15.3"
+VERSION = "0.15.4"
 
 
 def _options():
@@ -499,20 +499,48 @@ def read_mail(mid):
 BINOMES = {}
 
 
+def _my_slots(k):
+    """Mes créneaux du jour k (planning perso, sans appel au site)."""
+    plan, _ = work.fetch_planning(PLAN_KEY)
+    for w in (plan or {}).get("weeks", []):
+        for x in w["days"]:
+            if x["day"] == k and x.get("known"):
+                return json.dumps(x["slots"], sort_keys=True)
+    return None
+
+
 def team_loop():
-    """Toutes les 30 min (6 h – 21 h) : qui ouvre / ferme avec Thomas aujourd'hui et demain."""
+    """Qui ouvre / ferme avec Thomas aujourd'hui et demain : calculé UNE fois par jour,
+    puis recalculé seulement si son propre planning de ce jour change. Gardé sur disque."""
+    time.sleep(60)
     while True:
         try:
             now = dt.datetime.now()
-            if 6 <= now.hour < 21:
-                for i in (0, 1):
-                    k = (now.date() + dt.timedelta(days=i)).isoformat()
-                    b = work.binomes(work.fetch_team(PLAN_KEY, k))
-                    if b is not None:
-                        BINOMES[k] = b
+            with LOCK:
+                saved = dict(load().get("binomes") or {})
+            changed = False
+            for i in (0, 1):
+                k = (now.date() + dt.timedelta(days=i)).isoformat()
+                sig = _my_slots(k)
+                if sig is None:          # planning pas encore publié
+                    continue
+                if k in saved and saved[k].get("sig") == sig:
+                    continue
+                b = work.binomes(work.fetch_team(PLAN_KEY, k, max_age=0))
+                if b is not None:
+                    saved[k] = dict(b, sig=sig)
+                    changed = True
+            keep = {k: v for k, v in saved.items() if k >= now.date().isoformat()}
+            if changed or len(keep) != len(saved):
+                with LOCK:
+                    d = load()
+                    d["binomes"] = keep
+                    save(d)
+            BINOMES.clear()
+            BINOMES.update({k: {x: y for x, y in v.items() if x != "sig"} for k, v in keep.items()})
         except Exception as e:
             print("Équipe :", e, flush=True)
-        time.sleep(1800)
+        time.sleep(900)
 
 
 def team_api(day):
