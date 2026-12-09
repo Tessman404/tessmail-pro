@@ -422,13 +422,29 @@ function ludoLink(e){
   const body = `Bonjour Ludovic,\n\nJe suis invité à « ${e.titre} » le ${quand}${e.debut ? ' de ' + e.debut + ' à ' + e.fin : ''}${e.organisateur ? ' (organisé par ' + e.organisateur + ')' : ''}.\nCe créneau n'apparaît pas encore dans mon planning Flexiplanning (${e.planning.detail.toLowerCase()}).\nPeux-tu l'ajouter, s'il te plaît ?\n\nMerci,\nThomas`;
   return `mailto:ludovic.nourry@orange-store.com?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`;
 }
+function orgMail(e){
+  const n = (e.organisateur || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/);
+  return n.length >= 2 ? `${n[0]}.${n.slice(1).join('-')}@orange-store.com` : '';
+}
+function orgLinks(e){
+  const to = orgMail(e); if (!to) return '';
+  const d = new Date(e.jour + 'T00:00'), quand = `${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
+  const raison = e.planning.etat === 'conge' ? 'je serai en congé ce jour-là' : e.planning.etat === 'repos' ? 'je suis en repos ce jour-là' : 'je ne suis pas planifié sur ce créneau';
+  const prenom = (e.organisateur || '').split(/\s+/)[0];
+  const msg = `Bonjour ${prenom}, je ne pourrai pas être présent à « ${e.titre} » le ${quand}${e.debut ? ' à ' + e.debut : ''} : ${raison}. Merci de m'envoyer le compte rendu. Thomas`;
+  const teams = `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(to)}&message=${encodeURIComponent(msg)}`;
+  const mail = `mailto:${to}?subject=${encodeURIComponent('Absence – ' + e.titre + ' du ' + quand)}&body=${encodeURIComponent(msg.replace('. Merci', '.\nMerci').replace(' Thomas', '\n\nThomas'))}`;
+  const st = 'padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px';
+  return ` <a class="btn" style="${st};background:#5b5fc7" href="${teams}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="mdi mdi-microsoft-teams"></i>Prévenir ${esc(prenom)} sur Teams</a><a class="btn alt" style="${st}" href="${mail}" onclick="event.stopPropagation()"><i class="mdi mdi-email-outline"></i>par mail</a>`;
+}
 function planBadge(e){
   const P = e.planning; if (!P) return '';
   const M = {ok:['#86efac','mdi-check-circle','Au planning'], absent:['#f87171','mdi-alert-circle','Pas au planning'], partiel:['#fb923c','mdi-alert','En partie au planning'],
              repos:['#f87171','mdi-alert-circle','Repos ce jour-là'], conge:['#93c5fd','mdi-palm-tree','En congé'], inconnu:['#a8a3c0','mdi-clock-outline','Planning pas encore publié']}[P.etat] || ['#a8a3c0','mdi-help-circle',''];
   const warn = ['absent', 'partiel', 'repos'].includes(P.etat);
   return `<div style="margin-top:4px;font-size:.78rem;color:${M[0]}"><i class="mdi ${M[1]}"></i> ${M[2]}${warn || P.etat === 'conge' ? ' · ' + esc(P.detail) : ''}
-    ${warn ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-email-fast-outline"></i>Prévenir Ludovic</a>` : ''}</div>`;
+    ${P.etat === 'absent' || P.etat === 'partiel' ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-calendar-edit"></i>Demander à Ludovic de l'ajouter au planning</a>` : ''}
+    ${['conge', 'repos', 'absent'].includes(P.etat) && !e.annule ? `<div style="margin-top:4px"><span class="muted" style="font-size:.75rem">Indisponible ?</span>${orgLinks(e)}</div>` : ''}</div>`;
 }
 function evRow(e){
   const t = e.journee ? 'Journée' : e.debut ? e.debut + (e.fin ? '–' + e.fin : '') : '';
@@ -446,9 +462,9 @@ function agendaCard(){
   if (!A.events.length) html += '<div class="muted">Aucun événement à venir.</div>';
   html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Calendrier Outlook relevé : ${esc(A.last_ok || '—')}${A.error ? ' · ' + esc(A.error) : ''}</div>`;
   el.innerHTML = html;
-  const alerts = A.events.filter(e => e.type === 'agenda' && e.planning && ['absent', 'partiel', 'repos'].includes(e.planning.etat) && daysTo(e.jour) <= 21);
+  const alerts = A.events.filter(e => e.type === 'agenda' && !e.annule && e.planning && ['absent', 'partiel', 'repos', 'conge'].includes(e.planning.etat) && daysTo(e.jour) <= 30);
   const nx = A.events.slice(0, 4);
-  document.getElementById('nextev').innerHTML = (alerts.length ? `<h2 style="color:#f87171"><i class="mdi mdi-alert"></i>À signaler à Ludovic (${alerts.length})</h2>` + alerts.map(evRow).join('') + '<div style="height:12px"></div>' : '') + '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
+  document.getElementById('nextev').innerHTML = (alerts.length ? `<h2 style="color:#f87171"><i class="mdi mdi-alert"></i>Réunions à signaler (${alerts.length})</h2>` + alerts.map(evRow).join('') + '<div style="height:12px"></div>' : '') + '<h2><i class="mdi mdi-calendar-star"></i>Prochains événements</h2>' + (nx.length ? nx.map(e => { const d = new Date(e.jour + 'T00:00'); return `<div class="muted" style="font-size:.75rem;margin-top:6px">${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</div>` + evRow(e); }).join('') : '<div class="muted">Rien de prévu.</div>');
 }
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
