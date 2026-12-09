@@ -321,6 +321,11 @@ def check_event(ev, jours, conges):
         return {"etat": "inconnu", "detail": "Planning pas encore publié pour ce jour"}
     slots = jours[k] or []
     if not slots:
+        d0 = dt.date.fromisoformat(k)
+        mon = d0 - dt.timedelta(days=d0.weekday())
+        week = [jours.get((mon + dt.timedelta(days=i)).isoformat()) for i in range(7)]
+        if not any(week):          # semaine entière vide : planning pas encore fait, pas un repos
+            return {"etat": "inconnu", "detail": "Planning de cette semaine pas encore publié"}
         return {"etat": "repos", "detail": "Tu es en repos ce jour-là dans ton planning"}
     if ev.get("journee") or not ev.get("debut"):
         hit = [s for s in slots if re.search(SLOT_EVENT, s, re.I)]

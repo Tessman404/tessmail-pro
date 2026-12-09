@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 
 
 def _options():
@@ -253,6 +253,16 @@ def mark_read(mid):
     return {"ok": True}
 
 
+def set_ctl(mois, traite):
+    with LOCK:
+        d = load()
+        for c in d["controles"]:
+            if c.get("mois") == mois:
+                c["traite"] = now_s() if traite else None
+        save(d)
+    return {"ok": True}
+
+
 def set_later(mid, on):
     with LOCK:
         d = load()
@@ -443,9 +453,11 @@ def tool_call(name, args):
     if name == "enregistrer_controle":
         with LOCK:
             d = load()
+            old_c = next((c for c in d["controles"] if c.get("mois") == args.get("mois")), {})
             d["controles"] = [c for c in d["controles"] if c.get("mois") != args.get("mois")]
             d["controles"].insert(0, {"mois": str(args.get("mois")), "texte": str(args.get("texte"))[:6000],
-                                      "statut": args.get("statut") or "ok", "le": now_s()})
+                                      "statut": args.get("statut") or "ok", "le": now_s(),
+                                      "traite": old_c.get("traite") if old_c.get("texte") == str(args.get("texte"))[:6000] else None})
             d["controles"] = sorted(d["controles"], key=lambda c: c["mois"], reverse=True)[:36]
             save(d)
         return {"ok": True}
@@ -608,6 +620,8 @@ class PageHandler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": False, "error": str(e)})
             elif p == "/api/markread":
                 return self._send(200, mark_read(str(b.get("id", ""))))
+            elif p == "/api/ctl":
+                return self._send(200, set_ctl(str(b.get("mois", "")), bool(b.get("traite"))))
             elif p == "/api/later":
                 return self._send(200, set_later(str(b.get("id", "")), bool(b.get("on"))))
             elif p == "/api/read":
@@ -628,7 +642,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")

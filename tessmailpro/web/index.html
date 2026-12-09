@@ -299,11 +299,11 @@ function digestCard(){
   el.innerHTML = `<h2><i class="mdi mdi-text-box-check-outline"></i>Résumé du ${esc(R.jour)}</h2>
     <div class="titre">${esc(R.titre)}</div>
     <div class="rep">${Object.entries(R.repartition).map(([k, n]) => { const c = W.categories.find(x => x.label === k) || {}; return `<span class="pill" style="border-color:${c.color}55"><i class="mdi ${c.icon}" style="color:${c.color}"></i>${esc(k)} · ${n}</span>`; }).join('')}</div>
-    ${R.prioritaires.length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">À LIRE EN PRIORITÉ</div>` + R.prioritaires.map(p => { const m = byId[p.id]; return `<div class="prio" onclick="openMail('${p.id}')">${avatar(m)}<div class="t"><b>${esc(p.qui)}</b><span>${esc(p.objet)}</span></div></div>`; }).join('') : ''}
+    ${R.prioritaires.length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">À LIRE EN PRIORITÉ</div>` + R.prioritaires.map(p => { const m = byId[p.id]; return `<div class="prio" onclick="openMail('${p.id}')">${avatar(m)}<div class="t"><b>${esc(p.qui)}</b><span>${m.pj ? '📎 ' : ''}${esc(p.objet)}</span></div></div>`; }).join('') : ''}
     ${(W.dates || []).length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">DATES À RETENIR</div>` + W.dates.slice(0, 6).map(x => { const d = new Date(x.date + 'T00:00'); return `<div class="todo" onclick="openMail('${x.id}')"><i class="mdi mdi-calendar-star" style="color:#c084fc"></i><span><b>${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}</b> — ${esc(x.texte)} <span class="muted">(${esc(x.qui)})</span></span></div>`; }).join('') : ''}
     ${(() => { const A = W.mails.filter(m => m.avis).slice(0, 3); return A.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">DERNIERS AVIS CLIENTS</div>` + A.map(m => `<div onclick="openMail('${m.id}')" style="cursor:pointer">${avisHtml(m.avis)}</div>`).join('') : ''; })()}
     ${(() => { const P = W.mails.filter(m => m.plus_tard); return P.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">MIS DE CÔTÉ POUR PLUS TARD (${P.length})</div>` + P.slice(0, 4).map(m => `<div class="todo" onclick="openMail('${m.id}')"><i class="mdi mdi-bookmark"></i><span><b>${esc(m.qui)}</b> — ${esc(m.objet_net)}</span></div>`).join('') : ''; })()}
-    ${R.a_faire.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">ACTIONS POSSIBLES</div>` + R.a_faire.map(a => `<div class="todo" onclick="openMail('${a.id}')"><i class="mdi mdi-checkbox-blank-circle-outline"></i><span><b>${esc(a.qui)}</b> — ${esc(a.objet)}</span></div>`).join('') : ''}`;
+    ${R.a_faire.length ? `<div class="muted" style="font-size:.78rem;margin-top:12px">ACTIONS POSSIBLES</div>` + R.a_faire.map(a => `<div class="todo" onclick="openMail('${a.id}')"><i class="mdi mdi-checkbox-blank-circle-outline"></i><span><b>${esc(a.qui)}</b> — ${(byId[a.id] || {}).pj ? '📎 ' : ''}${esc(a.objet)}</span></div>`).join('') : ''}`;
 }
 function grpLabel(isoS){
   if (!isoS) return 'Plus ancien';
@@ -334,7 +334,7 @@ function renderList(){
         <span class="tag" style="background:${m.color}22;color:${m.color}">${esc(m.cat_label)}</span>
         ${m.plus_tard ? '<span class="tag" style="background:#fbbf2433;color:#fbbf24"><i class="mdi mdi-bookmark"></i> Plus tard</span>' : m.action && m.non_lu ? '<span class="tag" style="background:#fbbf2422;color:#fbbf24">À faire</span>' : ''}
         <span class="tm">${tm(m)}</span></div>
-        <div class="obj">${esc(m.objet_net || m.objet)}</div>
+        <div class="obj">${m.pj ? '<i class="mdi mdi-paperclip" title="Pièce jointe" style="color:#c4b5fd"></i> ' : ''}${esc(m.objet_net || m.objet)}</div>
         ${m.avis ? avisHtml(m.avis) : m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
         ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()">${m.non_lu ? `<button class="btn alt" onclick="markRead('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Marquer comme lu dans Outlook</button>` : ''}<button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
         ${o ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
@@ -344,6 +344,7 @@ function renderList(){
 }
 function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
 async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m) m.non_lu = false; } renderList(); kpis(); }
+async function ctl(mois, traite){ await api('ctl', {mois, traite}); const c = (W.salaire.controles || []).find(x => x.mois === mois); if (c) c.traite = traite ? 'maintenant' : null; salaireCard(); }
 async function later(id, on){ await api('later', {id, on}); const m = W.mails.find(x => x.id === id); if (m) m.plus_tard = on ? 'maintenant' : null; renderList(); kpis(); digestCard(); }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
@@ -469,7 +470,7 @@ function salaireCard(){
   const el = document.getElementById('salaire'), S = W.salaire || {}, B = S.bulletins || [];
   let html = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2>';
   const pb = (S.controles || []).filter(c => c.statut !== 'ok');
-  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">PROBLÈMES DÉTECTÉS SUR TES BULLETINS</div>' + (pb.length ? '' : '<div class="ctl">✅ Aucun problème détecté sur tes derniers bulletins.</div>') + pb.slice(0, 6).map(c => `<div class="ctl ${esc(c.statut)}"><b>${esc(c.mois)}</b> · ${c.statut === 'ok' ? '✅ Cohérent' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}</div>`).join('');
+  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">PROBLÈMES DÉTECTÉS SUR TES BULLETINS</div>' + (pb.length ? '' : '<div class="ctl">✅ Aucun problème détecté sur tes derniers bulletins.</div>') + pb.slice(0, 6).map(c => `<div class="ctl ${c.traite ? 'ok' : esc(c.statut)}" style="${c.traite ? 'opacity:.7' : ''}"><b>${esc(c.mois)}</b> · ${c.traite ? '✅ Signalé à la paie' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}<div style="margin-top:8px"><button class="btn ${c.traite ? 'alt' : ''}" onclick="ctl('${esc(c.mois)}', ${!c.traite})"><i class="mdi ${c.traite ? 'mdi-undo' : 'mdi-email-check-outline'}"></i>${c.traite ? 'Pas encore traité' : 'J’ai envoyé le mail'}</button>${c.traite ? ` <span class="muted" style="font-size:.75rem">le ${esc(c.traite)}</span>` : ''}</div></div>`).join('');
   if (!B.length){ el.innerHTML = html + `<div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>${S.erreur ? esc(S.erreur) : 'Relevé des bulletins en cours…'}</div>`; return; }
   html += B.map((b, i) => { const prev = B[i + 1], pg = Object.fromEntries((prev && prev.gains || []).map(g => [g.libelle, g.montant]));
     const diff = () => '';

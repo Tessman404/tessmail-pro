@@ -82,6 +82,7 @@ def parse_item(raw, folder):
         "date": date,
         "apercu": preview[:400],
         "non_lu": raw["label"].startswith("Non lu"),
+        "pj": "pièces jointes" in raw["label"] or "pièce jointe" in raw["label"],
     }
 
 
