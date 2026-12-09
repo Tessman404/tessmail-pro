@@ -265,7 +265,7 @@ function weekCard(){
 function adpCard(){
   const el = document.getElementById('adp'), A = W.planning && W.planning.adp;
   if (!A || !A.configured){ el.innerHTML = '<h2><i class="mdi mdi-palm-tree"></i>Congés (ADP)</h2><div class="muted">ADP non relevé.</div>'; return; }
-  const INFO = [[/en cours/i, 'CP en cours d’acquisition', 2], [/acquis|^cp|pay/i, 'Congés payés', 1], [/r\.?c\.?e/i, 'Récupération (RCE)', 3], [/anciennet/i, 'Ancienneté', 4]];
+  const INFO = [[/en cours/i, 'CP en cours d’acquisition', 2], [/écoul|acquis|^cp|pay/i, 'Congés payés à prendre', 1], [/r\.?c\.?e/i, 'Récupération (RCE)', 3], [/anciennet/i, 'Ancienneté', 4]];
   const cards = (A.balances || []).map(b => {
     const m = INFO.find(i => i[0].test(b.name)) || [null, b.name, 9];
     const big = /hour|heure/i.test(b.unit) ? String(b.value).replace(':', 'h') : num(b.value) + ' j';
@@ -328,13 +328,14 @@ function renderList(){
         <span class="tm">${tm(m)}</span></div>
         <div class="obj">${esc(m.objet_net || m.objet)}</div>
         ${m.avis ? avisHtml(m.avis) : m.apercu && !o ? `<div class="pre">${esc(m.apercu)}</div>` : ''}
-        ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()"><button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
+        ${o ? `<div class="row" style="margin-top:8px" onclick="event.stopPropagation()">${m.non_lu ? `<button class="btn alt" onclick="markRead('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Marquer comme lu dans Outlook</button>` : ''}<button class="btn alt" onclick="later('${m.id}', ${!m.plus_tard})"><i class="mdi ${m.plus_tard ? 'mdi-bookmark-check' : 'mdi-bookmark-outline'}"></i>${m.plus_tard ? 'Traité (retirer de « Plus tard »)' : 'Mettre de côté pour plus tard'}</button></div>` : ''}
         ${o ? `<div class="full" onclick="event.stopPropagation()">${bodies[m.id] ? esc(bodies[m.id]) : `<span class="muted">${m.apercu ? esc(m.apercu) + '<br><br>' : ''}</span><button class="btn" onclick="readMail('${m.id}', this)"><i class="mdi mdi-email-open-outline"></i>Lire le mail en entier</button> <span class="muted" style="font-size:.75rem">(il restera non lu dans Outlook)</span>`}</div>` : ''}
       </div></div>`;
   }
   document.getElementById('list').innerHTML = html || '<div class="empty">Aucun mail.</div>';
 }
 function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
+async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m) m.non_lu = false; } renderList(); kpis(); }
 async function later(id, on){ await api('later', {id, on}); const m = W.mails.find(x => x.id === id); if (m) m.plus_tard = on ? 'maintenant' : null; renderList(); kpis(); digestCard(); }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }
@@ -406,7 +407,7 @@ function acts(){
 }
 function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
-  const cp = b.find(x => /acquis|pay/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
+  const cp = b.find(x => /écoul|acquis/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
   const unread = W.mails.filter(m => m.non_lu).length;
   const S = W.salaire && W.salaire.bulletins && W.salaire.bulletins[0]; const later = W.mails.filter(m => m.plus_tard).length;
   const k = [['conges', 'Congés payés', cp ? num(cp.value) + ' j' : '—'], ['conges', 'Récup. (RCE)', rce ? String(rce.value).replace(':', 'h') : '—'],
@@ -423,10 +424,10 @@ function moisDe(b){ const k = ((b.periode && b.periode.startDate) || b.date || '
 function salaireCard(){
   const el = document.getElementById('salaire'), S = W.salaire || {}, B = S.bulletins || [];
   let html = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2>';
-  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">CONTRÔLES PLANNING ↔ BULLETIN</div>' + S.controles.slice(0, 3).map(c => `<div class="ctl ${esc(c.statut)}"><b>${esc(c.mois)}</b> · ${c.statut === 'ok' ? '✅ Cohérent' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}</div>`).join('');
+  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">CE QUE J’AI VÉRIFIÉ SUR TES BULLETINS</div>' + S.controles.slice(0, 6).map(c => `<div class="ctl ${esc(c.statut)}"><b>${esc(c.mois)}</b> · ${c.statut === 'ok' ? '✅ Cohérent' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}</div>`).join('');
   if (!B.length){ el.innerHTML = html + `<div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>${S.erreur ? esc(S.erreur) : 'Relevé des bulletins en cours…'}</div>`; return; }
   html += B.map((b, i) => { const prev = B[i + 1], pg = Object.fromEntries((prev && prev.gains || []).map(g => [g.libelle, g.montant]));
-    const diff = (v, o) => o == null || v == null || Math.abs(v - o) < 0.01 ? '' : `<span class="${v > o ? 'up' : 'down'}" style="font-size:.75rem"> ${v > o ? '▲' : '▼'} ${eur(Math.abs(v - o))}</span>`;
+    const diff = () => '';
     return `<div class="bul"><div class="hd"><b style="font-size:1.05rem">${esc(moisDe(b))}</b><span>Net à payer <b>${eur(b.net)}</b>${prev ? diff(b.net, prev.net) : ''}</span></div>
       <table>${(b.gains || []).filter(g => g.montant).map(g => `<tr><td>${esc(g.libelle)}</td><td class="n">${eur(g.montant)}${diff(g.montant, pg[g.libelle])}</td></tr>`).join('')}
       ${Object.entries(b.totaux || {}).map(([k, v]) => `<tr><td class="muted">${esc(k)}</td><td class="n muted">${eur(v)}</td></tr>`).join('')}</table></div>`; }).join('');

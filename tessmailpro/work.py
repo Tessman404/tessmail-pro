@@ -266,6 +266,7 @@ def extract_dates(text, ref=None):
     """Dates mentionnées dans un mail (« jusqu'au 18 décembre », « le 12/12 ») avec la phrase autour."""
     ref = ref or dt.date.today()
     out, seen = [], set()
+    text = text.split("Transférer", 1)[-1]          # en-tête du mail (sa propre date) ignoré
     flat = re.sub(r"\s+", " ", text)
     pats = [(rf"\b(\d{{1,2}})(?:er)?\s+({MOIS_RX})(?:\s+(\d{{4}}))?", "mot"),
             (r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", "num")]

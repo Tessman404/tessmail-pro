@@ -29,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 
 
 def _options():
@@ -195,6 +195,10 @@ def read_dates(limit=4):
     cut = (dt.datetime.now() - dt.timedelta(days=21)).isoformat()
     with LOCK:
         d = load()
+        if d.get("dates_v") != 2:            # nouvelle lecture (images, en-tête ignoré)
+            d["dates"], d["dates_v"] = {}, 2
+            d["bodies"] = {}
+            save(d)
         todo = [work.classify(m) for m in d["mails"] if m["id"] not in d["dates"] and not work.ignored(m)]
     todo = [m for m in todo if work.wants_dates(m) and m["iso"] >= cut][:limit]
     for m in todo:
@@ -208,6 +212,22 @@ def read_dates(limit=4):
             d = load()
             d["dates"][m["id"]] = found
             save(d)
+
+
+def mark_read(mid):
+    with LOCK:
+        d = load()
+        m = next((x for x in d["mails"] if x["id"] == mid), None)
+    if not m:
+        raise RuntimeError("Mail inconnu")
+    BROWSER.call(owa.mark_read, mid, m.get("dossier", ""), timeout=120)
+    with LOCK:
+        d = load()
+        for x in d["mails"]:
+            if x["id"] == mid:
+                x["non_lu"] = False
+        save(d)
+    return {"ok": True}
 
 
 def set_later(mid, on):
@@ -544,6 +564,8 @@ class PageHandler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "res": tool_call(str(b.get("name")), b.get("args") or {})})
                 except Exception as e:
                     return self._send(200, {"ok": False, "error": str(e)})
+            elif p == "/api/markread":
+                return self._send(200, mark_read(str(b.get("id", ""))))
             elif p == "/api/later":
                 return self._send(200, set_later(str(b.get("id", "")), bool(b.get("on"))))
             elif p == "/api/read":
@@ -564,7 +586,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")

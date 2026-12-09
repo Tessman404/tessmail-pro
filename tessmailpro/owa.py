@@ -252,9 +252,23 @@ def read(page, conv_id, folder):
             break
         except Exception:
             continue
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(3000)
     pane = page.locator('[aria-label="Volet de lecture"]')
-    text = (pane.first if pane.count() else body).inner_text(timeout=10000) if (pane.count() or body) else ""
+    target = pane.first if pane.count() else body
+    text = target.inner_text(timeout=10000) if target else ""
+    # textes cachés dans les images (newsletters) : texte alternatif, puis lecture de l'image (OCR)
+    try:
+        alts = target.evaluate("e => [...e.querySelectorAll('img[alt]')].map(i => i.alt.trim()).filter(a => a.length > 3).join('\\n')") if target else ""
+        if alts:
+            text += "\n" + alts
+    except Exception:
+        pass
+    core = text.split("Transférer", 1)[-1]
+    if len(core.strip()) < 200 and target:
+        try:
+            text += "\n" + _ocr(target)
+        except Exception as e:
+            log("lecture de l'image impossible :", e)
     if was_unread:
         _mark_unread(page, item.first)
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:30000]
@@ -365,6 +379,49 @@ def auto_login(page, email, password, notify):
             notified = "code"
             raise NeedLogin("Microsoft demande un code : tape-le depuis l'écran de connexion de l'appli Mail pro")
     raise NeedLogin("Connexion automatique non terminée : ouvre l'écran de connexion de l'appli Mail pro")
+
+
+def _ocr(target):
+    """Lit le texte d'un mail fait d'images (capture du volet de lecture + Tesseract)."""
+    import subprocess
+    import tempfile
+    target.evaluate("e => e.scrollTop = 0")
+    path = tempfile.mktemp(suffix=".png")
+    try:
+        target.screenshot(path=path, timeout=15000)
+        r = subprocess.run(["tesseract", path, "-", "-l", "fra"], capture_output=True, text=True, timeout=60)
+        return r.stdout
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def mark_read(page, conv_id, folder):
+    """Marque un mail comme lu dans Outlook (demandé par Thomas depuis l'appli)."""
+    _open_inbox(page)
+    for name, tab in _folder_tabs(page):
+        if tab is not None and name == folder:
+            tab.click()
+            page.wait_for_timeout(2000)
+    page.evaluate(SCROLL_JS, True)
+    page.wait_for_timeout(600)
+    item = page.locator('[role=listbox] [role=option][data-convid="%s"]' % conv_id.replace('"', ""))
+    for _ in range(15):
+        if item.count() or not page.evaluate(SCROLL_JS, False):
+            break
+        page.wait_for_timeout(800)
+    if not item.count():
+        raise RuntimeError("Mail introuvable dans la boîte")
+    if not (item.first.get_attribute("aria-label") or "").startswith("Non lu"):
+        return True
+    item.first.click(button="right")
+    mi = page.get_by_role("menuitem", name=re.compile(r"^Marquer comme lu", re.I))
+    mi.first.wait_for(timeout=5000)
+    mi.first.click()
+    page.wait_for_timeout(800)
+    return True
 
 
 def _mark_unread(page, item):
