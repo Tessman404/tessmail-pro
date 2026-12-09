@@ -804,13 +804,16 @@ def vg_explore(page, email, password, chemins=None):
         for i, ch in enumerate(chemins or ["#/fil-info/"]):
             if ch.startswith("#") or ch.startswith("/"):
                 vp.goto(VG_URL + ch.lstrip("/"), wait_until="domcontentloaded", timeout=90000)
+            elif ch.startswith("clic:"):
+                t = ch[5:].strip()
+                vp.get_by_text(t, exact=False).first.click(timeout=15000)
             vp.wait_for_timeout(7000)
             name = "vg_%d.png" % i
             try:
                 vp.screenshot(path=os.path.join(CAP_IMG_DIR, name), full_page=True)
             except Exception:
                 name = ""
-            links = vp.eval_on_selector_all("a[href]", "els => els.map(e => (e.innerText||'').trim().slice(0,40) + ' -> ' + e.getAttribute('href')).filter(x => x.includes('#'))")
+            links = vp.eval_on_selector_all("a, [ng-click], [ui-sref], button", "els => els.map(e => (e.innerText||'').trim().slice(0,40) + ' -> ' + (e.getAttribute('href') || e.getAttribute('ui-sref') || e.getAttribute('ng-click') || '')).filter(x => x.length > 5)")
             out.append({"chemin": ch, "url": vp.url, "texte": vp.inner_text("body")[:6000], "capture": name, "liens": links[:80]})
         return {"pages": out, "api": api[:40]}
     finally:
