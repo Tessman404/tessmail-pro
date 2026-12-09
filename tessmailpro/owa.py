@@ -825,21 +825,51 @@ def vg_explore(page, email, password, chemins=None):
         vp.remove_listener("response", on_resp)
 
 
+_VGH = {}
+
+
+def _vg_headers(vp, email, password):
+    """Recharge l'appli pour relever les en-têtes (jeton) qu'elle envoie à son API."""
+    got = {}
+
+    def on_req(r):
+        if "index.php" in r.url and not got:
+            h = {k: v for k, v in r.headers.items() if k.lower() not in ("cookie", "content-length", "host", "referer", "user-agent", "accept-encoding")
+                 and not k.startswith(":") and not k.lower().startswith("sec-")}
+            if any(k.lower() in ("authorization", "token", "x-token", "x-auth-token") or "token" in k.lower() for k in h):
+                got.update(h)
+    vp.on("request", on_req)
+    try:
+        _vg_login(vp, email, password)
+        if not got:
+            vp.reload(wait_until="domcontentloaded")
+            vp.wait_for_timeout(6000)
+    finally:
+        vp.remove_listener("request", on_req)
+    _VGH.clear()
+    _VGH.update(got)
+    return got
+
+
 def vg_api(page, email, password, requetes, maxc=6000):
-    """Appelle l'API Ventes Gagnantes (index.php?…) depuis la page connectée. Renvoie le texte de chaque réponse."""
+    """Appelle l'API Ventes Gagnantes (index.php?…) avec le jeton de l'appli. Renvoie le texte de chaque réponse."""
     vp = _VG["page"]
     if vp is None or vp.is_closed():
         vp = page.context.new_page()
         _VG["page"] = vp
-    if "ventes-gagnantes" not in vp.url or "login" in vp.url:
-        _vg_login(vp, email, password)
+    if not _VGH:
+        _vg_headers(vp, email, password)
     out = []
     for q in requetes:
-        try:
-            t = vp.evaluate("""q => fetch('/index.php?' + q, {credentials: 'include'}).then(r => r.text())""", q)
-        except Exception as ex:
-            t = "ERREUR " + str(ex)
-        if t.strip().startswith("{") and '"success": false' in t[:80].replace('"success":false', '"success": false') and "login" in vp.url:
-            pass
+        t = ""
+        for essai in range(2):
+            try:
+                t = vp.evaluate("""([q, h]) => fetch('/index.php?' + q, {credentials: 'include', headers: h}).then(r => r.text())""", [q, dict(_VGH)])
+            except Exception as ex:
+                t = "ERREUR " + str(ex)
+            if "Token" in t[:120] and '"success":false' in t.replace(" ", "")[:40] and essai == 0:
+                _vg_headers(vp, email, password)
+                continue
+            break
         out.append({"q": q, "texte": t[:maxc]})
-    return out
+    return {"entetes": sorted(_VGH.keys()), "reponses": out}
