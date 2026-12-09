@@ -76,8 +76,8 @@ body{margin:0;font-family:-apple-system,system-ui,"SF Pro Text","Segoe UI",sans-
 .lv{display:flex;justify-content:space-between;gap:8px;font-size:.84rem;padding:7px 0;border-bottom:1px solid var(--line)}
 .lv:last-child{border:0}
 .muted{color:var(--mut)}
-.hist{font-size:.82rem;padding:6px 0;border-bottom:1px solid var(--line)}
-.hist:last-child{border:0}
+.hist{background:rgba(255,255,255,.05);border-radius:12px;padding:9px 12px;margin-bottom:7px;font-size:.86rem}
+.hist .ha{color:#86efac}.hist .hb{color:#fca5a5;text-decoration:line-through}
 .err{color:#fca5a5;font-size:.85rem}
 details.set summary{cursor:pointer;color:var(--mut);font-size:.85rem}
 #screen{width:100%;border-radius:10px;border:1px solid rgba(255,255,255,.15);cursor:crosshair;display:block;margin-top:8px}
@@ -286,8 +286,12 @@ function adpCard(){
 }
 function histCard(){
   const el = document.getElementById('hist'), H = (W.planning && W.planning.history || []).slice(0, 6);
-  el.innerHTML = `<h2><i class="mdi mdi-history"></i>Changements de planning</h2>${H.length ? H.map(h => `<div class="hist"><b>${esc(h.label)}</b> · ${esc(h.text)}</div>`).join('') : '<div class="muted" style="font-size:.85rem">Aucun changement récent.</div>'}`;
+  const seen = x => { if (!x) return ''; const d = new Date(x); return `${d.getDate()}/${d.getMonth() + 1} à ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`; };
+  el.innerHTML = `<h2><i class="mdi mdi-history"></i>Changements de planning</h2>` + (H.length ? H.map(c => `<div class="hist"><b>${esc(c.label)}</b> <span class="muted">— vu le ${seen(c.seen)}</span><br>
+    ${c.before_sum !== c.after_sum ? `<span class="hb">${esc(c.before_sum)}</span> → <span class="ha">${esc(c.after_sum)}</span>`
+      : `<span class="muted">Horaires inchangés, activité modifiée :</span> <span class="hb">${esc((c.before || []).filter(x => !(c.after || []).includes(x)).join(', '))}</span> → <span class="ha">${esc((c.after || []).filter(x => !(c.before || []).includes(x)).join(', '))}</span>`}</div>`).join('') : '<div class="muted" style="font-size:.85rem">Aucun changement récent.</div>');
 }
+
 function avatar(m){ return `<div class="av" style="background:${m.color}">${m.cat === 'equipe' ? esc(m.initiales) : `<i class="mdi ${m.icon}" style="font-size:1.15rem"></i>`}</div>`; }
 function digestCard(){
   const R = W.resume, el = document.getElementById('digest');
