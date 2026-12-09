@@ -149,6 +149,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
+    <a data-s="vg"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
     <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
   </nav>
 
@@ -189,6 +190,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
+  <section class="sec" id="s-vg"><div class="card" id="vg"></div><div class="card" style="margin-top:12px" id="vgfil"></div></section>
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
   <section class="sec" id="s-capinfo">
@@ -616,6 +618,29 @@ function capCard(){
         : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
       </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''} · les Cap Info de plus de 4 semaines sont effacés, sauf si une offre court encore.</div>`;
 }
+function vgCard(){
+  const V = W.vg || {}, D = V.data, el = document.getElementById('vg');
+  const ep = x => { const d = new Date(x * 1000); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const nb = n => n == null ? '—' : Number(n).toLocaleString('fr-FR');
+  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</h2>
+    <button class="btn alt" onclick="this.disabled=true;api('vg-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans quelques minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>`;
+  if (!D){ el.innerHTML = head + `<div class="muted">${V.error ? esc(V.error) : 'Pas encore relevé : le mini PC le fait chaque matin du mardi au samedi à partir de 7 h.'}</div>`; document.getElementById('vgfil').innerHTML = ''; return; }
+  const blk = (ico, lab, x, mag) => !x ? `<div class="muted" style="font-size:.82rem;margin-top:6px"><i class="mdi ${ico}"></i> ${lab} : pas de classement</div>` : `
+    <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04)">
+      <div style="font-size:.82rem" class="muted"><i class="mdi ${ico}"></i> ${lab}</div>
+      ${x.moi ? `<div style="font-size:1.05rem;margin-top:2px"><b>${nb(x.moi.rang)}<sup>e</sup></b> sur ${nb(x.total)} · <b>${nb(x.moi.points)} pts</b>${x.moi.pct != null ? ` <span class="muted">(${x.moi.pct} % du 1er)</span>` : ''}${x.moi.prog ? ` <span style="color:${x.moi.prog > 0 ? '#4ade80' : '#f87171'}">${x.moi.prog > 0 ? '▲' : '▼'} ${Math.abs(x.moi.prog)}</span>` : ''}</div>
+        ${(x.moi.semaines || []).length ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.moi.semaines.map(w => `${esc(w.libelle)} : ${nb(w.points)}`).join(' · ')}</div>` : ''}`
+      : `<div class="muted">${mag ? 'G587 introuvable dans ce classement' : 'Tu n’es pas dans ce classement'}</div>`}
+      ${(x.top || []).length ? `<div class="muted" style="font-size:.74rem;margin-top:3px">🥇 ${esc(x.top[0].nom)}${x.top[0].lieu ? ' (' + esc(x.top[0].lieu) + ')' : ''} : ${nb(x.top[0].points)} pts</div>` : ''}
+    </div>`;
+  const now = Date.now() / 1000;
+  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">Relevé : ${esc(frDT(V.last_ok))}${V.error ? ' · ⚠️ ' + esc(V.error) : ''}</div>` + D.challenges.map(c => { const left = Math.max(0, Math.ceil((c.fin - now) / 86400));
+    return `<div style="margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--line)">
+      <b>${esc(c.titre)}</b> <span class="muted" style="font-size:.8rem">du ${ep(c.debut)} au ${ep(c.fin)} · ${left ? 'encore ' + left + ' j' : 'terminé'}${c.maj ? ' · actualisé le ' + ep(c.maj) : ''}</span>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">${blk('mdi-account', 'Toi (classement national conseillers)', c.conseiller)}${blk('mdi-store', 'G587 Guérande (classement magasins)', c.magasin, true)}</div>
+      ${(c.erreurs || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:4px">⚠️ ${esc(c.erreurs.join(' · '))}</div>` : ''}</div>`; }).join('');
+  document.getElementById('vgfil').innerHTML = '<h2><i class="mdi mdi-newspaper-variant-outline"></i>Fil d’info</h2>' + ((D.fil || []).map(f => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="muted" style="font-size:.74rem">${esc(f.date)}</div><div style="font-size:.86rem;white-space:pre-wrap">${esc(f.texte)}</div></div>`).join('') || '<div class="muted">Rien.</div>');
+}
 function tachesCard(){
   const T = W.taches || [], el = document.getElementById('taches');
   el.style.display = T.length ? '' : 'none';
@@ -717,7 +742,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */

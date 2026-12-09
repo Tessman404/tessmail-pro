@@ -5,8 +5,10 @@ des demandes (capture d'écran, clic, frappe, relevé de la boîte, lecture d'un
 Lecture seule : l'appli n'envoie, ne déplace et ne supprime jamais rien. Quand un mail
 non lu est ouvert pour en lire le texte, il est remis en « non lu » juste après.
 """
+import json
 import os
 import queue
+import urllib.parse
 import re
 import sys
 import threading
@@ -876,3 +878,78 @@ def vg_api(page, email, password, requetes, maxc=6000, extraire=""):
             break
         out.append({"q": q, "texte": t[:maxc]})
     return {"entetes": sorted(_VGH.keys()), "reponses": out}
+
+
+VG_CLASS_JS = r"""(L => { const P = d => ({rang: d.rang, points: d.points, pct: d.pointsPourcent, prog: d.progressionRang,
+    semaines: (d.infosSuivisEnfants || []).map(s => ({libelle: s.libelleColonne || s.libelle, points: s.points}))});
+  const nom = d => ((d.infosActeur || {}).prenom || '') + ' ' + ((d.infosActeur || {}).nom || '');
+  const me = L.find(d => new RegExp(MATCH, 'i').test((d.idEntite || '') + ' ' + (d.idPere || '')));
+  return {total: (L[0] || {}).rangMaxClassement || L.length, date: (d.content || {}).dateResultat,
+    top: L.slice(0, 3).map(d => ({rang: d.rang, points: d.points, nom: (MAGA ? (d.infosPere || {}).libelle || '' : nom(d)).trim(), lieu: MAGA ? '' : (d.infosPere || {}).libelle || ''})),
+    moi: me ? Object.assign(P(me), {lieu: (me.infosPere || {}).libelle || ''}) : null}; })((d.content && d.content.classement) || [])"""
+
+
+def vg_collect(page, email, password, moi="tesson", magasin="587"):
+    """Relevé Ventes Gagnantes : challenges en cours, mon classement conseiller, celui du magasin, fil d'info."""
+    vp = _VG["page"]
+    if vp is None or vp.is_closed():
+        vp = page.context.new_page()
+        _VG["page"] = vp
+    if not _VGH:
+        _vg_headers(vp, email, password)
+
+    def get(q, x="", timeout=240000):
+        t = vp.evaluate("""([q, h, x, to]) => { const c = new AbortController(); setTimeout(() => c.abort(), to);
+            return fetch('/index.php?' + q, {credentials: 'include', headers: h, signal: c.signal}).then(r => r.text())
+              .then(t => { const d = JSON.parse(t); if (d.success === false) throw new Error(d.message || 'refus');
+                           return x ? (new Function('d', 'return (' + x + ')'))(d) : d; }); }""", [q, dict(_VGH), x, timeout])
+        return t
+    try:
+        chals = get("rub=29&p=3&filters=" + urllib.parse.quote('{"idTypeChallenge":-1}'),
+                    "d.content.map(c => ({id: c.idChallenge, titre: c.titre, debut: c.dateDebut, fin: c.dateFin, maj: c.dateActualisation}))")
+    except Exception as ex:
+        if "Token" in str(ex):
+            _vg_headers(vp, email, password)
+            chals = get("rub=29&p=3&filters=" + urllib.parse.quote('{"idTypeChallenge":-1}'),
+                        "d.content.map(c => ({id: c.idChallenge, titre: c.titre, debut: c.dateDebut, fin: c.dateFin, maj: c.dateActualisation}))")
+        else:
+            raise
+    out = []
+    for c in chals:
+        item = dict(c, conseiller=None, magasin=None, erreurs=[])
+        try:
+            suivis = get("rub=29&p=41&idChallenge=%d" % c["id"],
+                         "d.content.map(s => ({id: s.idSuivi, lib: s.libelle, niv: s.libelleNiveauClassement || s.libelleNiveau || '', "
+                         "enfants: (s.suivisEnfants || []).length, elig: !!s.estSuiviEligibilite}))")
+        except Exception as ex:
+            item["erreurs"].append("suivis : " + str(ex)[:120])
+            out.append(item)
+            continue
+        for s in suivis:
+            if s["elig"]:
+                continue
+            kind = "conseiller" if re.search(r"conseill", s["niv"], re.I) else "magasin" if re.search(r"magasin", s["niv"], re.I) else None
+            if not kind or item[kind]:
+                continue
+            limit = 4000 if kind == "conseiller" else 1500
+            x = VG_CLASS_JS.replace("MATCH", json.dumps(moi if kind == "conseiller" else "\\." + magasin + "-|vg_G" + magasin + "\\b")).replace("MAGA", "true" if kind == "magasin" else "false")
+            try:
+                r = get("rub=29&p=60&idSuivi=%d&idGroupe=0&limit=%d&vueEntite=false" % (s["id"], limit), x)
+                item[kind] = dict(r, suivi=s["lib"])
+            except Exception as ex:
+                item["erreurs"].append(kind + " : " + str(ex)[:120])
+        out.append(item)
+    # fil d'information (texte de la page)
+    fil = []
+    try:
+        vp.goto(VG_URL + "#/fil-info/", wait_until="domcontentloaded", timeout=90000)
+        vp.wait_for_timeout(7000)
+        txt = vp.inner_text("body")
+        parts = re.split(r"\n\s*(?:Community\s+MANAGER|[A-ZÉ][^\n]{2,40})\s*\n\s*Billet\s*\n?", txt)
+        for blk in re.findall(r"Billet\s+(\d{1,2} \w+ \d{4} à \d{1,2}:\d{2})\s*(.*?)(?=\n[^\n]*\n\s*Billet\s+\d|\Z)", txt, re.S)[:8]:
+            body = re.sub(r"\s*\d+\s+Like.*$", "", blk[1].strip(), flags=re.S)
+            body = re.sub(r"\n?(J'aime|Commenter)\s*", " ", body).strip()
+            fil.append({"date": blk[0], "texte": body[:900]})
+    except Exception as ex:
+        fil = [{"date": "", "texte": "Fil illisible : " + str(ex)[:100]}]
+    return {"challenges": out, "fil": fil}

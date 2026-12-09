@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.15.4"
+VERSION = "0.15.5"
 
 
 def _options():
@@ -129,6 +129,7 @@ def load():
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("vg", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Ventes Gagnantes
     d.setdefault("capinfo", {"editions": [], "textes": {}, "resumes": {}, "periodes": [], "last_ok": "", "error": ""})
     d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
     d.setdefault("vus", [])         # mails « lus » retirés du résumé
@@ -182,6 +183,7 @@ def refresh(reason="programmé"):
     refresh_agenda()
     refresh_teams()
     refresh_capinfo()
+    refresh_vg()
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -285,6 +287,45 @@ def cap_search(q):
             if q in t.lower():
                 res.append({"type": "texte", "e": int(e), "titre": f'Cap Info du {eds.get(e, {}).get("date", e)} · {rub}', "extrait": snip(t), "date": eds.get(e, {}).get("date", "")})
     return res[:40]
+
+
+def refresh_vg(force=False):
+    """Ventes Gagnantes : une fois par jour, du mardi au samedi, à partir de 7 h (nouvel essai toutes les heures si échec)."""
+    with LOCK:
+        v = load()["vg"]
+    t = dt.datetime.now()
+    if not force:
+        if t.weekday() in (0, 6) or t.hour < 7 or v.get("last_ok", "")[:10] == t.date().isoformat():
+            return
+        if v.get("last_try", "") > (t - dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"):
+            return
+    o = _options()
+    em, pw = (o.get("ventes_gagnantes_identifiant") or "").strip(), o.get("ventes_gagnantes_mot_de_passe") or ""
+    if not em or not pw:
+        return {"ok": False, "error": "Identifiants Ventes Gagnantes absents de la configuration"}
+    with LOCK:
+        d = load()
+        d["vg"]["last_try"] = now_s()
+        save(d)
+    try:
+        res = BROWSER.call(owa.vg_collect, em, pw, timeout=1500)
+        err = ""
+    except Exception as e:
+        log("Ventes Gagnantes :", e)
+        res, err = None, str(e)[:300]
+    with LOCK:
+        d = load()
+        if res:
+            d["vg"]["data"] = res
+            d["vg"]["last_ok"] = now_s()
+        d["vg"]["error"] = err
+        save(d)
+    return {"ok": not err, "error": err}
+
+
+def vg_refresh_bg():
+    threading.Thread(target=refresh_vg, kwargs={"force": True}, daemon=True).start()
+    return {"ok": True, "message": "Relevé Ventes Gagnantes lancé (quelques minutes)"}
 
 
 def refresh_capinfo(force=False):
@@ -605,7 +646,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -690,6 +731,9 @@ TOOLS = [
     {"name": "ventes_gagnantes_explorer",
      "description": "Le mini PC se connecte à Ventes Gagnantes (identifiants de la configuration) et renvoie le texte, les liens et les réponses de l'API des pages demandées (chemins comme « #/fil-info/ »). Captures visibles via /capimg/vg_N.png.",
      "inputSchema": {"type": "object", "properties": {"chemins": {"type": "array", "items": {"type": "string"}}}}},
+    {"name": "ventes_gagnantes",
+     "description": "Résultats Ventes Gagnantes relevés par le mini PC : challenges en cours, classement de Thomas (conseiller) et du magasin G587 Guérande, fil d'info. rafraichir: true pour relever tout de suite (long).",
+     "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
     {"name": "ventes_gagnantes_api",
      "description": "Appelle l'API Ventes Gagnantes (requêtes « rub=29&p=3&… ») avec la session du mini PC.",
      "inputSchema": {"type": "object", "properties": {"requetes": {"type": "array", "items": {"type": "string"}}, "max": {"type": "integer"},
@@ -818,6 +862,11 @@ def tool_call(name, args):
         o = _options()
         return BROWSER.call(owa.vg_explore, (o.get("ventes_gagnantes_identifiant") or "").strip(),
                             o.get("ventes_gagnantes_mot_de_passe") or "", list(args.get("chemins") or [])[:6], timeout=300)
+    if name == "ventes_gagnantes":
+        if args.get("rafraichir"):
+            refresh_vg(force=True)
+        with LOCK:
+            return load()["vg"]
     if name == "ventes_gagnantes_api":
         o = _options()
         return BROWSER.call(owa.vg_api, (o.get("ventes_gagnantes_identifiant") or "").strip(),
@@ -1019,6 +1068,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, refresh("après connexion"))
             elif p == "/api/refresh":
                 return self._send(200, refresh("manuel"))
+            elif p == "/api/vg-refresh":
+                return self._send(200, vg_refresh_bg())
             else:
                 return self._send(404, {"ok": False})
         except Exception as e:
@@ -1031,7 +1082,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
