@@ -933,10 +933,17 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
             kind = "conseiller" if re.search(r"conseill", s["niv"], re.I) else "magasin" if re.search(r"magasin", s["niv"], re.I) else None
             if not kind or item[kind]:
                 continue
-            limit = 4000 if kind == "conseiller" else 1500
+            try:   # sonde légère : taille du classement
+                total = get("rub=29&p=60&idSuivi=%d&idGroupe=0&limit=1&vueEntite=false" % s["id"],
+                            "((d.content.classement || [])[0] || {}).rangMaxClassement || 0", 60000)
+            except Exception:
+                total = 0
+            if not total:
+                continue
+            limit = int(total) + 10
             x = VG_CLASS_JS.replace("MATCH", json.dumps(moi if kind == "conseiller" else "\\." + magasin + "-|vg_G" + magasin + "\\b")).replace("MAGA", "true" if kind == "magasin" else "false")
             try:
-                r = get("rub=29&p=60&idSuivi=%d&idGroupe=0&limit=%d&vueEntite=false" % (s["id"], limit), x)
+                r = get("rub=29&p=60&idSuivi=%d&idGroupe=0&limit=%d&vueEntite=false" % (s["id"], limit), x, 1200000)
                 item[kind] = dict(r, suivi=s["lib"])
             except Exception as ex:
                 item["erreurs"].append(kind + " : " + str(ex)[:120])

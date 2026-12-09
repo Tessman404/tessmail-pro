@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.15.6"
+VERSION = "0.15.7"
 
 
 def _options():
@@ -308,7 +308,7 @@ def refresh_vg(force=False):
         d["vg"]["last_try"] = now_s()
         save(d)
     try:
-        res = BROWSER.call(owa.vg_collect, em, pw, timeout=1500)
+        res = BROWSER.call(owa.vg_collect, em, pw, timeout=3000)
         err = ""
     except Exception as e:
         log("Ventes Gagnantes :", e)
