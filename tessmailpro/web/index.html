@@ -447,7 +447,7 @@ async function prevenu(cle, qui, on){
   await api('prevenu', {cle, qui, on});
   const e = (W.agenda.events || []).find(x => x.cle === cle);
   if (e){ e.prevenu = e.prevenu || {}; if (on) e.prevenu[qui] = new Date().toISOString().slice(0, 16).replace('T', ' '); else delete e.prevenu[qui]; }
-  agendaCard(); tachesCard();
+  agendaCard();
 }
 function planBadge(e){
   const P = e.planning; if (!P) return '';
@@ -536,7 +536,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
