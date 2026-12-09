@@ -851,7 +851,7 @@ def _vg_headers(vp, email, password):
     return got
 
 
-def vg_api(page, email, password, requetes, maxc=6000):
+def vg_api(page, email, password, requetes, maxc=6000, extraire=""):
     """Appelle l'API Ventes Gagnantes (index.php?…) avec le jeton de l'appli. Renvoie le texte de chaque réponse."""
     vp = _VG["page"]
     if vp is None or vp.is_closed():
@@ -864,8 +864,10 @@ def vg_api(page, email, password, requetes, maxc=6000):
         t = ""
         for essai in range(2):
             try:
-                t = vp.evaluate("""([q, h]) => { const c = new AbortController(); setTimeout(() => c.abort(), 25000);
-                    return fetch('/index.php?' + q, {credentials: 'include', headers: h, signal: c.signal}).then(r => r.text()).catch(e => 'ERREUR ' + e); }""", [q, dict(_VGH)])
+                t = vp.evaluate("""([q, h, x]) => { const c = new AbortController(); setTimeout(() => c.abort(), 90000);
+                    return fetch('/index.php?' + q, {credentials: 'include', headers: h, signal: c.signal}).then(r => r.text())
+                      .then(t => { if (!x) return t; try { const d = JSON.parse(t); return JSON.stringify((new Function('d', 'return (' + x + ')'))(d)); } catch (e) { return 'ERREUR extraction ' + e + ' ' + t.slice(0, 200); } })
+                      .catch(e => 'ERREUR ' + e); }""", [q, dict(_VGH), extraire or ""])
             except Exception as ex:
                 t = "ERREUR " + str(ex)
             if "Token" in t[:120] and '"success":false' in t.replace(" ", "")[:40] and essai == 0:
