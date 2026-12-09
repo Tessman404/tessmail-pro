@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 import owa
 import work
+import app as appli
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = owa.DATA
@@ -28,7 +29,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 
 
 def _options():
@@ -48,6 +49,7 @@ NOTIFY = (OPT.get("notify_service") or "").strip().removeprefix("notify.")
 HA_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 LAST_AUTO = [0.0]
 PLAN_KEY = (OPT.get("cle_tessplanning") or "").strip()
+APP_PASSWORD = OPT.get("app_password") or ""
 
 
 def _key():
@@ -179,6 +181,19 @@ def read_mail(mid):
         d["bodies"][mid] = text
         save(d)
     return text
+
+
+def work_payload(public=False):
+    with LOCK:
+        d = load()
+    mails = [work.classify(m) for m in d["mails"][:120]]
+    mails.sort(key=lambda m: m["iso"], reverse=True)
+    plan, perr = work.fetch_planning(PLAN_KEY)
+    out = {"etat": _status(), "mails": mails, "resume": work.digest(mails), "categories": work.categories(),
+           "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys())}
+    if not public:
+        out.update(cle=KEY, navigateur=BROWSER.error or None)
+    return out
 
 
 def loop():
@@ -378,15 +393,7 @@ class PageHandler(BaseHTTPRequestHandler):
             return self._send(200, {"etat": _status(), "mails": d["mails"][:40], "cle": KEY,
                                     "navigateur": BROWSER.error or None})
         if p == "/api/work":
-            with LOCK:
-                d = load()
-            mails = [work.classify(m) for m in d["mails"][:120]]
-            mails.sort(key=lambda m: m["iso"], reverse=True)
-            plan, perr = work.fetch_planning(PLAN_KEY)
-            return self._send(200, {"etat": _status(), "mails": mails, "resume": work.digest(mails),
-                                    "categories": work.categories(), "planning": plan, "planning_erreur": perr,
-                                    "cle": KEY, "navigateur": BROWSER.error or None,
-                                    "lus": list(d["bodies"].keys())})
+            return self._send(200, work_payload())
         if p == "/api/screen":
             try:
                 return self._send(200, BROWSER.call(owa.screenshot, timeout=30), "image/jpeg")
@@ -429,7 +436,10 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    log("Tessmail Pro", VERSION, "démarré — relevé toutes les", EVERY, "min")
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail,
+           "notify": notify, "log": log}
+    threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
+    log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")
     ThreadingHTTPServer(("0.0.0.0", 8099), PageHandler).serve_forever()
 
 

@@ -10,7 +10,7 @@
 :root{--bg1:#0d0a17;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.09);--txt:#ede9fe;--mut:#a8a3c0;--acc:#c084fc}
 body{margin:0;font-family:-apple-system,system-ui,"SF Pro Text","Segoe UI",sans-serif;color:var(--txt);min-height:100vh;
   background:radial-gradient(1100px 620px at 8% -8%,rgba(139,92,246,.32),transparent 60%),radial-gradient(900px 520px at 105% 8%,rgba(236,72,153,.18),transparent 60%),linear-gradient(160deg,#0d0a17 0%,#160f26 55%,#0b0814 100%) fixed}
-.wrap{max-width:1400px;margin:0 auto;padding:16px 16px 40px}
+.wrap{max-width:1400px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 40px}
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .top h1{font-size:1.5rem;margin:0;font-weight:700;letter-spacing:-.01em}
 .top .date{color:var(--mut);font-size:.95rem}
@@ -93,6 +93,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <h1>💼 Travail</h1><span class="date" id="date"></span>
     <div class="chips" id="chips"></div>
     <button class="btn alt" onclick="refreshAll(this)"><i class="mdi mdi-refresh"></i>Actualiser</button>
+    <button class="btn alt" id="logout" style="display:none" onclick="fetch('/logout',{method:'POST'}).then(()=>location.reload())" title="Se déconnecter"><i class="mdi mdi-logout"></i></button>
   </div>
 
   <div class="grid3">
@@ -113,7 +114,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <div class="col">
       <div class="card" id="adp"></div>
       <div class="card" id="hist"></div>
-      <div class="card">
+      <div class="card" id="settings">
         <details class="set"><summary><i class="mdi mdi-cog-outline"></i> Réglages : connexion Outlook & Claude</summary>
           <div style="margin-top:10px" class="row">
             <button class="btn alt" onclick="post('login')">Connexion automatique</button>
@@ -144,8 +145,10 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const hm = m => m ? `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}` : '0h';
 const num = v => (Math.round(+v * 100) / 100).toString().replace('.', ',');
+if (window.TW_APP){ document.getElementById('settings').style.display = 'none'; document.getElementById('logout').style.display = ''; }
 async function api(p, body){
   const r = await fetch(B + '/api/' + p, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (r.status === 401) { location.reload(); return {}; }
   return r.json();
 }
 async function post(p, body){ const r = await api(p, body || {}); if (r && r.ok === false && r.error) alert(r.error); load(); }
@@ -274,7 +277,7 @@ async function load(){
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
   weekCard(); adpCard(); histCard(); digestCard(); renderList();
-  document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
+  if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
 function refreshShot(){ const i = document.getElementById('screen'); if (i.offsetParent) i.src = B + '/api/screen?t=' + Date.now(); }

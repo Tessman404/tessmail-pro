@@ -1,0 +1,195 @@
+"""Appli Travail autonome (port 8101 → https://travail.tesswoods.fr), protégée par mot de passe.
+
+- Mot de passe choisi par Thomas dans les réglages du module (option app_password).
+- Une connexion par appareil, valable 30 jours (cookie sécurisé, illisible par la page).
+- 5 essais ratés depuis une même adresse → blocage 15 min ; 15 essais ratés en 1 h,
+  toutes adresses confondues → l'appli refuse toute connexion pendant 1 h et une
+  notification part sur l'iPhone.
+- L'appli ne fait que lire : pas d'écran de connexion Outlook ni de clé Claude ici.
+"""
+import json
+import os
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler
+from urllib.parse import urlparse
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DATA = "/data" if os.path.isdir("/data") else os.path.join(BASE, "data")
+SESS_PATH = os.path.join(DATA, "sessions_appli.json")
+DAYS = 30
+LOCK = threading.Lock()
+FAILS = {}          # adresse → [horodatages des échecs]
+ALL_FAILS = []      # tous les échecs (1 h glissante)
+LOCKED_UNTIL = [0.0]
+
+LOGIN_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Travail">
+<meta name="theme-color" content="#160f26"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Travail</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;color:#ede9fe;
+background:radial-gradient(900px 520px at 10% -10%,rgba(139,92,246,.4),transparent 60%),linear-gradient(160deg,#0d0a17,#160f26 55%,#0b0814)}
+.box{width:min(360px,90vw);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:28px;text-align:center}
+img{width:72px;height:72px;border-radius:18px}h1{font-size:1.4rem;margin:12px 0 4px}p{color:#a8a3c0;font-size:.9rem;margin:0 0 18px}
+input{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:1rem}
+button{width:100%;margin-top:12px;padding:13px;border-radius:12px;border:0;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-size:1rem;font-weight:600}
+.err{color:#fca5a5;font-size:.88rem;margin-top:12px;min-height:1.2em}</style></head><body>
+<form class="box" onsubmit="go(event)"><img src="/apple-touch-icon.png" alt=""><h1>Travail</h1><p>Planning, congés et mails pro</p>
+<input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" autofocus>
+<button>Se connecter</button><div class="err" id="err">__MSG__</div></form>
+<script>async function go(e){e.preventDefault();const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
+const j=await r.json();if(j.ok)location.href='/';else{document.getElementById('err').textContent=j.error;document.getElementById('pw').value='';}}</script></body></html>"""
+
+MANIFEST = {"name": "Travail", "short_name": "Travail", "start_url": "/", "display": "standalone",
+            "background_color": "#0d0a17", "theme_color": "#160f26", "lang": "fr",
+            "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+
+
+def _load():
+    try:
+        with open(SESS_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(s):
+    tmp = SESS_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f)
+    os.replace(tmp, SESS_PATH)
+
+
+def make_handler(ctx):
+    """ctx : password, work_payload(), refresh(), read_mail(id), notify(title, msg), log()."""
+
+    class AppHandler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _ip(self):
+            return self.headers.get("CF-Connecting-IP") or self.client_address[0]
+
+        def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+            b = body if isinstance(body, bytes) else (body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode())
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(b)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _session(self):
+            c = self.headers.get("Cookie", "")
+            tok = next((p.split("=", 1)[1] for p in c.split("; ") if p.startswith("tw_session=")), "")
+            if not tok:
+                return None
+            with LOCK:
+                s = _load()
+                exp = s.get(tok)
+                if exp and exp > time.time():
+                    return tok
+            return None
+
+        def _static(self, name, ctype):
+            with open(os.path.join(BASE, "web", name), "rb") as f:
+                data = f.read()
+            self._send(200, data, ctype, {"Cache-Control": "public, max-age=86400"})
+
+        def _body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                return json.loads(self.rfile.read(n) or b"{}") if n < 20000 else {}
+            except ValueError:
+                return {}
+
+        def do_GET(self):
+            p = urlparse(self.path).path.rstrip("/") or "/"
+            if p in ("/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"):
+                return self._static(p[1:], "image/png")
+            if p == "/manifest.json":
+                return self._send(200, MANIFEST, "application/manifest+json")
+            if not self._session():
+                if p.startswith("/api/"):
+                    return self._send(401, {"ok": False, "error": "Connexion requise"})
+                msg = "" if ctx["password"] else "L'appli n'a pas encore de mot de passe : ajoute-le dans les réglages du module (app_password)."
+                return self._send(200, LOGIN_HTML.replace("__MSG__", msg), "text/html; charset=utf-8")
+            if p == "/":
+                with open(os.path.join(BASE, "web", "index.html"), encoding="utf-8") as f:
+                    html = f.read().replace("<script>", "<script>window.TW_APP=true;", 1).replace(
+                        '<meta charset="utf-8">', '<meta charset="utf-8"><meta name="apple-mobile-web-app-capable" content="yes">'
+                        '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
+                        '<meta name="apple-mobile-web-app-title" content="Travail"><meta name="theme-color" content="#160f26">'
+                        '<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png">', 1)
+                return self._send(200, html, "text/html; charset=utf-8")
+            if p == "/api/work":
+                return self._send(200, ctx["work_payload"](public=True))
+            self._send(404, {"ok": False})
+
+        def do_POST(self):
+            p = urlparse(self.path).path.rstrip("/")
+            if p == "/login":
+                return self._login()
+            if p == "/logout":
+                tok = self._session()
+                if tok:
+                    with LOCK:
+                        s = _load()
+                        s.pop(tok, None)
+                        _save(s)
+                return self._send(200, {"ok": True}, extra={"Set-Cookie": "tw_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"})
+            if not self._session():
+                return self._send(401, {"ok": False, "error": "Connexion requise"})
+            b = self._body()
+            try:
+                if p == "/api/refresh":
+                    return self._send(200, ctx["refresh"]("appli"))
+                if p == "/api/read":
+                    return self._send(200, {"ok": True, "texte": ctx["read_mail"](str(b.get("id", "")))})
+            except Exception as e:
+                return self._send(200, {"ok": False, "error": str(e)})
+            self._send(404, {"ok": False})
+
+        def _login(self):
+            ip, now = self._ip(), time.time()
+            with LOCK:
+                ALL_FAILS[:] = [t for t in ALL_FAILS if now - t < 3600]
+                mine = FAILS.setdefault(ip, [])
+                mine[:] = [t for t in mine if now - t < 900]
+                if now < LOCKED_UNTIL[0]:
+                    return self._send(429, {"ok": False, "error": "Trop d'essais ratés : connexions bloquées pendant une heure."})
+                if len(mine) >= 5:
+                    return self._send(429, {"ok": False, "error": "Trop d'essais ratés : réessaie dans 15 minutes."})
+            pw = str(self._body().get("password", ""))
+            time.sleep(0.8)   # ralentit les essais en série
+            if ctx["password"] and len(ctx["password"]) >= 6 and secrets.compare_digest(pw.encode(), ctx["password"].encode()):
+                tok = secrets.token_urlsafe(32)
+                with LOCK:
+                    s = {k: v for k, v in _load().items() if v > now}
+                    s[tok] = now + DAYS * 86400
+                    _save(s)
+                    FAILS.pop(ip, None)
+                ctx["log"]("Appli Travail : nouvelle connexion depuis", ip)
+                return self._send(200, {"ok": True}, extra={"Set-Cookie": f"tw_session={tok}; Path=/; Max-Age={DAYS * 86400}; Secure; HttpOnly; SameSite=Strict"})
+            with LOCK:
+                mine.append(now)
+                ALL_FAILS.append(now)
+                alarm = len(ALL_FAILS) >= 15 and now >= LOCKED_UNTIL[0]
+                if alarm:
+                    LOCKED_UNTIL[0] = now + 3600
+            ctx["log"]("Appli Travail : mot de passe refusé depuis", ip)
+            if alarm:
+                ctx["notify"]("⚠️ Appli Travail", "Beaucoup d'essais de mot de passe ratés : l'appli est bloquée pendant 1 heure.")
+            return self._send(403, {"ok": False, "error": "Mot de passe incorrect." if ctx["password"] else "Aucun mot de passe n'est encore défini dans les réglages du module."})
+
+    return AppHandler

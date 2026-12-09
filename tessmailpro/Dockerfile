@@ -5,6 +5,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir tzdata playwright
 WORKDIR /app
-COPY server.py owa.py work.py ./
+COPY server.py owa.py work.py app.py ./
 COPY web ./web
 CMD ["python3", "/app/server.py"]

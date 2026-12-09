@@ -1,5 +1,5 @@
 name: Tesswork
-version: "0.4.1"
+version: "0.5.0"
 slug: tessmailpro
 description: Mon appli Travail — mails pro Orange, planning et ADP réunis (lecture seule, privé)
 arch: [aarch64, amd64]
@@ -14,8 +14,10 @@ panel_admin: false
 homeassistant_api: true
 ports:
   8100/tcp: 8100
+  8101/tcp: 8101
 ports_description:
   8100/tcp: Accès Claude (MCP) — protégé par une clé secrète
+  8101/tcp: Appli Travail (travail.tesswoods.fr) — protégée par mot de passe
 options:
   email: "thomas.tesson@orange-store.com"
   password: ""
@@ -24,6 +26,7 @@ options:
   check_minutes: 15
   mcp_key: ""
   cle_tessplanning: ""
+  app_password: ""
 schema:
   email: str?
   password: password?
@@ -32,3 +35,4 @@ schema:
   check_minutes: int(5,240)
   mcp_key: password?
   cle_tessplanning: password?
+  app_password: password?
