@@ -190,9 +190,10 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
   <section class="sec" id="s-capinfo">
+    <div class="card" style="margin-bottom:12px"><h2><i class="mdi mdi-chart-timeline"></i>Frise des offres — 6 prochaines semaines <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(touche une barre pour les dates)</span></h2><div id="capgantt"></div></div>
     <div class="card"><div class="row"><input class="t" id="capq" placeholder="🔎 Rechercher dans le Cap Info (ex. enceintes, ODR, iPhone, taux 0…)" oninput="capSearch(this.value)"></div><div id="capres"></div></div>
     <div class="card" style="margin-top:12px" id="captitres"></div>
-    <div class="card" style="margin-top:12px"><div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-tag-multiple-outline"></i>Offres et périodes par marque</h2><div class="filters" id="capf" style="margin:0"></div></div><div id="capper"></div><div id="capgantt"></div></div>
+    <div class="card" style="margin-top:12px"><div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-tag-multiple-outline"></i>Offres et périodes par marque</h2><div class="filters" id="capf" style="margin:0"></div></div><div id="capper"></div></div>
     <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</h2><div id="caped"></div></div>
   </section>
 
@@ -505,7 +506,8 @@ function lancementCard(){
 }
 const BRAND = {apple:'#e5e7eb', samsung:'#60a5fa', google:'#34d399', fsm:'#fbbf24', accessoires:'#f472b6', orange:'#fb923c', pro:'#a78bfa', divertissement:'#f87171', reconditionné:'#86efac'};
 const brandCol = b => BRAND[(b || '').toLowerCase()] || '#94a3b8';
-let capF = 'all', capOpen = null;
+let capF = 'all', capOpen = null, capG = null;
+function dfrl(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}/${y}`; }
 function dfr(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}`; }
 let capT = null;
 async function capSearch(q){
@@ -532,11 +534,17 @@ function capCard(){
     brands.map(b => `<span class="f ${capF === b ? 'on' : ''}" onclick="capF=${JSON.stringify(b).replace(/"/g, '&quot;')};capCard()"><span class="dot" style="background:${brandCol(b)}"></span>${esc(b)} <em>${P.filter(p => p.marque === b).length}</em></span>`).join('');
   const L = P.filter(p => capF === 'all' || p.marque === capF);
   const t0 = new Date(today + 'T00:00'), span = 42, pos = k => Math.max(0, Math.min(span, (new Date(k + 'T00:00') - t0) / 864e5)) / span * 100;
-  let g = '<div class="grp">Frise des 6 prochaines semaines</div><div style="position:relative;margin:6px 0 4px;padding-top:16px">';
+  let g = '<div style="position:relative;margin:6px 0 4px;padding-top:16px">';
   for (let w = 0; w <= 6; w++){ const d = new Date(t0); d.setDate(d.getDate() + w * 7); g += `<span class="muted" style="position:absolute;top:0;left:${w / 6 * 100}%;font-size:.65rem;transform:translateX(${w === 6 ? '-100%' : w ? '-50%' : '0'})">${d.getDate()}/${d.getMonth() + 1}</span>`; }
-  g += L.filter(p => p.debut || p.fin).slice(0, 18).map(p => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100;
-    return `<div style="position:relative;height:20px;margin:3px 0;background:rgba(255,255,255,.03);border-radius:6px"><div title="${esc(p.operation)}" style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}cc;color:#0d0a17;font-size:.68rem;font-weight:600;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.marque)} · ${esc(p.operation)}</div></div>`; }).join('') + '</div>';
-  document.getElementById('capgantt').innerHTML = L.some(p => p.debut || p.fin) ? g : '';
+  g += L.filter(p => p.debut || p.fin).slice(0, 25).map((p, i) => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100, k = p.marque + '|' + p.operation, o = capG === k;
+    const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null, before = p.debut && p.debut > today ? Math.round((new Date(p.debut + 'T00:00') - t0) / 864e5) : null;
+    return `<div style="position:relative;height:22px;margin:4px 0;background:rgba(255,255,255,.03);border-radius:6px;cursor:pointer" onclick='capG = ${o ? 'null' : JSON.stringify(k).replace(/'/g, "&#39;")}; capCard()'><div style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}${o ? '' : 'cc'};color:#0d0a17;font-size:.7rem;font-weight:600;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${o ? 'outline:2px solid #fff' : ''}">${esc(p.marque)} · ${esc(p.operation)}</div>${p.fin ? '' : '<span class="muted" style="position:absolute;right:4px;top:3px;font-size:.65rem">fin ?</span>'}</div>` +
+      (o ? `<div style="margin:2px 0 10px;padding:10px 12px;border-radius:10px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}14;font-size:.86rem">
+        <b>${esc(p.marque)} · ${esc(p.operation)}</b><br>
+        <i class="mdi mdi-calendar-range"></i> ${p.debut ? 'Du <b>' + dfrl(p.debut) + '</b>' : 'Déjà en cours'} ${p.fin ? 'au <b>' + dfrl(p.fin) + '</b> inclus' : '— date de fin non précisée dans le Cap Info'}
+        ${before != null ? ` · commence dans ${before} jour${before > 1 ? 's' : ''}` : left != null && left >= 0 ? ` · encore ${left} jour${left > 1 ? 's' : ''}` : ''}
+        ${p.details ? `<div style="margin-top:4px">${esc(p.details)}</div>` : ''}${p.mecanique ? `<div style="margin-top:4px"><b>Mécanique :</b> ${esc(p.mecanique)}</div>` : ''}</div>` : ''); }).join('') + '</div>';
+  document.getElementById('capgantt').innerHTML = L.some(p => p.debut || p.fin) ? g : '<div class="muted">Aucune offre datée.</div>';
   const enCours = L.filter(p => !p.debut || p.debut <= today), avenir = L.filter(p => p.debut && p.debut > today);
   const blk = (lab, v, ico) => v ? `<div style="margin-top:5px;font-size:.84rem"><i class="mdi ${ico}" style="color:#c4b5fd"></i> <b>${lab} :</b> ${esc(v)}</div>` : '';
   const row = p => { const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null;
