@@ -1,5 +1,5 @@
 name: Tesswork
-version: "0.14.0"
+version: "0.14.1"
 slug: tessmailpro
 description: Mon appli Travail — mails pro Orange, planning et ADP réunis (lecture seule, privé)
 arch: [aarch64, amd64]
@@ -27,6 +27,8 @@ options:
   mcp_key: ""
   cle_tessplanning: ""
   app_password: ""
+  ventes_gagnantes_identifiant: ""
+  ventes_gagnantes_mot_de_passe: ""
 schema:
   email: str?
   password: password?
@@ -36,3 +38,5 @@ schema:
   mcp_key: password?
   cle_tessplanning: password?
   app_password: password?
+  ventes_gagnantes_identifiant: str?
+  ventes_gagnantes_mot_de_passe: password?
