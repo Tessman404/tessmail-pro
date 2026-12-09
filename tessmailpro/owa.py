@@ -796,6 +796,8 @@ def vg_explore(page, email, password, chemins=None):
         try:
             if "ventes-gagnantes" in r.url and "json" in (r.headers.get("content-type") or ""):
                 api.append({"url": r.url[:300], "status": r.status, "extrait": r.text()[:1500]})
+            elif "ventes-gagnantes" in r.url and "index.php" in r.url:
+                api.append({"url": r.url[:300], "status": r.status, "extrait": "[" + (r.headers.get("content-type") or "") + " " + (r.headers.get("content-disposition") or "") + "]"})
         except Exception:
             pass
     vp.on("response", on_resp)
