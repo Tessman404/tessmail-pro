@@ -424,7 +424,8 @@ function moisDe(b){ const k = ((b.periode && b.periode.startDate) || b.date || '
 function salaireCard(){
   const el = document.getElementById('salaire'), S = W.salaire || {}, B = S.bulletins || [];
   let html = '<h2><i class="mdi mdi-cash-multiple"></i>Salaire</h2>';
-  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">CE QUE J’AI VÉRIFIÉ SUR TES BULLETINS</div>' + S.controles.slice(0, 6).map(c => `<div class="ctl ${esc(c.statut)}"><b>${esc(c.mois)}</b> · ${c.statut === 'ok' ? '✅ Cohérent' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}</div>`).join('');
+  const pb = (S.controles || []).filter(c => c.statut !== 'ok');
+  if (S.controles && S.controles.length) html += '<div class="muted" style="font-size:.78rem">PROBLÈMES DÉTECTÉS SUR TES BULLETINS</div>' + (pb.length ? '' : '<div class="ctl">✅ Aucun problème détecté sur tes derniers bulletins.</div>') + pb.slice(0, 6).map(c => `<div class="ctl ${esc(c.statut)}"><b>${esc(c.mois)}</b> · ${c.statut === 'ok' ? '✅ Cohérent' : c.statut === 'erreur' ? '❌ Erreur probable' : '⚠️ À vérifier'}<br>${esc(c.texte)}</div>`).join('');
   if (!B.length){ el.innerHTML = html + `<div class="soon"><i class="mdi mdi-progress-clock" style="font-size:2rem"></i><br>${S.erreur ? esc(S.erreur) : 'Relevé des bulletins en cours…'}</div>`; return; }
   html += B.map((b, i) => { const prev = B[i + 1], pg = Object.fromEntries((prev && prev.gains || []).map(g => [g.libelle, g.montant]));
     const diff = () => '';
