@@ -1433,6 +1433,14 @@ def focus_tuiles(page, ident):
                 clip["height"] = dy * 0.45
             tile = tempfile.mktemp(suffix=".png")
             wp.screenshot(path=tile, clip=clip)
+            try:   # agrandissement ×3 + contraste : les petits libellés gris (RAF, Réel, Tx) deviennent lisibles
+                from PIL import Image, ImageOps
+                im = ImageOps.grayscale(Image.open(tile))
+                im = im.resize((im.width * 3, im.height * 3), Image.LANCZOS)
+                im = ImageOps.autocontrast(im, cutoff=2)
+                im.save(tile)
+            except Exception:
+                pass
             t = _tess(tile, "6")
             os.remove(tile)
             flat = " ".join(t.split())
@@ -1440,9 +1448,18 @@ def focus_tuiles(page, ident):
             raf = re.search(r"RAF(?: CA)?\s*(-?[\d\s]+[.,]?\d*)", flat)
             reel = re.search(r"R[ée]el\s*(-?[\d\s]+[.,]?\d*)", flat)
             tx = re.search(r"(Tx [A-Za-zéèÉ. ]+?)\s+(-?\d+[.,]?\d*\s?%?)\s*$", flat) or re.search(r"(Tx [A-Za-zéèÉ. ]+?)\s+(-?\d+[.,]?\d*\s?%?)", flat)
-            out[name] = {"ro": _num(ro.group(1)) if ro else None, "raf": _num(raf.group(1)) if raf else None,
-                         "reel": _num(reel.group(1)) if reel else None,
-                         "taux": [tx.group(1).strip(), tx.group(2).strip()] if tx else None, "brut": flat[:200]}
+            # repli : après le R/O, les nombres viennent dans l'ordre RAF, Réel, taux
+            rest = re.findall(r"-?\d[\d\s]*[.,]?\d*\s?%?", flat[ro.end():] if ro else "")
+            rest = [x.strip() for x in rest if x.strip()]
+            rafv = _num(raf.group(1)) if raf else (_num(rest[0]) if rest else None)
+            reelv = _num(reel.group(1)) if reel else (_num(rest[1]) if len(rest) > 1 else None)
+            if not tx and len(rest) > 2:
+                tx = None
+                taux = ["Taux", rest[2]]
+            else:
+                taux = [tx.group(1).strip(), tx.group(2).strip()] if tx else None
+            out[name] = {"ro": _num(ro.group(1)) if ro else None, "raf": rafv, "reel": reelv,
+                         "taux": taux, "brut": flat[:200]}
         os.remove(full)
         return {"tuiles": out, "ordre": [n for n in FOCUS_TUILES if n in out]}
     finally:
