@@ -712,14 +712,21 @@ def teams_send(page, email, message, envoyer=True):
         return {"ok": True, "conversation": hdr[:80]}
     box.first.click()
     tp.wait_for_timeout(500)
+    tp.keyboard.press("Control+A")          # vide un éventuel brouillon resté dans la zone
+    tp.keyboard.press("Backspace")
+    tp.wait_for_timeout(300)
     lines = message.split("\n")
     for i, l in enumerate(lines):
         if l:
-            tp.keyboard.insert_text(l)
+            tp.keyboard.type(l, delay=8)     # vraies frappes : l'éditeur de Teams les prend en compte
         if i < len(lines) - 1:
             tp.keyboard.press("Shift+Enter")
-    tp.wait_for_timeout(800)
-    tp.keyboard.press("Enter")
+    tp.wait_for_timeout(1000)
+    sent_btn = tp.locator('button[data-tid="newMessageCommands-send"], button[name="send"], button[aria-label^="Envoyer"], button[aria-label^="Send"]')
+    if sent_btn.count():
+        sent_btn.first.click()
+    else:
+        tp.keyboard.press("Enter")
     probe = re.sub(r"\s+", " ", message.strip())[:40]
     ok = False
     for _ in range(10):
