@@ -1133,6 +1133,10 @@ def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sa
         const r = await fetch(u, {method: 'POST', headers: h, body: b, credentials: 'include'}); return r.status + ' ' + await r.text(); }""", [url, body])
 
 
+REGION_SEL = ["G100", "G413", "G417", "G450", "G451", "G531", "G532", "G533", "G555", "G587", "G771", "G819", "G592", "G746", "G850"]   # région de Sébastien Le Bris
+FOCUS_STORY = "https://generaledetelephone.eu10.hcs.cloud.sap/sap/fpa/ui/app.html?force=app#/story2&/s2/915892828C26BE32277A6FB4FD9F2EF8/?mode=view"
+FOCUS_TUILES = ["Acq BB", "Acq Mobile", "Toute MEV BB", "MEV Mobile", "Total Pro", "Pro BB", "Pro Mobile", "Terminaux", "Commandes OMP",
+                "Cybersécurité", "Accessoires Mobiles", "Accessoires Home", "Assurances", "Services Pro", "Divertissement", "Photo"]
 FOCUS_BL = "https://generaledetelephone.eu10.hcs.cloud.sap/sap/fpa/ui/app.html?force=app#/story2&/s2/E5C811008F8677A1C68E07B74D9565DB/?mode=view"
 BL_COLS = ["Placements", "Acq BB", "Acq Mobile", "MEV BB", "Autres Mig", "MEV Mobile", "Terminaux", "Tx RE", "MP",
            "Tx Opportunité", "Cyber", "Pass Voyage", "Pro BB", "Voix Mobile", "Multiligne", "Services", "Tx Assurances",
@@ -1222,7 +1226,9 @@ def focus_business_live(page, ident, magasin="G587"):
             if total and [num(v) for v in o["valeurs"][0]] != total:
                 objectif = [num(v) for v in o["valeurs"][0]]
     top = sorted(stores, key=lambda s: -(s[1][0] or 0))[:5]
-    return {"maj": stamp, "colonnes": cols, "total": total, "objectif": objectif, "nb_magasins": len(stores),
+    region = [{"nom": n, "valeurs": v} for n, v in stores if n[:4] in REGION_SEL]
+    region.sort(key=lambda r: -(r["valeurs"][0] or 0))
+    return {"maj": stamp, "colonnes": cols, "total": total, "objectif": objectif, "nb_magasins": len(stores), "region": region,
             "magasin": {"nom": mine[0], "valeurs": mine[1], "rangs": rangs} if mine else None,
             "top": [{"nom": n, "valeurs": v} for n, v in top]}
 
@@ -1351,3 +1357,93 @@ def wa_list(page):
     wp.wait_for_timeout(3000)
     chats = wp.evaluate(WA_LIST_JS)
     return [c for c in chats if c["non_lus"]][:30]
+
+
+
+def _tess(path, psm="6", tsv=False):
+    import subprocess
+    args = ["tesseract", path, "-", "-l", "fra", "--psm", psm] + (["tsv"] if tsv else [])
+    return subprocess.run(args, capture_output=True, text=True, timeout=120).stdout
+
+
+def _num(t):
+    t = (t or "").replace("\u202f", "").replace(" ", "").replace(",", ".").replace("%", "")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def focus_tuiles(page, ident):
+    """Story « Focus » (résultats du mois de G587 par famille) : lecture des tuiles par OCR (elles sont dessinées en canvas)."""
+    import difflib
+    import statistics
+    import tempfile
+    wp = _WEB["page"]
+    if wp is None or wp.is_closed():
+        wp = page.context.new_page()
+        _WEB["page"] = wp
+    wp.set_viewport_size({"width": 1700, "height": 1300})
+    try:
+        wp.goto(FOCUS_STORY, wait_until="domcontentloaded", timeout=120000)
+        wp.wait_for_timeout(8000)
+        if "accounts.ondemand.com" in wp.url:
+            _sap_login(wp, *ident)
+            wp.goto(FOCUS_STORY, wait_until="domcontentloaded", timeout=120000)
+        wp.wait_for_timeout(75000)
+        full = tempfile.mktemp(suffix=".png")
+        wp.screenshot(path=full)
+        lines = {}
+        for row in _tess(full, "11", True).splitlines()[1:]:
+            c = row.split("\t")
+            if len(c) < 12 or not c[11].strip():
+                continue
+            k = (c[2], c[3], c[4])
+            lines.setdefault(k, []).append((int(c[6]), int(c[7]), int(c[8]), int(c[9]), c[11].strip()))
+        # titres des tuiles : mots sur une même ligne (psm 11 = mots isolés → on regroupe par proximité)
+        words = sorted([w for l in lines.values() for w in l], key=lambda w: (w[1] // 6, w[0]))
+        found = {}
+        sim = lambda x, y: difflib.SequenceMatcher(None, x.lower(), y.lower()).ratio()
+        for title in FOCUS_TUILES:
+            k = len(title.split())
+            best = (0, None)
+            for i in range(len(words) - k + 1):
+                grp = words[i:i + k]
+                if any(abs(g[1] - grp[0][1]) > 6 for g in grp):
+                    continue
+                txt = " ".join(g[4] for g in grp).replace("88", "BB")
+                r = sim(title, txt)
+                if sim(title.split()[0], grp[0][4]) < 0.6:
+                    continue
+                if r > best[0]:
+                    best = (r, grp)
+            if best[0] > 0.8:
+                grp = best[1]
+                found[title] = ((grp[0][0] + grp[-1][0] + grp[-1][2]) / 2, grp[0][1])
+        if not found:
+            raise RuntimeError("Focus : tuiles introuvables")
+        xs = sorted({round(v[0] / 20) * 20 for v in found.values()})
+        ys = sorted({round(v[1] / 20) * 20 for v in found.values()})
+        dx = statistics.median([b - a for a, b in zip(xs, xs[1:]) if b - a > 80] or [250])
+        dy = statistics.median([b - a for a, b in zip(ys, ys[1:]) if b - a > 80] or [230])
+        out = {}
+        for name, (cx, ty) in found.items():
+            clip = {"x": max(0, cx - dx * 0.47), "y": max(0, ty - 10), "width": dx * 0.94, "height": dy * 0.92}
+            if name in ("Pro BB", "Pro Mobile"):
+                clip["height"] = dy * 0.45
+            tile = tempfile.mktemp(suffix=".png")
+            wp.screenshot(path=tile, clip=clip)
+            t = _tess(tile, "6")
+            os.remove(tile)
+            flat = " ".join(t.split())
+            ro = re.search(r"(-?\d{1,4}[.,]\d)\s?%", flat)
+            raf = re.search(r"RAF(?: CA)?\s*(-?[\d\s]+[.,]?\d*)", flat)
+            reel = re.search(r"R[ée]el\s*(-?[\d\s]+[.,]?\d*)", flat)
+            tx = re.search(r"(Tx [A-Za-zéèÉ. ]+?)\s+(-?\d+[.,]?\d*\s?%?)\s*$", flat) or re.search(r"(Tx [A-Za-zéèÉ. ]+?)\s+(-?\d+[.,]?\d*\s?%?)", flat)
+            out[name] = {"ro": _num(ro.group(1)) if ro else None, "raf": _num(raf.group(1)) if raf else None,
+                         "reel": _num(reel.group(1)) if reel else None,
+                         "taux": [tx.group(1).strip(), tx.group(2).strip()] if tx else None, "brut": flat[:200]}
+        os.remove(full)
+        return {"tuiles": out, "ordre": [n for n in FOCUS_TUILES if n in out]}
+    finally:
+        wp.set_viewport_size({"width": 1280, "height": 800})

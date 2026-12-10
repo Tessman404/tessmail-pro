@@ -676,7 +676,15 @@ function focusCard(){
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px">${C.map((c, i) => `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04)">
       <div class="muted" style="font-size:.74rem">${esc(c)}</div><div style="font-size:1.25rem;font-weight:700">${f(c, M.valeurs[i])}</div>
       <div style="font-size:.74rem">${rk(M.rangs[i])}</div><div class="muted" style="font-size:.68rem">moy. magasin : ${D.total && D.total[i] != null ? (pct(c) || /Mobile du mois|Tx A/.test(c) ? f(c, D.total[i]) : f(c, D.total[i] / n)) : '–'}</div></div>`).join('')}</div>
-    <div class="grp">Top 5 placements</div>${D.top.map((t, i) => `<div class="muted" style="font-size:.84rem">${i + 1}. ${esc(t.nom)} : <b style="color:var(--txt)">${f('Placements', t.valeurs[0])}</b></div>`).join('')}`;
+    ${D.resultats && D.resultats.ordre ? `<div class="grp">Résultats du mois de G587 (objectifs)</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">${D.resultats.ordre.map(n => { const t = D.resultats.tuiles[n], ro = t.ro;
+        return `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border-left:4px solid ${ro == null ? '#64748b' : ro >= 100 ? '#4ade80' : ro >= 80 ? '#fbbf24' : '#f87171'}">
+        <div class="muted" style="font-size:.74rem">${esc(n)}</div><div style="font-size:1.25rem;font-weight:700">${ro == null ? '–' : ro.toLocaleString('fr-FR') + ' %'}</div>
+        <div style="font-size:.74rem">${t.reel != null ? 'Réel ' + t.reel.toLocaleString('fr-FR') : ''}${t.raf != null ? ' · reste ' + Math.abs(t.raf).toLocaleString('fr-FR') : ''}</div>
+        ${t.taux ? `<div class="muted" style="font-size:.68rem">${esc(t.taux[0])} : ${esc(t.taux[1])}</div>` : ''}</div>`; }).join('')}</div>` : D.resultats_erreur ? `<div class="muted" style="font-size:.75rem;margin-top:8px">Résultats : ${esc(D.resultats_erreur)}</div>` : ''}
+    ${(D.region || []).length ? `<div class="grp">Région de Sébastien Le Bris (${D.region.length} magasins) · du 1er du mois à aujourd’hui</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
+      <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td>${[0, 6, 2, 5, 3, 1, 19, 7].map(i => `<td style="text-align:right;padding:4px">${esc(C[i])}</td>`).join('')}</tr>
+      ${D.region.map((r, k) => `<tr style="${/^G587/.test(r.nom) ? 'background:#c084fc22;font-weight:700' : ''};border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(r.nom)}</td>${[0, 6, 2, 5, 3, 1, 19, 7].map(i => `<td style="text-align:right;padding:4px">${f(C[i], r.valeurs[i])}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
+    <div class="grp">Top 5 placements (national)</div>${D.top.map((t, i) => `<div class="muted" style="font-size:.84rem">${i + 1}. ${esc(t.nom)} : <b style="color:var(--txt)">${f('Placements', t.valeurs[0])}</b></div>`).join('')}`;
 }
 function vgCard(){
   const V = W.vg || {}, D = V.data, el = document.getElementById('vg');

@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.17.5"
+VERSION = "0.17.6"
 
 
 def _options():
@@ -343,6 +343,11 @@ def refresh_focus(force=False):
         save(d)
     try:
         res, err = BROWSER.call(owa.focus_business_live, ident, timeout=600), ""
+        try:
+            res["resultats"] = BROWSER.call(owa.focus_tuiles, ident, timeout=400)
+        except Exception as e:
+            log("Focus résultats :", e)
+            res["resultats_erreur"] = str(e)[:200]
     except Exception as e:
         log("Focus :", e)
         res, err = None, str(e)[:300]
