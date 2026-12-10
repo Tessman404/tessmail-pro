@@ -659,10 +659,40 @@ def teams_send(page, email, message):
     """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli).
     Vérifie que le message apparaît bien dans la conversation, sinon lève une erreur."""
     tp = _teams_page(page)
-    tp.goto(TEAMS_URL + "l/chat/0/0?users=" + email, wait_until="domcontentloaded", timeout=90000)
-    tp.wait_for_timeout(6000)
+    prenom, nom = (email.split("@")[0].split(".") + [""])[:2]
+    # 1) conversation privée déjà dans la liste (« Ludovic NOURRY ») : la plus fiable
+    opened = False
+    for it in tp.locator("[role=treeitem][aria-level='2']").all()[:80]:
+        try:
+            t = (it.inner_text(timeout=1000) or "").lower()
+        except Exception:
+            continue
+        first = t.replace("non lu", "").strip().split("\n")[0]
+        if prenom.lower() in first and nom.lower().replace("-", " ") in first.replace("-", " ") and " et " not in first and "," not in first:
+            it.click()
+            opened = True
+            break
+    # 2) sinon lien direct vers une conversation avec cette personne
+    if not opened:
+        tp.goto(TEAMS_URL + "l/chat/0/0?users=" + email, wait_until="domcontentloaded", timeout=90000)
+        tp.wait_for_timeout(5000)
+        for lab in ("Utiliser l'application web", "Utiliser plutôt l'application web", "Continuer dans ce navigateur", "Use the web app instead", "Continue on this browser"):
+            b = tp.get_by_text(lab, exact=False)
+            if b.count():
+                b.first.click()
+                tp.wait_for_timeout(6000)
+                break
+    tp.wait_for_timeout(4000)
     box = tp.locator('[data-tid="ckeditor"][contenteditable=true], [role=textbox][contenteditable=true][aria-label*="message" i], [role=textbox][contenteditable=true]')
-    box.first.wait_for(timeout=60000)
+    try:
+        box.first.wait_for(timeout=45000)
+    except Exception:
+        try:
+            tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_0.png"))
+        except Exception:
+            pass
+        _teams_neutral(tp)
+        raise RuntimeError("Teams : zone de saisie introuvable (capture 0_6_0.png)")
     box.first.click()
     tp.wait_for_timeout(500)
     lines = message.split("\n")
