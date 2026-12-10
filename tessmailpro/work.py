@@ -444,10 +444,15 @@ def binomes(team):
     a, z = pers[me]
     first, last = min(p[0] for p in pers.values()), max(p[1] for p in pers.values())
     fmt = lambda m: "%02d:%02d" % divmod(m, 60)
-    nom = lambda rid: re.sub(r"\s+", " ", names.get(rid, "?")).strip().title()
+    def nom(rid):                     # « NOM Prénom » → « Prénom »
+        mots = re.sub(r"\s+", " ", names.get(rid, "?")).strip().split(" ")
+        pre = [m for m in mots if not (m.isupper() and len(m) > 1)]
+        return " ".join(pre or mots[-1:]).title()
     out = {"travaille": True, "debut": fmt(a), "fin": fmt(z)}
-    if a == first:
-        out["ouvre"] = sorted(nom(r) for r, p in pers.items() if r != me and p[0] == a)
-    if z == last:
-        out["ferme"] = sorted(nom(r) for r, p in pers.items() if r != me and p[1] == z)
+    # Les tâches d'ouverture/fermeture (30 min) peuvent dépasser l'heure de Thomas :
+    # on garde une marge de 30 min.
+    if a <= first + 30:
+        out["ouvre"] = sorted(nom(r) for r, p in pers.items() if r != me and p[0] <= a)
+    if z >= last - 30:
+        out["ferme"] = sorted(nom(r) for r, p in pers.items() if r != me and p[1] >= z)
     return out

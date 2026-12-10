@@ -473,10 +473,11 @@ function teamGrid(){
 function binomeOf(T){
   const P = {}; (T.events || []).forEach(e => { if (/pause|d[ée]jeuner|repos|absen|cong|maladie|rtt|r[ée]cup/i.test(e.label) || !e.start) return; const a = mn(e.start), z = mn(e.end || e.start); const p = P[e.resourceId] = P[e.resourceId] || [a, z]; p[0] = Math.min(p[0], a); p[1] = Math.max(p[1], z); });
   const me = (T.resources || []).find(r => /tesson/i.test(r.title)); if (!me || !P[me.id]) return '';
-  const V = Object.values(P), first = Math.min(...V.map(p => p[0])), last = Math.max(...V.map(p => p[1])), nm = id => ((T.resources.find(r => r.id === id) || {}).title || '?');
+  const V = Object.values(P), first = Math.min(...V.map(p => p[0])), last = Math.max(...V.map(p => p[1])), nm = id => { const w = ((T.resources.find(r => r.id === id) || {}).title || '?').trim().split(/\s+/), p = w.filter(x => !(x.length > 1 && x === x.toUpperCase())); return (p.length ? p : w.slice(-1)).join(' '); };
   const f = m => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; const out = [];
-  if (P[me.id][0] === first) out.push(`ouvre à ${f(first)} avec ${Object.keys(P).filter(id => id !== me.id && P[id][0] === first).map(nm).join(', ') || 'personne d’autre'}`);
-  if (P[me.id][1] === last) out.push(`ferme à ${f(last)} avec ${Object.keys(P).filter(id => id !== me.id && P[id][1] === last).map(nm).join(', ') || 'personne d’autre'}`);
+  const a = P[me.id][0], z = P[me.id][1];
+  if (a <= first + 30) out.push(`ouvre à ${f(a)} avec ${Object.keys(P).filter(id => id !== me.id && P[id][0] <= a).map(nm).join(', ') || 'personne d’autre'}`);
+  if (z >= last - 30) out.push(`ferme à ${f(z)} avec ${Object.keys(P).filter(id => id !== me.id && P[id][1] >= z).map(nm).join(', ') || 'personne d’autre'}`);
   return out.length ? 'Tu ' + out.join(' · tu ') : '';
 }
 document.querySelectorAll('#aseg span').forEach(x => x.onclick = () => { aMode = x.dataset.v; document.querySelectorAll('#aseg span').forEach(y => y.classList.toggle('on', y === x)); acts(); });

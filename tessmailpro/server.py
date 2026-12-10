@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.20.4"
+VERSION = "0.20.5"
 
 
 def _options():
@@ -769,7 +769,7 @@ def _my_slots(k):
     for w in (plan or {}).get("weeks", []):
         for x in w["days"]:
             if x["day"] == k and x.get("known"):
-                return json.dumps(x["slots"], sort_keys=True)
+                return "v2" + json.dumps(x["slots"], sort_keys=True)
     return None
 
 
