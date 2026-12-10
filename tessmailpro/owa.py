@@ -1105,7 +1105,15 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                         txt += "\n" + fr.inner_text("body")
                     except Exception:
                         pass
-                out.append({"url": wp.url, "titre": wp.title(), "texte": txt[:12000], "capture": name})
+                feuilles = ""
+                try:
+                    feuilles = wp.evaluate(r"""() => { const out = []; const walk = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                        let n; while ((n = w.nextNode())) { const t = n.textContent.trim(); if (t && t.length < 80 && !(n.parentElement && /SCRIPT|STYLE/.test(n.parentElement.tagName))) out.push(t); }
+                        root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walk(e.shadowRoot); }); };
+                        walk(document.body); return out.join(' | '); }""")[:20000]
+                except Exception:
+                    pass
+                out.append({"url": wp.url, "titre": wp.title(), "texte": txt[:12000], "feuilles": feuilles, "capture": name})
         return {"pages": out, "reseau": net}
     finally:
         try:
