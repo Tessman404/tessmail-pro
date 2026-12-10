@@ -129,7 +129,24 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 @media (max-width:980px){.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
 @media (max-width:560px){.nav{position:fixed;bottom:0;left:0;right:0;z-index:20;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(13,10,23,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);flex-wrap:nowrap;justify-content:space-around}
 .nav a{flex-direction:column;gap:2px;font-size:.65rem;padding:6px 4px;background:none;border:0;flex:1;justify-content:center}.nav a.on{background:rgba(168,85,247,.3)}
+.nav a.sec2{display:none}#more{display:flex!important}
+.top{gap:6px 10px;margin-bottom:10px}.top h1{order:1}.top .date{order:2;font-size:.8rem}#btnref{order:3;margin-left:auto;padding:7px 10px}#btnref span{display:none}#logout{order:4}
+.chips{order:5;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips>*{flex:0 0 auto;font-size:.68rem!important;padding:3px 8px!important}
+.card{padding:11px 11px;border-radius:16px}.card h2{font-size:.78rem}
+#pgrid{overflow-x:auto;-webkit-overflow-scrolling:touch}#pgrid>*{min-width:640px}
+.wnav{flex-wrap:wrap;gap:6px}
+input,select,textarea{font-size:16px!important}
 .wrap{padding-bottom:90px!important}.wkrow{grid-template-columns:repeat(2,1fr)}.mini{grid-template-columns:1fr 1fr}.wrap{padding:10px 10px 40px}.grid3{grid-template-columns:1fr 1fr;gap:8px}.shift b{font-size:1.45rem}.chips{margin-left:0}.top h1{font-size:1.3rem}.cpts{grid-template-columns:1fr 1fr}}
+#more{display:none}
+#moresheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:none;align-items:flex-end}
+#moresheet.on{display:flex}
+#moresheet .sheet{width:100%;background:#17122a;border-radius:22px 22px 0 0;padding:10px 14px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--line);animation:up .18s ease-out}
+#moresheet .grab{width:42px;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin:0 auto 12px}
+#moregrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#moregrid a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:.78rem;text-align:center;position:relative;color:inherit;text-decoration:none}
+#moregrid a i{font-size:1.6rem;color:#c4b5fd}#moregrid a.on{background:rgba(168,85,247,.3)}
+#moregrid a b{position:absolute;top:6px;right:10px}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
 </style>
 </head>
 <body>
@@ -137,24 +154,26 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <div class="top">
     <h1>💼 Travail</h1><span class="date" id="date"></span>
     <div class="chips" id="chips"></div>
-    <button class="btn alt" onclick="refreshAll(this)"><i class="mdi mdi-refresh"></i>Actualiser</button>
+    <button class="btn alt" id="btnref" onclick="refreshAll(this)"><i class="mdi mdi-refresh"></i><span>Actualiser</span></button>
     <button class="btn alt" id="logout" style="display:none" onclick="fetch('/logout',{method:'POST'}).then(()=>location.reload())" title="Se déconnecter"><i class="mdi mdi-logout"></i></button>
   </div>
 
   <nav class="nav" id="nav">
     <a data-s="accueil" class="on"><i class="mdi mdi-home-variant"></i>Résumé</a>
     <a data-s="planning"><i class="mdi mdi-calendar-month"></i>Planning</a>
-    <a data-s="agenda"><i class="mdi mdi-calendar-star"></i>Agenda</a>
-    <a data-s="capinfo"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
-    <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
-    <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
+    <a data-s="agenda" class="sec2"><i class="mdi mdi-calendar-star"></i>Agenda</a>
+    <a data-s="capinfo" class="sec2"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
+    <a data-s="conges" class="sec2"><i class="mdi mdi-palm-tree"></i>Congés</a>
+    <a data-s="salaire" class="sec2"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
-    <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
-    <a data-s="focus"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
-    <a data-s="vg"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
-    <a data-s="wa"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
+    <a data-s="brief" class="sec2"><i class="mdi mdi-apple"></i>Brief Apple</a>
+    <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
+    <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
+    <a data-s="wa" class="sec2"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
     <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
+    <a id="more" onclick="moreOpen()"><i class="mdi mdi-dots-grid"></i>Plus<b id="nbmore" style="display:none"></b></a>
   </nav>
+  <div id="moresheet" onclick="if(event.target===this)moreClose()"><div class="sheet"><div class="grab"></div><div id="moregrid"></div></div></div>
 
   <section class="sec on" id="s-accueil">
     <div class="grid3">
@@ -386,13 +405,19 @@ async function readMail(id, b){
 }
 let SEC = 'accueil';
 try { SEC = localStorage.getItem('tw_sec') || 'accueil'; } catch(e) {}
+function moreOpen(){
+  document.getElementById('moregrid').innerHTML = [...document.querySelectorAll('.nav a.sec2')].map(a => `<a class="${a.dataset.s === SEC ? 'on' : ''}" onclick="moreClose();show('${a.dataset.s}')">${a.innerHTML}</a>`).join('');
+  document.getElementById('moresheet').classList.add('on');
+}
+function moreClose(){ document.getElementById('moresheet').classList.remove('on'); }
 function show(sec){
   SEC = sec; try { localStorage.setItem('tw_sec', sec); } catch(e) {}
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.s === sec));
+  const m = document.getElementById('more'); if (m) m.classList.toggle('on', !!document.querySelector('.nav a.sec2.on'));
   document.querySelectorAll('.sec').forEach(x => x.classList.toggle('on', x.id === 's-' + sec));
   window.scrollTo(0, 0);
 }
-document.querySelectorAll('.nav a').forEach(a => a.onclick = () => show(a.dataset.s));
+document.querySelectorAll('.nav a[data-s]').forEach(a => a.onclick = () => show(a.dataset.s));
 function weeksCard(){
   const el = document.getElementById('weeks'), P = W.planning;
   if (!P){ el.innerHTML = `<div class="err">${esc(W.planning_erreur || 'Planning indisponible')}</div>`; return; }
@@ -637,6 +662,7 @@ async function waLink(btn){
 function waCard(){
   const A = W.whatsapp || {chats: []}, el = document.getElementById('wa'), n = (A.chats || []).reduce((s, c) => s + (c.non_lus || 0), 0);
   const nb = document.getElementById('nbwa'); nb.style.display = n ? '' : 'none'; nb.textContent = n;
+  const nm = document.getElementById('nbmore'); if (nm){ nm.style.display = n ? '' : 'none'; nm.textContent = n; }
   if (document.getElementById('waqr') && waTimer) return;
   const head = '<h2><i class="mdi mdi-whatsapp"></i>WhatsApp Business · 06 49 36 79 87</h2>';
   if (!A.connecte && !(A.chats || []).length){
