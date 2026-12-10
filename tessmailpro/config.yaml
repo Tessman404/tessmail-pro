@@ -1,5 +1,5 @@
 name: Tesswork
-version: "0.16.4"
+version: "0.16.5"
 slug: tessmailpro
 description: Mon appli Travail — mails pro Orange, planning et ADP réunis (lecture seule, privé)
 arch: [aarch64, amd64]

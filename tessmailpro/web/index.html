@@ -646,7 +646,7 @@ function vgCard(){
       <div style="font-size:.82rem" class="muted"><i class="mdi ${ico}"></i> ${lab}</div>
       ${x.moi ? `<div style="font-size:1.05rem;margin-top:2px"><b>${nb(x.moi.rang)}<sup>e</sup></b> sur ${nb(x.total)} · <b>${nb(x.moi.points)} pts</b>${x.moi.pct != null ? ` <span class="muted">(${x.moi.pct} % du 1er)</span>` : ''}${x.moi.prog ? ` <span style="color:${x.moi.prog > 0 ? '#4ade80' : '#f87171'}">${x.moi.prog > 0 ? '▲' : '▼'} ${Math.abs(x.moi.prog)}</span>` : ''}</div>
         ${(x.moi.semaines || []).length ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.moi.semaines.map(w => `${esc(w.libelle)} : ${nb(w.points)}`).join(' · ')}</div>` : ''}`
-      : `<div class="muted">${mag ? 'G587 introuvable dans ce classement' : 'Tu n’es pas dans ce classement'}</div>`}
+      : `<div class="muted">${x.note ? esc(x.note) : mag ? 'G587 introuvable dans ce classement' : 'Tu n’es pas dans ce classement'}</div>`}
       ${(x.top || []).length ? `<div class="muted" style="font-size:.74rem;margin-top:3px">🥇 ${esc(x.top[0].nom)}${x.top[0].lieu ? ' (' + esc(x.top[0].lieu) + ')' : ''} : ${nb(x.top[0].points)} pts</div>` : ''}
     </div>`;
   const now = Date.now() / 1000;

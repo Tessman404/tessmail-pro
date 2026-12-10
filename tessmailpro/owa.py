@@ -943,8 +943,8 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
                     if not total:
                         continue
                     r = None
-                    for lim in (50, 100, 500, 1000, 2000, 3000, 5000):
-                        if lim < total and lim != 5000:
+                    for lim in (50, 100, 500, 1000, 2000):
+                        if lim < total and lim != 2000:
                             continue
                         try:
                             r = get("rub=29&p=60&idSuivi=%d&idGroupe=%d&limit=%d&vueEntite=false" % (sv["id"], g["id"], lim), x, 1200000)
@@ -954,6 +954,8 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
                                 continue
                             item["erreurs"].append(kind + " : " + str(ex)[:120])
                             break
+                    if r is not None and not r.get("moi") and total > 2000:
+                        r["note"] = "Le site ne donne que les 2 000 premiers sur %d : tu n'y es pas (encore)." % total
                     if r and (r.get("moi") or not sv["groupes"]):
                         found = dict(r, suivi=sv["lib"] + (" · " + g["lib"] if g.get("lib") else ""))
                         if r.get("moi"):
