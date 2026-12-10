@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.16.6"
+VERSION = "0.16.7"
 
 
 def _options():
@@ -776,6 +776,9 @@ TOOLS = [
     {"name": "explorer_page",
      "description": "Le mini PC ouvre une page (ex. Focus SAP Analytics Cloud, intranet) avec sa session Microsoft et renvoie texte, captures (/capimg/0_9_N.png) et appels réseau. etapes : « clic:Texte », « attendre:N », « touche:Enter », « saisir:texte », « texte ».",
      "inputSchema": {"type": "object", "properties": {"url": {"type": "string"}, "etapes": {"type": "array", "items": {"type": "string"}}, "attente": {"type": "integer"}}}},
+    {"name": "teams_historique",
+     "description": "Messages d'une conversation Teams (ex. « Apple Champion », « Team Apple ») depuis une date AAAA-MM-JJ, avec pièces jointes (Excel…) et images. Ouvre la conversation (marquée lue).",
+     "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}, "depuis": {"type": "string"}}, "required": ["nom", "depuis"]}},
     {"name": "focus",
      "description": "Chiffres Focus (SAP) Business Live du mois relevés par le mini PC : G587 Guérande (placements, acquisitions, MEV, terminaux, taux…), rangs parmi les magasins, total national et objectif. rafraichir: true pour relever maintenant.",
      "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
@@ -918,6 +921,8 @@ def tool_call(name, args):
             refresh_vg(force=True)
         with LOCK:
             return load()["vg"]
+    if name == "teams_historique":
+        return BROWSER.call(owa.teams_history, str(args.get("nom")), str(args.get("depuis"))[:10], timeout=300)
     if name == "focus":
         if args.get("rafraichir"):
             refresh_focus(force=True)

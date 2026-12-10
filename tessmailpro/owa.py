@@ -1186,3 +1186,46 @@ def focus_business_live(page, ident, magasin="G587"):
     return {"maj": stamp, "colonnes": cols, "total": total, "objectif": objectif, "nb_magasins": len(stores),
             "magasin": {"nom": mine[0], "valeurs": mine[1], "rangs": rangs} if mine else None,
             "top": [{"nom": n, "valeurs": v} for n, v in top]}
+
+
+TEAMS_HIST_JS = r"""() => [...document.querySelectorAll('[data-tid="chat-pane-item"]')].map(e => {
+  const a = e.querySelector('[data-tid="message-author-name"]'), m = e.querySelector('[data-tid="chat-pane-message"]'), t = e.querySelector('time');
+  if (!m && !e.querySelector('[aria-label*=".xls"], a[href*=".xls"]')) return null;
+  const files = [...e.querySelectorAll('a[href], [aria-label], [title]')].map(x => ({nom: (x.getAttribute('title') || x.getAttribute('aria-label') || x.innerText || '').trim().slice(0, 160), lien: x.getAttribute('href') || ''}))
+    .filter(f => /\.(xlsx?|pptx?|pdf|docx?|png|jpe?g)\b/i.test(f.nom + ' ' + f.lien));
+  const imgs = [...e.querySelectorAll('img')].map(i => i.getAttribute('src') || '').filter(s => /^https:/.test(s) && !/emoji|avatar|profilepicture/i.test(s)).slice(0, 6);
+  return {auteur: a ? a.innerText.trim() : '', heure: t ? t.getAttribute('datetime') : '', texte: m ? m.innerText.replace(/\n{3,}/g, '\n\n').trim().slice(0, 3000) : '', fichiers: files.slice(0, 6), images: imgs};
+}).filter(Boolean)"""
+
+
+def teams_history(page, nom, depuis):
+    """Messages d'une conversation depuis une date (AAAA-MM-JJ), en remontant le fil ; avec pièces jointes et images."""
+    tp = _teams_page(page)
+    item = tp.locator("[role=treeitem][aria-level='2']", has_text=nom)
+    if not item.count():
+        raise RuntimeError("Conversation introuvable dans Teams : " + nom)
+    item.first.click()
+    try:
+        tp.wait_for_selector('[data-tid="chat-pane-message"]', timeout=20000)
+    except Exception:
+        pass
+    tp.wait_for_timeout(3000)
+    seen = {}
+    for _ in range(25):
+        for m in tp.evaluate(TEAMS_HIST_JS):
+            seen[(m["heure"], m["texte"][:60])] = m
+        oldest = min((k[0] for k in seen if k[0]), default="")
+        if oldest and oldest[:10] < depuis:
+            break
+        tp.evaluate("""() => { const el = document.querySelector('[data-tid="message-pane-list-viewport"]') || document.querySelector('[data-tid="message-pane-list-runway"]')?.parentElement;
+            if (el) el.scrollTop = 0; else { const m = document.querySelector('[data-tid="chat-pane-item"]'); if (m) m.scrollIntoView(); } }""")
+        tp.wait_for_timeout(2500)
+    msgs = sorted(seen.values(), key=lambda m: m["heure"])
+    last = ""
+    for m in msgs:
+        if m["auteur"]:
+            last = m["auteur"]
+        else:
+            m["auteur"] = last
+    _teams_neutral(tp)
+    return [m for m in msgs if (m["heure"] or "")[:10] >= depuis]
