@@ -524,7 +524,7 @@ function urg(k){ const n = daysTo(k); return n <= 0 ? {c:'#22c55e', t:'Aujourd�
 function ludoLink(e){
   const d = new Date(e.jour + 'T00:00'), quand = `${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
   const sub = `Planning – ${e.titre} le ${quand}`;
-  const body = `Bonjour Ludovic,\n\nJe suis invité à « ${e.titre} » le ${quand}${e.debut ? ' de ' + e.debut + ' à ' + e.fin : ''}${e.organisateur ? ' (organisé par ' + e.organisateur + ')' : ''}.\n${e.planning.etat === 'inconnu' ? 'Mon planning de cette semaine-là n\'est pas encore publié : peux-tu en tenir compte ?' : 'Ce créneau n\'apparaît pas encore dans mon planning Flexiplanning (' + e.planning.detail.toLowerCase() + ').\nPeux-tu l\'ajouter, s\'il te plaît ?'}\n\nMerci,\nThomas`;
+  const body = `Bonjour Ludovic,\n\nJe suis invité à « ${e.titre} » le ${quand}${e.debut ? ' de ' + e.debut + ' à ' + e.fin : ''}${e.organisateur ? ' (organisé par ' + e.organisateur + ')' : ''}.\n${e.planning.etat === 'inconnu' ? 'Mon planning de cette semaine-là n\'est pas encore publié : peux-tu en tenir compte ?' : 'Ce créneau n\'apparaît pas encore dans mon planning Flexiplanning (' + e.planning.detail.toLowerCase() + ').\nPeux-tu l\'ajouter, s\'il te plaît ?'}\n\nMerci !`;
   return `mailto:ludovic.nourry@orange-store.com?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`;
 }
 function orgMail(e){
@@ -537,9 +537,9 @@ function orgLinks(e){
   const d = new Date(e.jour + 'T00:00'), quand = `${JL[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`;
   const raison = e.planning.etat === 'conge' ? 'je serai en congé ce jour-là' : e.planning.etat === 'repos' ? 'je suis en repos ce jour-là' : 'je ne suis pas planifié sur ce créneau';
   const prenom = (e.organisateur || '').split(/\s+/)[0];
-  const msg = `Bonjour ${prenom}, je ne pourrai pas être présent à « ${e.titre} » le ${quand}${e.debut ? ' à ' + e.debut : ''} : ${raison}. Bonne réunion ! Thomas`;
+  const msg = `Bonjour ${prenom}, je ne pourrai pas être présent à « ${e.titre} » le ${quand}${e.debut ? ' à ' + e.debut : ''} : ${raison}. Bonne réunion !`;
   const teams = `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(to)}&message=${encodeURIComponent(msg)}`;
-  const mail = `mailto:${to}?subject=${encodeURIComponent('Absence – ' + e.titre + ' du ' + quand)}&body=${encodeURIComponent(msg.replace(' Bonne réunion', '\nBonne réunion').replace(' Thomas', '\n\nThomas'))}`;
+  const mail = `mailto:${to}?subject=${encodeURIComponent('Absence – ' + e.titre + ' du ' + quand)}&body=${encodeURIComponent(msg.replace(' Bonne réunion', '\nBonne réunion'))}`;
   const st = 'padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px';
   const arg = s => JSON.stringify(s).replace(/"/g, '&quot;');
   return ` <button class="btn" style="${st};background:#5b5fc7" onclick="event.stopPropagation();teamsSend(${arg(to)}, ${arg(msg)}, ${arg(prenom)}, ${arg(e.cle)})"><i class="mdi mdi-microsoft-teams"></i>Prévenir ${esc(prenom)} sur Teams</button><a class="btn alt" style="${st}" href="${mail}" onclick="event.stopPropagation()"><i class="mdi mdi-email-outline"></i>par mail</a>`;
