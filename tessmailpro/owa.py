@@ -903,7 +903,7 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
     def get(q, x="", timeout=240000):
         t = vp.evaluate("""([q, h, x, to]) => { const c = new AbortController(); setTimeout(() => c.abort(), to);
             return fetch('/index.php?' + q, {credentials: 'include', headers: h, signal: c.signal}).then(r => r.text())
-              .then(t => { let d; try { d = JSON.parse(t); } catch (e) { const k = t.search(/<br|<b>|\n(Warning|Notice|Fatal)/); if (k < 0) throw e; d = JSON.parse(t.slice(0, k).trim()); } if (d.success === false) throw new Error(d.message || 'refus');
+              .then(t => { let d; try { d = JSON.parse(t); } catch (e) { const k = t.search(/<br|<b>|\\n(Warning|Notice|Fatal)/); if (k < 0) throw e; d = JSON.parse(t.slice(0, k).trim()); } if (d.success === false) throw new Error(d.message || 'refus');
                            return x ? (new Function('d', 'return (' + x + ')'))(d) : d; }); }""", [q, dict(_VGH), x, timeout])
         return t
     try:
