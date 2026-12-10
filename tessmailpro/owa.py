@@ -1339,7 +1339,7 @@ WA_LIST_JS = r"""() => {
     const badge = r.querySelector('[aria-label*="non lu"], [aria-label*="unread"]');
     const n = badge ? parseInt((badge.getAttribute('aria-label') || '').replace(/\D+/g, '')) || 1 : 0;
     return {nom: t[0] || '', heure: t[1] || '', apercu: t.slice(2).filter(x => !/^\d+$/.test(x)).join(' ').slice(0, 200), non_lus: n};
-  }).filter(c => c.nom);
+  }).filter(c => c.nom && !/^(Archivées|Archived)$/i.test(c.nom));
 }"""
 
 
