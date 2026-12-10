@@ -655,7 +655,7 @@ def teams_read(page, nom):
     return msgs[-15:]
 
 
-def teams_send(page, email, message):
+def teams_send(page, email, message, envoyer=True):
     """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli).
     Vérifie que le message apparaît bien dans la conversation, sinon lève une erreur."""
     tp = _teams_page(page)
@@ -705,6 +705,11 @@ def teams_send(page, email, message):
             pass
         _teams_neutral(tp)
         raise RuntimeError("Teams : zone de saisie introuvable (capture 0_6_0.png)")
+    if not envoyer:   # test : la conversation s'ouvre bien, rien n'est écrit ni envoyé
+        tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_1.png"))
+        hdr = tp.evaluate("() => (document.querySelector('[data-tid=\"chat-title\"], h2') || {}).innerText || ''")
+        _teams_neutral(tp)
+        return {"ok": True, "conversation": hdr[:80]}
     box.first.click()
     tp.wait_for_timeout(500)
     lines = message.split("\n")

@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.20.1"
+VERSION = "0.20.2"
 
 
 def _options():
@@ -1134,6 +1134,8 @@ def tool_call(name, args):
             save(d)
         notify("Brief Apple prêt", "Le brouillon du brief de la semaine est dans MyStore, à relire et envoyer.")
         return {"ok": True}
+    if name == "teams_test_ouverture":
+        return BROWSER.call(owa.teams_send, str(args.get("email")), "", False, timeout=240)
     if name == "wa_debug":
         return BROWSER.call(owa.wa_debug, timeout=120)
     if name == "teams_images":
