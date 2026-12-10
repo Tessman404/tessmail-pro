@@ -897,7 +897,9 @@ VG_MULTI_JS = r"""(C => { const A = (C.classements || []).concat(C.classementsEn
   const L = C.classements || [];
   return {total: (A[0] || {}).rangMaxClassement || L.length, date: C.dateResultat, euros: EUROS,
     top: L.slice(0, 3).map(e => ({rang: e.rang, points: e.pointsCritere, nom: (e.libelleEntite || '').trim(), lieu: MAGA ? '' : e.libellePere || ''})),
-    moi: me ? {rang: me.rang, points: me.pointsCritere, pct: me.pointsCriterePourcent, prog: me.progressionRang, eligible: me.estEligible, semaines: []} : null,
+    moi: me ? {rang: me.rang, points: me.pointsCritere, pct: me.pointsCriterePourcent, prog: me.progressionRang, eligible: me.estEligible, semaines: [],
+      groupe: me.idGroupe, total: me.rangMaxClassement,
+      criteres: (me.infosCritere || []).filter(c => !c.estTotal).map(c => ({libelle: c.libelle, ro: c.rsuroCritere != null ? Number(c.rsuroCritere) : null, resultat: c.resultatCritere, objectif: c.objectifCritere, points: c.pointsCritere}))} : null,
     equipe: MAGA ? [] : U.filter(e => e.idPere === 'vg_G' + MAG).map(e => ({nom: (e.libelleEntite || '').trim(), rang: e.rang, points: e.pointsCritere})).sort((a, b) => a.rang - b.rang)}; })(d.content || {})"""
 
 
@@ -954,6 +956,15 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
                             if "groupe" not in str(ex).lower():
                                 item["erreurs"].append(kind + " : " + str(ex)[:120])
                             continue
+                        mg = (r.get("moi") or {}).get("groupe")
+                        if r.get("moi") and sv["groupes"] and mg not in (None, g["id"]):   # le magasin est dans un autre groupe : on lit ce groupe-là
+                            g = next((x for x in sv["groupes"] if x["id"] == mg), {"id": mg, "lib": ""})
+                            try:
+                                r = get("rub=29&p=45&idSuivi=%d&idGroupe=%d&limit=100&vueEntite=false" % (sv["id"], g["id"]), xm, 120000)
+                            except Exception:
+                                pass
+                        if r.get("moi") and r["moi"].get("total"):
+                            r["total"] = r["moi"]["total"]
                         if r.get("moi") or (not found and (r.get("top") or [])):
                             found = dict(r, suivi=sv["lib"] + (" · " + g["lib"] if g.get("lib") else ""))
                         if r.get("moi"):
