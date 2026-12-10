@@ -6,7 +6,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = {body: e.data ? e.data.text() : ''}; }
   const jobs = [];
   if (typeof d.badge === 'number' && self.navigator.setAppBadge) jobs.push(d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge());
-  jobs.push(self.registration.showNotification(d.title || 'Travail', {body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || 'tesswork', data: {sec: d.sec || ''}}));
+  jobs.push(self.registration.showNotification(d.title || 'MyStore', {body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || 'tesswork', data: {sec: d.sec || ''}}));
   e.waitUntil(Promise.all(jobs));
 });
 self.addEventListener('notificationclick', e => {

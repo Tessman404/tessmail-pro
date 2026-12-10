@@ -27,9 +27,9 @@ LOCKED_UNTIL = [0.0]
 LOGIN_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Travail">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MyStore">
 <meta name="theme-color" content="#160f26"><link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" type="image/png" href="/favicon-32.png">
-<title>Travail</title><style>
+<title>MyStore</title><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;color:#ede9fe;
 background:radial-gradient(900px 520px at 10% -10%,rgba(139,92,246,.4),transparent 60%),linear-gradient(160deg,#0d0a17,#160f26 55%,#0b0814)}
 .box{width:min(360px,90vw);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:28px;text-align:center}
@@ -37,13 +37,13 @@ img{width:72px;height:72px;border-radius:18px}h1{font-size:1.4rem;margin:12px 0 
 input{width:100%;padding:13px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:1rem}
 button{width:100%;margin-top:12px;padding:13px;border-radius:12px;border:0;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-size:1rem;font-weight:600}
 .err{color:#fca5a5;font-size:.88rem;margin-top:12px;min-height:1.2em}</style></head><body>
-<form class="box" onsubmit="go(event)"><img src="/apple-touch-icon.png" alt=""><h1>Travail</h1><p>Planning, congés et mails pro</p>
+<form class="box" onsubmit="go(event)"><img src="/apple-touch-icon.png" alt=""><h1>MyStore</h1><p>Planning, congés et mails pro</p>
 <input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe" autofocus>
 <button>Se connecter</button><div class="err" id="err">__MSG__</div></form>
 <script>async function go(e){e.preventDefault();const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})});
 const j=await r.json();if(j.ok)location.href='/';else{document.getElementById('err').textContent=j.error;document.getElementById('pw').value='';}}</script></body></html>"""
 
-MANIFEST = {"name": "Travail", "short_name": "Travail", "start_url": "/", "display": "standalone",
+MANIFEST = {"name": "MyStore", "short_name": "MyStore", "start_url": "/", "display": "standalone",
             "background_color": "#0d0a17", "theme_color": "#160f26", "lang": "fr",
             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]}
@@ -134,7 +134,7 @@ def make_handler(ctx):
                     html = f.read().replace("<script>", "<script>window.TW_APP=true;", 1).replace(
                         '<meta charset="utf-8">', '<meta charset="utf-8"><meta name="apple-mobile-web-app-capable" content="yes">'
                         '<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
-                        '<meta name="apple-mobile-web-app-title" content="Travail"><meta name="theme-color" content="#160f26">'
+                        '<meta name="apple-mobile-web-app-title" content="MyStore"><meta name="theme-color" content="#160f26">'
                         '<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/apple-touch-icon.png">', 1)
                 return self._send(200, html, "text/html; charset=utf-8")
             if p == "/api/work":
@@ -240,7 +240,7 @@ def make_handler(ctx):
                     LOCKED_UNTIL[0] = now + 3600
             ctx["log"]("Appli Travail : mot de passe refusé depuis", ip)
             if alarm:
-                ctx["notify"]("⚠️ Appli Travail", "Beaucoup d'essais de mot de passe ratés : l'appli est bloquée pendant 1 heure.")
+                ctx["notify"]("⚠️ MyStore", "Beaucoup d'essais de mot de passe ratés : l'appli est bloquée pendant 1 heure.")
             return self._send(403, {"ok": False, "error": "Mot de passe incorrect." if ctx["password"] else "Aucun mot de passe n'est encore défini dans les réglages du module."})
 
     return AppHandler

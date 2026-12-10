@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Travail</title>
+<title>MyStore</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
@@ -152,7 +152,7 @@ input,select,textarea{font-size:16px!important}
 <body>
 <div class="wrap">
   <div class="top">
-    <h1>💼 Travail</h1><span class="date" id="date"></span>
+    <h1><img src="icon-192.png" alt="" style="width:30px;height:30px;border-radius:8px;vertical-align:-6px;margin-right:6px">MyStore</h1><span class="date" id="date"></span>
     <div class="chips" id="chips"></div>
     <button class="btn alt" id="btnref" onclick="refreshAll(this)"><i class="mdi mdi-refresh"></i><span>Actualiser</span></button>
     <button class="btn alt" id="logout" style="display:none" onclick="fetch('/logout',{method:'POST'}).then(()=>location.reload())" title="Se déconnecter"><i class="mdi mdi-logout"></i></button>
@@ -178,7 +178,7 @@ input,select,textarea{font-size:16px!important}
   <section class="sec on" id="s-accueil">
     <div class="card" id="pushcard" style="display:none;margin-bottom:12px;border-color:#c084fc66;background:linear-gradient(135deg,#c084fc22,transparent)">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:1.6rem">🔔</span>
-        <div style="flex:1;min-width:200px"><b>Pastille et notifications</b><div class="muted" style="font-size:.82rem">Une bulle rouge sur l’icône Travail quand tu as des mails, Teams ou WhatsApp non lus.</div></div>
+        <div style="flex:1;min-width:200px"><b>Pastille et notifications</b><div class="muted" style="font-size:.82rem">Une bulle rouge sur l’icône MyStore quand tu as des mails, Teams ou WhatsApp non lus.</div></div>
         <button class="btn" onclick="pushEnable(this)"><i class="mdi mdi-bell-ring-outline"></i>Activer</button></div></div>
     <div class="grid3">
       <div class="card shift" id="today"></div>
@@ -901,7 +901,7 @@ async function pushEnable(b){
   b.disabled = true;
   try {
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') throw new Error('Notifications refusées : Réglages → Notifications → Travail pour les autoriser.');
+    if (perm !== 'granted') throw new Error('Notifications refusées : Réglages → Notifications → MyStore pour les autoriser.');
     const reg = await navigator.serviceWorker.ready, k = (await fetch('/api/push-key').then(r => r.json())).key;
     const raw = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)), key = new Uint8Array([...raw].map(c => c.charCodeAt(0)));
     let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});

@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.19.0"
+VERSION = "0.19.1"
 
 
 def _options():
@@ -159,7 +159,7 @@ def push_sub(sub):
         L = [x for x in d.get("push_subs", []) if x.get("endpoint") != sub["endpoint"]]
         d["push_subs"] = (L + [sub])[-5:]
         save(d)
-    push("Notifications activées ✅", "Tu verras la pastille sur l'icône Travail quand il y a du nouveau.", tag="test")
+    push("Notifications activées ✅", "Tu verras la pastille sur l'icône MyStore quand il y a du nouveau.", tag="test")
     return {"ok": True}
 
 
@@ -176,7 +176,7 @@ def push_after_refresh():
         wa = sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
         parts = [x for x in ("%d mail%s" % (mails, "s" if mails > 1 else "") if mails else "",
                              "%d Teams" % tm if tm else "", "%d WhatsApp" % wa if wa else "") if x]
-        push("Du nouveau dans Travail", " · ".join(parts) + " non lus", badge=n, sec="accueil", tag="releve")
+        push("Du nouveau dans MyStore", " · ".join(parts) + " non lus", badge=n, sec="accueil", tag="releve")
 
 
 def notify(title, msg):
@@ -1121,7 +1121,7 @@ def tool_call(name, args):
             d = load()
             d["briefs"] = [b] + [x for x in d["briefs"] if x.get("semaine") != b["semaine"]][:7]
             save(d)
-        notify("Brief Apple prêt", "Le brouillon du brief de la semaine est dans Tesswork, à relire et envoyer.")
+        notify("Brief Apple prêt", "Le brouillon du brief de la semaine est dans MyStore, à relire et envoyer.")
         return {"ok": True}
     if name == "teams_images":
         pre = re.sub(r"[^0-9_]", "", str(args.get("prefixe") or "0_7"))[:8] or "0_7"
