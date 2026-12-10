@@ -1331,9 +1331,11 @@ _WA = {"page": None}
 WA_QR = os.path.join(CAP_IMG_DIR, "0_8_0.png")
 
 WA_LIST_JS = r"""() => {
-  const rows = [...document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')];
+  const P = document.querySelector('#pane-side'); if (!P) return [];
+  const ROW = '[role="listitem"], [role="row"], [data-testid="cell-frame-container"]';
+  const rows = [...new Set([...P.querySelectorAll(ROW)].map(r => r.closest('[role="listitem"], [role="row"]') || r))];
   return rows.map(r => {
-    const t = (r.innerText || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const t = (r.innerText || '').split('\n').map(x => x.trim()).filter(x => x && x !== ':');
     const badge = r.querySelector('[aria-label*="non lu"], [aria-label*="unread"]');
     const n = badge ? parseInt((badge.getAttribute('aria-label') || '').replace(/\D+/g, '')) || 1 : 0;
     return {nom: t[0] || '', heure: t[1] || '', apercu: t.slice(2).filter(x => !/^\d+$/.test(x)).join(' ').slice(0, 200), non_lus: n};
