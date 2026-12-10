@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.17.0"
+VERSION = "0.17.2"
 
 
 def _options():
@@ -44,6 +44,7 @@ def _options():
 OPT = _options()
 OWNER = (OPT.get("owner_user_id") or "").strip()
 EVERY = int(OPT.get("check_minutes") or 15)
+RELEVES = ["07:45", "12:00", "15:30", "19:15"]   # 4 relevés de la boîte par jour (+ bouton Actualiser)
 EMAIL = (OPT.get("email") or "").strip()
 PASSWORD = OPT.get("password") or ""
 NOTIFY = (OPT.get("notify_service") or "").strip().removeprefix("notify.")
@@ -129,6 +130,7 @@ def load():
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("whatsapp", {"chats": [], "connecte": False, "last_ok": "", "error": ""})
     d.setdefault("briefs", [])      # briefs Apple de la semaine pour la Team Apple #GoOuest
     d.setdefault("focus", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Focus SAP (Business Live)
     d.setdefault("vg", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Ventes Gagnantes
@@ -184,6 +186,7 @@ def refresh(reason="programmé"):
     read_lancements()
     refresh_agenda()
     refresh_teams()
+    refresh_whatsapp()
     refresh_capinfo()
     refresh_vg()
     refresh_focus()
@@ -298,9 +301,7 @@ def refresh_vg(force=False):
         v = load()["vg"]
     t = dt.datetime.now()
     if not force:
-        if t.weekday() in (0, 6) or t.hour < 7 or v.get("last_ok", "")[:10] == t.date().isoformat():
-            return
-        if v.get("last_try", "") > (t - dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"):
+        if t.weekday() in (0, 6) or t.hour < 7 or v.get("last_try", "")[:10] == t.date().isoformat():
             return
     o = _options()
     em, pw = (o.get("ventes_gagnantes_identifiant") or "").strip(), o.get("ventes_gagnantes_mot_de_passe") or ""
@@ -332,9 +333,7 @@ def refresh_focus(force=False):
         f = load()["focus"]
     t = dt.datetime.now()
     if not force:
-        if t.weekday() in (0, 6) or t.hour < 21 or f.get("last_ok", "")[:10] == t.date().isoformat():
-            return
-        if f.get("last_try", "") > (t - dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"):
+        if t.weekday() in (0, 6) or t.hour < 21 or f.get("last_try", "")[:10] == t.date().isoformat():
             return
     o = _options()
     ident = ((o.get("focus_identifiant") or "").strip(), o.get("focus_mot_de_passe") or "")
@@ -374,11 +373,13 @@ def refresh_capinfo(force=False):
     if not force:
         t = dt.datetime.now()
         last = c.get("last_ok", "")
-        jeudi = (t.date() - dt.timedelta(days=(t.weekday() - 3) % 7)).isoformat()     # dernier jeudi (ou aujourd'hui)
-        # relevé le jeudi soir ; s'il a échoué, le vendredi ; sinon rien (sauf si jamais relevé)
-        due = (t.weekday() == 3 and t.hour >= 19) or (t.weekday() == 4 and last[:10] < jeudi)
-        if c.get("editions") and (not due or last[:10] == t.date().isoformat() and not c.get("error")):
+        # une seule fois par semaine : le jeudi à partir de 19 h (un seul essai)
+        if t.weekday() != 3 or t.hour < 19 or c.get("last_try", "")[:10] == t.date().isoformat():
             return
+        with LOCK:
+            d = load()
+            d["capinfo"]["last_try"] = now_s()
+            save(d)
     try:
         eds = BROWSER.call(owa.capinfo_list, 8, timeout=200)
         if not eds:
@@ -405,6 +406,34 @@ def refresh_capinfo(force=False):
         cap_cleanup(ci)
         save(d)
     log("Cap Info :", len(eds), "éditions,", len(textes), "nouvelle(s)")
+
+
+def refresh_whatsapp():
+    """WhatsApp Business : discussions non lues, avec les relevés de mails (4 fois par jour)."""
+    try:
+        chats = BROWSER.call(owa.wa_list, timeout=120)
+        err, ok = "", True
+    except Exception as e:
+        chats, err, ok = None, str(e)[:200], False
+    with LOCK:
+        d = load()
+        w = d["whatsapp"]
+        if chats is not None:
+            w["chats"], w["last_ok"] = chats, now_s()
+        w["connecte"], w["error"] = ok, err
+        save(d)
+
+
+def wa_link():
+    """État de la liaison WhatsApp et QR code à scanner."""
+    r = BROWSER.call(owa.wa_state, timeout=90)
+    with LOCK:
+        d = load()
+        d["whatsapp"]["connecte"] = r.get("connecte", False)
+        save(d)
+    if r.get("connecte"):
+        threading.Thread(target=refresh_whatsapp, daemon=True).start()
+    return r
 
 
 def refresh_teams():
@@ -715,7 +744,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "briefs": d["briefs"][:4], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -729,12 +758,22 @@ def work_payload(public=False):
 def loop():
     BROWSER.ready.wait(120)
     time.sleep(10)
+    done = set()
     while True:
+        t = dt.datetime.now()
         try:
-            refresh()
+            slot = max((h for h in RELEVES if t.strftime("%H:%M") >= h), default=None)
+            key = t.date().isoformat() + " " + (slot or "")
+            if slot and key not in done:
+                done.add(key)
+                refresh()
+            else:   # entre deux relevés : seulement les tâches à heure fixe (Cap Info jeudi, VG matin, Focus soir)
+                refresh_capinfo()
+                refresh_vg()
+                refresh_focus()
         except Exception as e:
             log("boucle :", e)
-        time.sleep(EVERY * 60)
+        time.sleep(300)
 
 
 # ---------------------------------------------------------------- outils MCP pour Claude
@@ -840,7 +879,7 @@ def _status():
         d = load()
     return {"dernier_releve_reussi": d["last_ok"], "derniere_tentative": d["last_check"],
             "erreur": d["last_error"] or None, "mails_en_memoire": len(d["mails"]),
-            "intervalle_minutes": EVERY}
+            "releves": RELEVES}
 
 
 def tool_call(name, args):
@@ -1217,6 +1256,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, refresh("manuel"))
             elif p == "/api/vg-refresh":
                 return self._send(200, vg_refresh_bg())
+            elif p == "/api/wa-link":
+                return self._send(200, wa_link())
             elif p == "/api/brief-send":
                 return self._send(200, brief_send(str(b.get("texte", ""))))
             elif p == "/api/brief-save":
@@ -1235,11 +1276,11 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
-    log("Tesswork", VERSION, "démarré — relevé toutes les", EVERY, "min")
+    log("Tesswork", VERSION, "démarré — relevés à", ", ".join(RELEVES))
     ThreadingHTTPServer(("0.0.0.0", 8099), PageHandler).serve_forever()
 
 

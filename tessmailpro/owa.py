@@ -1252,3 +1252,63 @@ def teams_send_chat(page, nom, message):
     tp.wait_for_timeout(3000)
     _teams_neutral(tp)
     return True
+
+
+# ---------- WhatsApp Business (WhatsApp Web, appareil lié par QR code) ----------
+WA_URL = "https://web.whatsapp.com/"
+_WA = {"page": None}
+WA_QR = os.path.join(CAP_IMG_DIR, "0_8_0.png")
+
+WA_LIST_JS = r"""() => {
+  const rows = [...document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')];
+  return rows.map(r => {
+    const t = (r.innerText || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const badge = r.querySelector('[aria-label*="non lu"], [aria-label*="unread"]');
+    const n = badge ? parseInt((badge.getAttribute('aria-label') || '').replace(/\D+/g, '')) || 1 : 0;
+    return {nom: t[0] || '', heure: t[1] || '', apercu: t.slice(2).filter(x => !/^\d+$/.test(x)).join(' ').slice(0, 200), non_lus: n};
+  }).filter(c => c.nom);
+}"""
+
+
+def _wa_page(page):
+    wp = _WA["page"]
+    if wp is None or wp.is_closed():
+        wp = page.context.new_page()
+        wp.goto(WA_URL, wait_until="domcontentloaded", timeout=90000)
+        _WA["page"] = wp
+    return wp
+
+
+def wa_state(page):
+    """Connecté ? Sinon, capture du QR code à scanner (WhatsApp Business > Appareils connectés)."""
+    wp = _wa_page(page)
+    for _ in range(12):
+        wp.wait_for_timeout(2500)
+        if wp.locator("#pane-side").count():
+            return {"connecte": True}
+        if wp.locator("canvas[aria-label], div[data-ref] canvas, canvas").count():
+            break
+    os.makedirs(CAP_IMG_DIR, exist_ok=True)
+    try:
+        c = wp.locator("div[data-ref]").first
+        (c if c.count() else wp).screenshot(path=WA_QR)
+    except Exception:
+        wp.screenshot(path=WA_QR)
+    txt = ""
+    try:
+        txt = wp.inner_text("body")[:300]
+    except Exception:
+        pass
+    return {"connecte": False, "qr": "0_8_0.png", "texte": txt}
+
+
+def wa_list(page):
+    """Discussions avec des messages non lus (sans les ouvrir : elles restent non lues sur le téléphone)."""
+    wp = _wa_page(page)
+    try:
+        wp.wait_for_selector("#pane-side", timeout=45000)
+    except Exception:
+        raise NeedLogin("WhatsApp n'est pas lié : scanne le QR code dans Tesswork")
+    wp.wait_for_timeout(3000)
+    chats = wp.evaluate(WA_LIST_JS)
+    return [c for c in chats if c["non_lus"]][:30]

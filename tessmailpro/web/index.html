@@ -152,6 +152,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="vg"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
+    <a data-s="wa"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
     <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
   </nav>
 
@@ -195,6 +196,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
   <section class="sec" id="s-brief"><div class="card" id="brief"></div></section>
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div><div class="card" style="margin-top:12px" id="vgfil"></div></section>
+  <section class="sec" id="s-wa"><div class="card" id="wa"></div></section>
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
   <section class="sec" id="s-capinfo">
@@ -622,6 +624,31 @@ function capCard(){
         : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
       </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''} · les Cap Info de plus de 4 semaines sont effacés, sauf si une offre court encore.</div>`;
 }
+let waTimer = null;
+async function waLink(btn){
+  const box = document.getElementById('waqr'); if (btn) btn.disabled = true;
+  box.innerHTML = '<div class="muted">⏳ Ouverture de WhatsApp Web sur le mini PC…</div>';
+  const r = await api('wa-link', {});
+  if (r && r.connecte){ clearTimeout(waTimer); box.innerHTML = '<div style="color:#4ade80">✅ WhatsApp Business est lié. Les discussions non lues arrivent dans un instant.</div>'; setTimeout(load, 15000); return; }
+  box.innerHTML = `<img src="${B}/capimg/0_8_0.png?t=${Date.now()}" style="max-width:300px;width:100%;background:#fff;border-radius:12px;padding:8px">
+    <div class="muted" style="font-size:.8rem;margin-top:6px">Le code change toutes les 20 secondes, il se met à jour tout seul.</div>`;
+  clearTimeout(waTimer); waTimer = setTimeout(() => { if (SEC === 'wa') waLink(); }, 20000);
+}
+function waCard(){
+  const A = W.whatsapp || {chats: []}, el = document.getElementById('wa'), n = (A.chats || []).reduce((s, c) => s + (c.non_lus || 0), 0);
+  const nb = document.getElementById('nbwa'); nb.style.display = n ? '' : 'none'; nb.textContent = n;
+  if (document.getElementById('waqr') && waTimer) return;
+  const head = '<h2><i class="mdi mdi-whatsapp"></i>WhatsApp Business · 06 49 36 79 87</h2>';
+  if (!A.connecte && !(A.chats || []).length){
+    el.innerHTML = head + `<div style="font-size:.9rem;line-height:1.5">Pour lier ton WhatsApp Business au mini PC (comme WhatsApp Web) :<br>
+      1. Clique sur « Afficher le QR code ».<br>2. Sur ton téléphone, ouvre <b>WhatsApp Business</b> → <b>⋮ / Réglages</b> → <b>Appareils connectés</b> → <b>Connecter un appareil</b>.<br>3. Scanne le code. C’est tout : ton téléphone reste le principal, rien n’est envoyé sans toi.</div>
+      <button class="btn" style="margin-top:10px" onclick="waLink(this)"><i class="mdi mdi-qrcode"></i>Afficher le QR code</button><div id="waqr" style="margin-top:12px"></div>${A.error ? `<div class="muted" style="font-size:.75rem;margin-top:6px">${esc(A.error)}</div>` : ''}`;
+    return;
+  }
+  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">Discussions non lues (elles restent non lues sur ton téléphone) · relevé ${esc(frDT(A.last_ok))}${A.error ? ' · ⚠️ ' + esc(A.error) : ''}</div>` +
+    ((A.chats || []).length ? A.chats.map(c => `<div class="mail"><div class="av" style="background:#25d366"><i class="mdi mdi-whatsapp" style="font-size:1.1rem"></i></div><div class="body"><div class="l1"><span class="who">${esc(c.nom)} <span class="tag" style="background:#25d36633;color:#4ade80">${c.non_lus}</span></span><span class="tm">${esc(c.heure)}</span></div><div class="pre">${esc(c.apercu)}</div></div></div>`).join('') : '<div class="muted" style="margin-top:8px">Aucun message non lu.</div>') +
+    `<button class="btn alt" style="margin-top:10px" onclick="waLink(this)"><i class="mdi mdi-link-variant"></i>Vérifier la liaison</button><div id="waqr" style="margin-top:8px"></div>`;
+}
 function briefCard(){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
   const cur = document.getElementById('brieftxt'); if (cur && cur.dataset.dirty) return;
@@ -775,7 +802,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); briefCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); briefCard(); waCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
