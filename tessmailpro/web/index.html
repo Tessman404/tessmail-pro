@@ -690,24 +690,47 @@ function vgCard(){
   const V = W.vg || {}, D = V.data, el = document.getElementById('vg');
   const ep = x => { const d = new Date(x * 1000); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const nb = n => n == null ? '—' : Number(n).toLocaleString('fr-FR');
+  const now = Date.now() / 1000;
+  const chalCol = t => /xiaomi/i.test(t) ? '#fb923c' : /samsung/i.test(t) ? '#60a5fa' : /google|pixel/i.test(t) ? '#34d399' : /apple|iphone/i.test(t) ? '#e5e7eb' : /t4|bresil|brésil/i.test(t) ? '#c084fc' : '#f472b6';
+  const chalIco = t => /xiaomi|samsung|google|pixel|apple|iphone/i.test(t) ? 'mdi-cellphone' : /t4|bresil|brésil/i.test(t) ? 'mdi-airplane' : 'mdi-trophy-variant-outline';
   const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</h2>
     <button class="btn alt" onclick="this.disabled=true;api('vg-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans quelques minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>`;
-  if (!D){ el.innerHTML = head + `<div class="muted">${V.error ? esc(V.error) : 'Pas encore relevé : le mini PC le fait chaque matin du mardi au samedi à partir de 7 h.'}</div>`; document.getElementById('vgfil').innerHTML = ''; return; }
-  const blk = (ico, lab, x, mag) => !x ? `<div class="muted" style="font-size:.82rem;margin-top:6px"><i class="mdi ${ico}"></i> ${lab} : pas de classement</div>` : `
-    <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04)">
-      <div style="font-size:.82rem" class="muted"><i class="mdi ${ico}"></i> ${lab}</div>
-      ${x.moi ? `<div style="font-size:1.05rem;margin-top:2px"><b>${nb(x.moi.rang)}<sup>e</sup></b> sur ${nb(x.total)} · <b>${nb(x.moi.points)} pts</b>${x.moi.pct != null ? ` <span class="muted">(${x.moi.pct} % du 1er)</span>` : ''}${x.moi.prog ? ` <span style="color:${x.moi.prog > 0 ? '#4ade80' : '#f87171'}">${x.moi.prog > 0 ? '▲' : '▼'} ${Math.abs(x.moi.prog)}</span>` : ''}</div>
-        ${(x.moi.semaines || []).length ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.moi.semaines.filter((w, i, a) => !/total/i.test(w.libelle) && a.findIndex(y => y.libelle === w.libelle) === i).map(w => `${esc(w.libelle)} : ${nb(w.points)}`).join(' · ')}</div>` : ''}`
-      : `<div class="muted">${x.note ? esc(x.note) : mag ? 'G587 introuvable dans ce classement' : 'Tu n’es pas dans ce classement'}</div>`}
-      ${(x.top || []).length ? `<div class="muted" style="font-size:.74rem;margin-top:3px">🥇 ${esc(x.top[0].nom)}${x.top[0].lieu ? ' (' + esc(x.top[0].lieu) + ')' : ''} : ${nb(x.top[0].points)} pts</div>` : ''}
-    </div>`;
-  const now = Date.now() / 1000;
-  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">Relevé : ${esc(frDT(V.last_ok))}${V.error ? ' · ⚠️ ' + esc(V.error) : ''}</div>` + D.challenges.map(c => { const left = Math.max(0, Math.ceil((c.fin - now) / 86400));
-    return `<div style="margin-top:12px;padding:12px;border-radius:14px;border:1px solid var(--line)">
-      <b>${esc(c.titre)}</b> <span class="muted" style="font-size:.8rem">du ${ep(c.debut)} au ${ep(c.fin)} · ${left ? 'encore ' + left + ' j' : 'terminé'}${c.maj ? ' · actualisé le ' + ep(c.maj) : ''}</span>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">${blk('mdi-account', 'Toi (classement national conseillers)', c.conseiller)}${blk('mdi-store', 'G587 Guérande (classement magasins)', c.magasin, true)}</div>
-      ${(c.erreurs || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:4px">⚠️ ${esc(c.erreurs.join(' · '))}</div>` : ''}</div>`; }).join('');
-  document.getElementById('vgfil').innerHTML = '<h2><i class="mdi mdi-newspaper-variant-outline"></i>Fil d’info</h2>' + ((D.fil || []).map(f => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="muted" style="font-size:.74rem">${esc(f.date)}</div><div style="font-size:.86rem;white-space:pre-wrap">${esc(f.texte)}</div></div>`).join('') || '<div class="muted">Rien.</div>');
+  if (!D){ el.innerHTML = head + `<div class="muted">${V.error ? esc(V.error) : 'Pas encore relevé : le mini PC le fait chaque matin du mardi au samedi.'}</div>`; document.getElementById('vgfil').innerHTML = ''; return; }
+  // jauge de position : plus la barre est remplie, mieux on est classé
+  const jauge = (x, col) => { const top = Math.max(1, Math.round(x.moi.rang / x.total * 100)), fill = Math.max(3, 100 - x.moi.rang / x.total * 100);
+    const c = top <= 10 ? '#4ade80' : top <= 25 ? '#a3e635' : top <= 50 ? '#fbbf24' : '#f87171';
+    return `<div style="height:8px;border-radius:6px;background:rgba(255,255,255,.08);margin:8px 0 4px;overflow:hidden"><div style="width:${fill}%;height:100%;border-radius:6px;background:linear-gradient(90deg,${c}88,${c})"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:.72rem"><span style="color:${c};font-weight:700">Top ${top} %</span><span class="muted">${x.moi.pct != null ? x.moi.pct + ' % des points du 1er' : ''}</span></div>`; };
+  const semaines = sem => { const W2 = (sem || []).filter((w, i, a) => !/total/i.test(w.libelle) && a.findIndex(y => y.libelle === w.libelle) === i); if (!W2.length) return '';
+    const mx = Math.max(...W2.map(w => w.points || 0), 1);
+    return `<div style="display:flex;gap:6px;align-items:flex-end;height:54px;margin-top:10px">${W2.map(w => `<div style="flex:1;text-align:center"><div title="${nb(w.points)} pts" style="height:${Math.max(4, (w.points || 0) / mx * 38)}px;border-radius:4px 4px 0 0;background:#c084fc99"></div><div class="muted" style="font-size:.62rem;margin-top:2px">${esc(String(w.libelle).replace(/^(CC|DM|RR)\s*/i, ''))}</div></div>`).join('')}</div>`; };
+  const bloc = (ico, lab, x, col) => {
+    if (!x || !x.moi) return `<div style="padding:12px;border-radius:14px;background:rgba(255,255,255,.03);border:1px dashed var(--line)"><div class="muted" style="font-size:.78rem"><i class="mdi ${ico}"></i> ${lab}</div><div class="muted" style="font-size:.82rem;margin-top:6px">${x && x.note ? esc(x.note) : 'Pas de classement pour l’instant'}</div></div>`;
+    const p = x.moi.prog;
+    return `<div style="padding:12px;border-radius:14px;background:linear-gradient(135deg,${col}1f,rgba(255,255,255,.02));border:1px solid ${col}44">
+      <div style="font-size:.78rem;color:${col};font-weight:600"><i class="mdi ${ico}"></i> ${lab}</div>
+      <div style="display:flex;align-items:baseline;gap:8px;margin-top:4px;flex-wrap:wrap"><span style="font-size:1.9rem;font-weight:800;line-height:1">${nb(x.moi.rang)}<sup style="font-size:.9rem">e</sup></span><span class="muted">/ ${nb(x.total)}</span>
+        ${p ? `<span style="font-size:.8rem;font-weight:700;color:${p > 0 ? '#4ade80' : '#f87171'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p)} place${Math.abs(p) > 1 ? 's' : ''}</span>` : ''}
+        <span style="margin-left:auto;font-size:1.05rem;font-weight:700">${nb(x.moi.points)} <span class="muted" style="font-size:.75rem;font-weight:400">pts</span></span></div>
+      ${jauge(x, col)}${semaines(x.moi.semaines)}
+      ${(x.top || []).length ? `<div style="font-size:.74rem;margin-top:8px;padding-top:6px;border-top:1px solid var(--line)">🥇 <b>${esc(x.top[0].nom)}</b>${x.top[0].lieu ? ' · ' + esc(x.top[0].lieu) : ''} <span class="muted">— ${nb(x.top[0].points)} pts</span></div>` : ''}</div>`; };
+  const C = D.challenges.slice().sort((a, b) => ((b.conseiller && b.conseiller.moi) || (b.magasin && b.magasin.moi) ? 1 : 0) - ((a.conseiller && a.conseiller.moi) || (a.magasin && a.magasin.moi) ? 1 : 0) || a.fin - b.fin);
+  const avec = C.filter(c => (c.conseiller && c.conseiller.moi) || (c.magasin && c.magasin.moi)), sans = C.filter(c => !avec.includes(c));
+  const pill = c => { const left = Math.max(0, Math.ceil((c.fin - now) / 86400)), col = left <= 3 ? '#f87171' : left <= 14 ? '#fbbf24' : '#4ade80';
+    return `<span style="font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:999px;background:${col}22;color:${col}">${left ? '⏳ ' + left + ' j' : 'terminé'}</span>`; };
+  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">Relevé ${esc(frDT(V.last_ok))}${V.error ? ' · ⚠️ ' + esc(V.error) : ''}</div>` +
+    avec.map(c => { const col = chalCol(c.titre);
+      return `<div style="margin-top:14px;padding:14px;border-radius:18px;background:rgba(255,255,255,.025);border:1px solid var(--line);border-top:4px solid ${col}">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:${col}26;color:${col};font-size:1.2rem"><i class="mdi ${chalIco(c.titre)}"></i></span>
+          <div style="flex:1;min-width:180px"><div style="font-weight:700">${esc(c.titre.replace(/^\d{4} \d{2} /, ''))}</div><div class="muted" style="font-size:.74rem">du ${ep(c.debut)} au ${ep(c.fin)}${c.maj ? ' · actualisé le ' + ep(c.maj) : ''}</div></div>${pill(c)}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:12px">${bloc('mdi-account-star', 'Toi · classement national', c.conseiller, '#c084fc')}${bloc('mdi-storefront-outline', 'G587 Guérande · magasins', c.magasin, '#38bdf8')}</div></div>`; }).join('') +
+    (sans.length ? `<div class="grp" style="margin-top:16px">Autres challenges en cours · pas encore de classement</div><div style="display:flex;flex-wrap:wrap;gap:8px">${sans.map(c => { const col = chalCol(c.titre);
+      return `<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:${col}14;border:1px solid ${col}44"><i class="mdi ${chalIco(c.titre)}" style="color:${col}"></i><span style="font-size:.84rem;font-weight:600">${esc(c.titre.replace(/^\d{4} \d{2} /, ''))}</span><span class="muted" style="font-size:.72rem">→ ${ep(c.fin)}</span>${pill(c)}</div>`; }).join('')}</div>` : '');
+  document.getElementById('vgfil').innerHTML = '<h2><i class="mdi mdi-newspaper-variant-outline"></i>Fil d’info</h2>' + ((D.fil || []).map((f, i) => { const long = f.texte.length > 260;
+    return `<div style="margin-top:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.03);border-left:4px solid ${['#c084fc', '#38bdf8', '#fbbf24', '#34d399', '#f472b6'][i % 5]}">
+      <span style="font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07)"><i class="mdi mdi-calendar"></i> ${esc(f.date)}</span>
+      <div style="font-size:.88rem;white-space:pre-wrap;margin-top:8px;line-height:1.45">${esc(long ? f.texte.slice(0, 260) + '…' : f.texte)}</div>
+      ${long ? `<span class="muted" style="font-size:.75rem;cursor:pointer;text-decoration:underline" onclick="this.previousElementSibling.textContent=${JSON.stringify(f.texte).replace(/"/g, '&quot;')};this.remove()">Lire la suite</span>` : ''}</div>`; }).join('') || '<div class="muted">Rien.</div>');
 }
 function tachesCard(){
   const T = W.taches || [], el = document.getElementById('taches');
