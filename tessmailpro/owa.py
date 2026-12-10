@@ -1050,6 +1050,17 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                 wp.wait_for_timeout(8000)
             elif st.startswith("attendre:"):
                 wp.wait_for_timeout(int(st[9:]) * 1000)
+            elif st.startswith("lien:"):
+                t = st[5:].strip()
+                href = wp.evaluate(r"""t => { const n = x => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    for (const f of [document, ...[...document.querySelectorAll('iframe')].map(i => { try { return i.contentDocument; } catch (e) { return null; } }).filter(Boolean)]) {
+                      const a = [...f.querySelectorAll('a[href]')].find(a => n(a.innerText) === n(t)) || [...f.querySelectorAll('a[href]')].find(a => n(a.innerText).includes(n(t)));
+                      if (a) return a.href; }
+                    return null; }""", t)
+                if not href:
+                    raise RuntimeError("lien introuvable : " + t)
+                wp.goto(href, wait_until="domcontentloaded", timeout=120000)
+                wp.wait_for_timeout(8000)
             elif st.startswith("clicxy:"):
                 x, y = [float(v) for v in st[7:].split(",")]
                 wp.mouse.click(x, y)
