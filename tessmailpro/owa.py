@@ -675,12 +675,21 @@ def teams_send(page, email, message):
     # 2) sinon lien direct vers une conversation avec cette personne
     if not opened:
         tp.goto(TEAMS_URL + "l/chat/0/0?users=" + email, wait_until="domcontentloaded", timeout=90000)
-        web_btn = tp.locator("button, a").filter(has_text=re.compile(r"application web|ce navigateur|web app|this browser", re.I))
         editor = tp.locator('[role=textbox][contenteditable=true]')
+        js = r"""() => { const re = /application web|ce navigateur|web app|this browser/i;
+            const el = document.querySelector('#openTeamsClientInBrowser') || [...document.querySelectorAll('button, a, [role=button]')].find(e => re.test(e.textContent || ''));
+            if (el) { el.click(); return true; } return false; }"""
         for _ in range(30):   # page intermédiaire « Gardez le contact… » : on choisit l'application web
-            if web_btn.count():
-                web_btn.first.click()
-                tp.wait_for_timeout(8000)
+            clicked = False
+            for fr in tp.frames:
+                try:
+                    if fr.evaluate(js):
+                        clicked = True
+                        break
+                except Exception:
+                    pass
+            if clicked:
+                tp.wait_for_timeout(10000)
                 break
             if editor.count():
                 break
