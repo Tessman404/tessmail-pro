@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.18.8"
+VERSION = "0.18.9"
 
 
 def _options():
@@ -674,12 +674,19 @@ def mark_read(mid):
     return {"ok": True}
 
 
-def set_ctl(mois, traite):
+def set_ctl(mois, traite, resolu=None, note=""):
+    """traite : mail envoyé à la paie ; resolu : réponse reçue, dossier clos (avec une note)."""
     with LOCK:
         d = load()
         for c in d["controles"]:
             if c.get("mois") == mois:
-                c["traite"] = now_s() if traite else None
+                if resolu is None:
+                    c["traite"] = now_s() if traite else None
+                else:
+                    c["resolu"] = now_s() if resolu else None
+                    c["note"] = (note or "")[:400] if resolu else ""
+                    if resolu and not c.get("traite"):
+                        c["traite"] = now_s()
         save(d)
     return {"ok": True}
 
@@ -1341,7 +1348,7 @@ class PageHandler(BaseHTTPRequestHandler):
             elif p == "/api/markread":
                 return self._send(200, mark_read(str(b.get("id", ""))))
             elif p == "/api/ctl":
-                return self._send(200, set_ctl(str(b.get("mois", "")), bool(b.get("traite"))))
+                return self._send(200, set_ctl(str(b.get("mois", "")), bool(b.get("traite")), b.get("resolu"), str(b.get("note", ""))))
             elif p == "/api/prevenu":
                 return self._send(200, set_prevenu(str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
             elif p == "/api/vu":

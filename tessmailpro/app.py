@@ -192,7 +192,7 @@ def make_handler(ctx):
                 if p == "/api/markread":
                     return self._send(200, ctx["markread"](str(b.get("id", ""))))
                 if p == "/api/ctl":
-                    return self._send(200, ctx["ctl"](str(b.get("mois", "")), bool(b.get("traite"))))
+                    return self._send(200, ctx["ctl"](str(b.get("mois", "")), bool(b.get("traite")), b.get("resolu"), str(b.get("note", ""))))
                 if p == "/api/prevenu":
                     return self._send(200, ctx["prevenu"](str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
                 if p == "/api/vu":
