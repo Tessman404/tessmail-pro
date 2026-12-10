@@ -642,10 +642,10 @@ function focusCard(){
   const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus · Business Live du mois</h2>
     <button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans 3 minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>`;
   if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : le mini PC le fait chaque soir du mardi au samedi après 21 h.'}</div>`; return; }
-  const pct = c => /^Tx/.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');
+  const pct = c => /^Tx/.test(c) && !/^Tx A\./.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');
   const M = D.magasin, n = D.nb_magasins, C = D.colonnes;
   const rk = r => r == null ? '' : `<span style="color:${r <= n / 4 ? '#4ade80' : r <= n / 2 ? '#fbbf24' : '#f87171'}">${r}<sup>e</sup>/${n}</span>`;
-  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">${esc(M.nom)} · données du ${esc(D.maj || '')} · relevé ${esc(frDT(F.last_ok))}${F.error ? ' · ⚠️ ' + esc(F.error) : ''}</div>
+  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">${esc(M.nom)} · du 1er du mois à aujourd’hui · relevé ${esc(frDT(F.last_ok))}${F.error ? ' · ⚠️ ' + esc(F.error) : ''}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px">${C.map((c, i) => `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04)">
       <div class="muted" style="font-size:.74rem">${esc(c)}</div><div style="font-size:1.25rem;font-weight:700">${f(c, M.valeurs[i])}</div>
       <div style="font-size:.74rem">${rk(M.rangs[i])}</div><div class="muted" style="font-size:.68rem">moy. magasin : ${D.total && D.total[i] != null ? (pct(c) || /Mobile du mois|Tx A/.test(c) ? f(c, D.total[i]) : f(c, D.total[i] / n)) : '–'}</div></div>`).join('')}</div>
@@ -662,7 +662,7 @@ function vgCard(){
     <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04)">
       <div style="font-size:.82rem" class="muted"><i class="mdi ${ico}"></i> ${lab}</div>
       ${x.moi ? `<div style="font-size:1.05rem;margin-top:2px"><b>${nb(x.moi.rang)}<sup>e</sup></b> sur ${nb(x.total)} · <b>${nb(x.moi.points)} pts</b>${x.moi.pct != null ? ` <span class="muted">(${x.moi.pct} % du 1er)</span>` : ''}${x.moi.prog ? ` <span style="color:${x.moi.prog > 0 ? '#4ade80' : '#f87171'}">${x.moi.prog > 0 ? '▲' : '▼'} ${Math.abs(x.moi.prog)}</span>` : ''}</div>
-        ${(x.moi.semaines || []).length ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.moi.semaines.map(w => `${esc(w.libelle)} : ${nb(w.points)}`).join(' · ')}</div>` : ''}`
+        ${(x.moi.semaines || []).length ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.moi.semaines.filter((w, i, a) => !/total/i.test(w.libelle) && a.findIndex(y => y.libelle === w.libelle) === i).map(w => `${esc(w.libelle)} : ${nb(w.points)}`).join(' · ')}</div>` : ''}`
       : `<div class="muted">${x.note ? esc(x.note) : mag ? 'G587 introuvable dans ce classement' : 'Tu n’es pas dans ce classement'}</div>`}
       ${(x.top || []).length ? `<div class="muted" style="font-size:.74rem;margin-top:3px">🥇 ${esc(x.top[0].nom)}${x.top[0].lieu ? ' (' + esc(x.top[0].lieu) + ')' : ''} : ${nb(x.top[0].points)} pts</div>` : ''}
     </div>`;
