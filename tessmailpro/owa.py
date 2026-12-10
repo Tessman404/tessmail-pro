@@ -888,7 +888,17 @@ VG_CLASS_JS = r"""(L => { const P = d => ({rang: d.rang, points: d.points, pct: 
   const me = L.find(d => new RegExp(MATCH, 'i').test((d.idEntite || '') + ' ' + (d.idPere || '')));
   return {total: (L[0] || {}).rangMaxClassement || L.length, date: (d.content || {}).dateResultat,
     top: L.slice(0, 3).map(d => ({rang: d.rang, points: d.points, nom: (MAGA ? (d.infosPere || {}).libelle || '' : nom(d)).trim(), lieu: MAGA ? '' : (d.infosPere || {}).libelle || ''})),
-    moi: me ? Object.assign(P(me), {lieu: (me.infosPere || {}).libelle || ''}) : null}; })((d.content && d.content.classement) || [])"""
+    moi: me ? Object.assign(P(me), {lieu: (me.infosPere || {}).libelle || ''}) : null,
+    equipe: MAGA ? [] : L.filter(d => d.idPere === 'vg_G' + MAG).map(d => ({nom: nom(d).trim(), rang: d.rang, points: d.points}))}; })((d.content && d.content.classement) || [])"""
+
+VG_MULTI_JS = r"""(C => { const A = (C.classements || []).concat(C.classementsEntite || []), seen = {}, U = [];
+  A.forEach(e => { if (!seen[e.idEntite]) { seen[e.idEntite] = 1; U.push(e); } });
+  const me = U.find(e => new RegExp(MATCH, 'i').test(e.idEntite || ''));
+  const L = C.classements || [];
+  return {total: (A[0] || {}).rangMaxClassement || L.length, date: C.dateResultat, euros: EUROS,
+    top: L.slice(0, 3).map(e => ({rang: e.rang, points: e.pointsCritere, nom: (e.libelleEntite || '').trim(), lieu: MAGA ? '' : e.libellePere || ''})),
+    moi: me ? {rang: me.rang, points: me.pointsCritere, pct: me.pointsCriterePourcent, prog: me.progressionRang, eligible: me.estEligible, semaines: []} : null,
+    equipe: MAGA ? [] : U.filter(e => e.idPere === 'vg_G' + MAG).map(e => ({nom: (e.libelleEntite || '').trim(), rang: e.rang, points: e.pointsCritere})).sort((a, b) => a.rang - b.rang)}; })(d.content || {})"""
 
 
 def vg_collect(page, email, password, moi="tesson", magasin="587"):
@@ -922,7 +932,7 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
         try:
             suivis = get("rub=29&p=41&idChallenge=%d" % c["id"],
                          "d.content.map(s => ({id: s.idSuivi, lib: s.libelle, niv: s.libelleNiveauClassement || s.libelleNiveau || '', "
-                         "elig: !!s.estSuiviEligibilite, groupes: (s.groupes || []).map(g => ({id: g.idGroupe, lib: g.libelle}))}))")
+                         "elig: !!s.estSuiviEligibilite, type: s.idType, euros: !!s.estSuiviEnEuros, groupes: (s.groupes || []).map(g => ({id: g.idGroupe, lib: g.libelle}))}))")
         except Exception as ex:
             item["erreurs"].append("suivis : " + str(ex)[:120])
             out.append(item)
@@ -931,9 +941,27 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
             cands = [x for x in suivis if re.search(kind[:7], x["niv"], re.I)]
             cands.sort(key=lambda x: (x["elig"], len(x["groupes"])))
             match = moi if kind == "conseiller" else "\\." + magasin + "-|vg_G" + magasin + "\\b"
-            x = VG_CLASS_JS.replace("MATCH", json.dumps(match)).replace("MAGA", "true" if kind == "magasin" else "false")
+            x = VG_CLASS_JS.replace("MATCH", json.dumps(match)).replace("MAGA", "true" if kind == "magasin" else "false").replace("MAG)", json.dumps(magasin) + ")")
             for sv in cands:
                 found = None
+                if sv.get("type") == 3:   # suivi « multicritère » (gains en € ou points par critère)
+                    xm = VG_MULTI_JS.replace("MATCH", json.dumps(match)).replace("MAGA", "true" if kind == "magasin" else "false") \
+                        .replace("'vg_G' + MAG", "'vg_G' + " + json.dumps(magasin)).replace("EUROS", "true" if sv.get("euros") else "false")
+                    for g in (sv["groupes"] or [{"id": 0, "lib": ""}]):
+                        try:
+                            r = get("rub=29&p=45&idSuivi=%d&idGroupe=%d&limit=100&vueEntite=false" % (sv["id"], g["id"]), xm, 120000)
+                        except Exception as ex:
+                            if "groupe" not in str(ex).lower():
+                                item["erreurs"].append(kind + " : " + str(ex)[:120])
+                            continue
+                        if r.get("moi") or (not found and (r.get("top") or [])):
+                            found = dict(r, suivi=sv["lib"] + (" · " + g["lib"] if g.get("lib") else ""))
+                        if r.get("moi"):
+                            break
+                    if found and (found.get("moi") or found.get("equipe")):
+                        item[kind] = found
+                        break
+                    continue
                 for g in (sv["groupes"] or [{"id": 0, "lib": ""}]):
                     try:   # sonde légère : taille du classement
                         total = get("rub=29&p=60&idSuivi=%d&idGroupe=%d&limit=50&vueEntite=false" % (sv["id"], g["id"]),
@@ -965,20 +993,7 @@ def vg_collect(page, email, password, moi="tesson", magasin="587"):
                     if found.get("moi"):
                         break
         out.append(item)
-    # fil d'information (texte de la page)
-    fil = []
-    try:
-        vp.goto(VG_URL + "#/fil-info/", wait_until="domcontentloaded", timeout=90000)
-        vp.wait_for_timeout(7000)
-        txt = vp.inner_text("body")
-        parts = re.split(r"\n\s*(?:Community\s+MANAGER|[A-ZÉ][^\n]{2,40})\s*\n\s*Billet\s*\n?", txt)
-        for blk in re.findall(r"Billet\s+(\d{1,2} \w+ \d{4} à \d{1,2}:\d{2})\s*(.*?)(?=\n[^\n]*\n\s*Billet\s+\d|\Z)", txt, re.S)[:8]:
-            body = re.sub(r"\s*\d+\s+Like.*$", "", blk[1].strip(), flags=re.S)
-            body = re.sub(r"\n?(J'aime|Commenter)\s*", " ", body).strip()
-            fil.append({"date": blk[0], "texte": body[:900]})
-    except Exception as ex:
-        fil = [{"date": "", "texte": "Fil illisible : " + str(ex)[:100]}]
-    return {"challenges": out, "fil": fil}
+    return {"challenges": out}
 
 
 # ---------- exploration générique (Focus SAP, intranet…) ----------
