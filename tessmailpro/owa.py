@@ -1548,3 +1548,16 @@ def teams_images(page, nom, contient, prefixe="0_7"):
             continue
     _teams_neutral(tp)
     return {"images": out}
+
+
+def wa_debug(page):
+    wp = _wa_page(page)
+    wp.wait_for_timeout(3000)
+    os.makedirs(CAP_IMG_DIR, exist_ok=True)
+    wp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_8_1.png"))
+    return wp.evaluate("""() => { const p = document.querySelector('#pane-side'); if (!p) return {pane: false, body: document.body.innerText.slice(0, 400)};
+      const sel = ['[role="listitem"]', '[role="row"]', '[role="gridcell"]', '[data-testid="cell-frame-container"]', '[aria-label*="non lu"]', '[aria-label*="unread"]', 'span[aria-label]'];
+      const out = {pane: true}; sel.forEach(s => out[s] = p.querySelectorAll(s).length);
+      out.labels = [...p.querySelectorAll('span[aria-label]')].slice(0, 15).map(e => e.getAttribute('aria-label'));
+      out.rows = [...p.querySelectorAll('[role="listitem"], [role="row"]')].slice(0, 4).map(r => (r.innerText || '').slice(0, 120));
+      return out; }""")
