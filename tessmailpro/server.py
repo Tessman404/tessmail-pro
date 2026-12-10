@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.16.7"
+VERSION = "0.16.8"
 
 
 def _options():
@@ -129,6 +129,7 @@ def load():
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
     d.setdefault("teams", {"chats": [], "last_ok": "", "error": ""})
+    d.setdefault("briefs", [])      # briefs Apple de la semaine pour la Team Apple #GoOuest
     d.setdefault("focus", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Focus SAP (Business Live)
     d.setdefault("vg", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Ventes Gagnantes
     d.setdefault("capinfo", {"editions": [], "textes": {}, "resumes": {}, "periodes": [], "last_ok": "", "error": ""})
@@ -432,6 +433,35 @@ def teams_send(email, message):
     return {"ok": True}
 
 
+BRIEF_CHAT = "Team Apple"
+
+
+def brief_send(texte):
+    """Envoi du brief dans le groupe Team Apple #GoOuest : seulement depuis le bouton de l'appli (validation de Thomas)."""
+    texte = (texte or "").strip()
+    if not texte:
+        raise RuntimeError("Brief vide")
+    BROWSER.call(owa.teams_send_chat, BRIEF_CHAT, texte[:6000], timeout=240)
+    with LOCK:
+        d = load()
+        if d["briefs"]:
+            d["briefs"][0]["texte"] = texte
+            d["briefs"][0]["envoye"] = now_s()
+        save(d)
+    log("Brief Apple envoyé dans", BRIEF_CHAT)
+    return {"ok": True}
+
+
+def brief_save(texte):
+    with LOCK:
+        d = load()
+        if d["briefs"]:
+            d["briefs"][0]["texte"] = (texte or "")[:6000]
+            d["briefs"][0]["modifie"] = now_s()
+        save(d)
+    return {"ok": True}
+
+
 def set_vu(mid):
     with LOCK:
         d = load()
@@ -685,7 +715,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "briefs": d["briefs"][:4], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -779,6 +809,10 @@ TOOLS = [
     {"name": "teams_historique",
      "description": "Messages d'une conversation Teams (ex. « Apple Champion », « Team Apple ») depuis une date AAAA-MM-JJ, avec pièces jointes (Excel…) et images. Ouvre la conversation (marquée lue).",
      "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}, "depuis": {"type": "string"}}, "required": ["nom", "depuis"]}},
+    {"name": "enregistrer_brief",
+     "description": "Enregistre dans l'appli Travail le brouillon du brief Apple de la semaine pour la Team Apple #GoOuest. Thomas le relit, le modifie et l'envoie lui-même depuis l'appli. texte : le brief prêt à envoyer (emojis OK, lignes courtes) ; points_cles : 3 à 6 points clés pour Thomas ; sources : d'où viennent les infos.",
+     "inputSchema": {"type": "object", "properties": {"semaine": {"type": "string", "description": "Lundi de la semaine AAAA-MM-JJ"}, "texte": {"type": "string"},
+                     "points_cles": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": {"type": "string"}}}, "required": ["texte"]}},
     {"name": "focus",
      "description": "Chiffres Focus (SAP) Business Live du mois relevés par le mini PC : G587 Guérande (placements, acquisitions, MEV, terminaux, taux…), rangs parmi les magasins, total national et objectif. rafraichir: true pour relever maintenant.",
      "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
@@ -921,6 +955,16 @@ def tool_call(name, args):
             refresh_vg(force=True)
         with LOCK:
             return load()["vg"]
+    if name == "enregistrer_brief":
+        b = {"semaine": str(args.get("semaine") or "")[:10], "texte": str(args.get("texte") or "")[:6000],
+             "points_cles": [str(x)[:300] for x in (args.get("points_cles") or [])][:8],
+             "sources": [str(x)[:200] for x in (args.get("sources") or [])][:8], "cree": now_s(), "envoye": ""}
+        with LOCK:
+            d = load()
+            d["briefs"] = [b] + [x for x in d["briefs"] if x.get("semaine") != b["semaine"]][:7]
+            save(d)
+        notify("Brief Apple prêt", "Le brouillon du brief de la semaine est dans Tesswork, à relire et envoyer.")
+        return {"ok": True}
     if name == "teams_historique":
         return BROWSER.call(owa.teams_history, str(args.get("nom")), str(args.get("depuis"))[:10], timeout=300)
     if name == "focus":
@@ -1173,6 +1217,10 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, refresh("manuel"))
             elif p == "/api/vg-refresh":
                 return self._send(200, vg_refresh_bg())
+            elif p == "/api/brief-send":
+                return self._send(200, brief_send(str(b.get("texte", ""))))
+            elif p == "/api/brief-save":
+                return self._send(200, brief_save(str(b.get("texte", ""))))
             elif p == "/api/focus-refresh":
                 return self._send(200, focus_refresh_bg())
             else:
@@ -1187,7 +1235,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

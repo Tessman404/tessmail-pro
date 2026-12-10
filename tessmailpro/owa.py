@@ -1229,3 +1229,26 @@ def teams_history(page, nom, depuis):
             m["auteur"] = last
     _teams_neutral(tp)
     return [m for m in msgs if (m["heure"] or "")[:10] >= depuis]
+
+
+def teams_send_chat(page, nom, message):
+    """Envoie un message (plusieurs lignes) dans une conversation de groupe existante. Seulement après validation de Thomas."""
+    tp = _teams_page(page)
+    item = tp.locator("[role=treeitem][aria-level='2']", has_text=nom)
+    if not item.count():
+        raise RuntimeError("Conversation introuvable dans Teams : " + nom)
+    item.first.click()
+    box = tp.locator("[role=textbox][contenteditable=true]")
+    box.first.wait_for(timeout=60000)
+    box.first.click()
+    lines = message.split("\n")
+    for i, l in enumerate(lines):
+        if l:
+            tp.keyboard.insert_text(l)
+        if i < len(lines) - 1:
+            tp.keyboard.press("Shift+Enter")
+    tp.wait_for_timeout(800)
+    tp.keyboard.press("Enter")
+    tp.wait_for_timeout(3000)
+    _teams_neutral(tp)
+    return True

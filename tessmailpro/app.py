@@ -172,6 +172,10 @@ def make_handler(ctx):
             try:
                 if p == "/api/refresh":
                     return self._send(200, ctx["refresh"]("appli"))
+                if p == "/api/brief-send":
+                    return self._send(200, ctx["brief_send"](str(b.get("texte", ""))))
+                if p == "/api/brief-save":
+                    return self._send(200, ctx["brief_save"](str(b.get("texte", ""))))
                 if p == "/api/focus-refresh":
                     return self._send(200, ctx["focus_refresh"]())
                 if p == "/api/vg-refresh":

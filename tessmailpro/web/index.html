@@ -149,6 +149,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
     <a data-s="conges"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
+    <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="vg"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
     <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
@@ -191,6 +192,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
+  <section class="sec" id="s-brief"><div class="card" id="brief"></div></section>
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div><div class="card" style="margin-top:12px" id="vgfil"></div></section>
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
@@ -620,6 +622,21 @@ function capCard(){
         : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
       </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''} · les Cap Info de plus de 4 semaines sont effacés, sauf si une offre court encore.</div>`;
 }
+function briefCard(){
+  const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
+  const cur = document.getElementById('brieftxt'); if (cur && cur.dataset.dirty) return;
+  const head = '<h2><i class="mdi mdi-apple"></i>Brief Apple · Team Apple #GoOuest</h2>';
+  if (!b){ el.innerHTML = head + '<div class="muted">Le brouillon arrive chaque mardi matin : résultats de Fabien du lundi (groupe Apple Champion), infos Apple du Cap Info, chiffres Focus et Ventes Gagnantes. Tu le relis, tu le modifies et tu l’envoies d’ici.</div>'; return; }
+  el.innerHTML = head + `<div class="muted" style="font-size:.78rem">Semaine du ${esc(dfrl(b.semaine) || '')} · préparé ${esc(frDT(b.cree))}${b.envoye ? ' · <b style="color:#4ade80">envoyé ' + esc(frDT(b.envoye)) + '</b>' : ''}</div>
+    ${(b.points_cles || []).length ? `<div class="grp">Points clés</div>${b.points_cles.map(x => `<div style="font-size:.86rem">• ${esc(x)}</div>`).join('')}` : ''}
+    <div class="grp">Brief à envoyer (modifiable)</div>
+    <textarea id="brieftxt" oninput="this.dataset.dirty=1" style="width:100%;min-height:340px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.45">${esc(b.texte)}</textarea>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+      <button class="btn alt" onclick="api('brief-save',{texte:document.getElementById('brieftxt').value}).then(()=>this.innerHTML='✅ Enregistré')"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>
+      <button class="btn alt" onclick="navigator.clipboard.writeText(document.getElementById('brieftxt').value).then(()=>this.innerHTML='✅ Copié')"><i class="mdi mdi-content-copy"></i>Copier</button>
+      <button class="btn" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
+    ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
+}
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
   const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus · Business Live du mois</h2>
@@ -758,7 +775,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); briefCard();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
 /* écran de connexion */
