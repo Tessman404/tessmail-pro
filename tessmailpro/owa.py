@@ -1061,6 +1061,23 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                     raise RuntimeError("lien introuvable : " + t)
                 wp.goto(href, wait_until="domcontentloaded", timeout=120000)
                 wp.wait_for_timeout(8000)
+            elif st.startswith("ouvrir:"):   # clic qui ouvre un nouvel onglet : on le suit
+                x, y = [float(v) for v in st[7:].split(",")]
+                try:
+                    with wp.context.expect_page(timeout=20000) as info:
+                        wp.mouse.click(x, y)
+                    np_ = info.value
+                    np_.wait_for_load_state("domcontentloaded", timeout=120000)
+                    np_.on("response", on_resp)
+                    try:
+                        wp.close()
+                    except Exception:
+                        pass
+                    wp = np_
+                    _WEB["page"] = wp
+                except Exception:
+                    pass   # même onglet
+                wp.wait_for_timeout(8000)
             elif st.startswith("clicxy:"):
                 x, y = [float(v) for v in st[7:].split(",")]
                 wp.mouse.click(x, y)
@@ -1091,7 +1108,10 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                 out.append({"url": wp.url, "titre": wp.title(), "texte": txt[:12000], "capture": name})
         return {"pages": out, "reseau": net}
     finally:
-        wp.remove_listener("response", on_resp)
+        try:
+            wp.remove_listener("response", on_resp)
+        except Exception:
+            pass
 
 
 def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sap/bc/ina/service/v2/GetResponse"):
