@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.19.4"
+VERSION = "0.19.5"
 
 
 def _options():
@@ -116,7 +116,7 @@ def badge_count(d=None):
         n += sum(1 for m in d.get("mails", []) if m.get("non_lu") and m.get("id") not in d.get("vus", []) and not work.ignored(m))
     except Exception:
         pass
-    n += len(d.get("teams", {}).get("chats") or [])
+    n += sum(1 for c in (d.get("teams", {}).get("chats") or []) if c.get("non_lu"))
     n += sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
     return n
 
@@ -172,7 +172,7 @@ def push_after_refresh():
         save(d)
     if n > last:
         mails = sum(1 for m in d.get("mails", []) if m.get("non_lu") and m.get("id") not in d.get("vus", []) and not work.ignored(m))
-        tm = len(d.get("teams", {}).get("chats") or [])
+        tm = sum(1 for c in (d.get("teams", {}).get("chats") or []) if c.get("non_lu"))
         wa = sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
         parts = [x for x in ("%d mail%s" % (mails, "s" if mails > 1 else "") if mails else "",
                              "%d Teams" % tm if tm else "", "%d WhatsApp" % wa if wa else "") if x]
