@@ -119,6 +119,9 @@ def make_handler(ctx):
                 return self._static(p[1:], "image/png")
             if p == "/favicon.ico":
                 return self._static("favicon.ico", "image/x-icon")
+            if p == "/sw.js":
+                with open(os.path.join(BASE, "web", "sw.js"), encoding="utf-8") as f:
+                    return self._send(200, f.read(), "application/javascript; charset=utf-8", extra={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
             if p == "/manifest.json":
                 return self._send(200, MANIFEST, "application/manifest+json")
             if not self._session():
@@ -136,6 +139,8 @@ def make_handler(ctx):
                 return self._send(200, html, "text/html; charset=utf-8")
             if p == "/api/work":
                 return self._send(200, ctx["work_payload"](public=True))
+            if p == "/api/push-key":
+                return self._send(200, ctx["push_key"]())
             if p == "/api/team":
                 from urllib.parse import parse_qs
                 return self._send(200, ctx["team"]((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
@@ -172,6 +177,8 @@ def make_handler(ctx):
             try:
                 if p == "/api/refresh":
                     return self._send(200, ctx["refresh"]("appli"))
+                if p == "/api/push-sub":
+                    return self._send(200, ctx["push_sub"](b.get("sub")))
                 if p == "/api/wa-link":
                     return self._send(200, ctx["wa_link"]())
                 if p == "/api/brief-send":

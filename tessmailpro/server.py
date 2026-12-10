@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.18.4"
+VERSION = "0.18.5"
 
 
 def _options():
@@ -82,7 +82,105 @@ def now_s():
     return dt.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
+# ---------- pastille et notifications de l'appli (Web Push, iPhone 16.4+ avec l'appli sur l'écran d'accueil) ----------
+VAPID_FILE = os.path.join(DATA, "vapid.json")
+
+
+def vapid():
+    """Clés de l'appli pour les notifications (créées une fois, gardées sur le mini PC)."""
+    try:
+        with open(VAPID_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        pass
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    k = ec.generate_private_key(ec.SECP256R1())
+    pem = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    pub = k.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    v = {"private_pem": pem, "public": base64.urlsafe_b64encode(pub).decode().rstrip("=")}
+    with open(VAPID_FILE, "w") as f:
+        json.dump(v, f)
+    os.chmod(VAPID_FILE, 0o600)
+    return v
+
+
+def badge_count(d=None):
+    """Nombre affiché sur l'icône : mails importants non lus + Teams non lus + WhatsApp non lus."""
+    if d is None:
+        with LOCK:
+            d = load()
+    n = 0
+    try:
+        n += sum(1 for m in d.get("mails", []) if m.get("non_lu") and m.get("id") not in d.get("vus", []) and not work.ignored(m))
+    except Exception:
+        pass
+    n += len(d.get("teams", {}).get("chats") or [])
+    n += sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
+    return n
+
+
+def push(title, body, badge=None, sec="", tag="tesswork"):
+    with LOCK:
+        subs = list(load().get("push_subs", []))
+    if not subs:
+        return 0
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        return 0
+    v = vapid()
+    sent, dead = 0, []
+    for sub in subs:
+        try:
+            webpush(sub, json.dumps({"title": title, "body": body, "badge": badge_count() if badge is None else badge, "sec": sec, "tag": tag}),
+                    vapid_private_key=v["private_pem"], vapid_claims={"sub": "mailto:tesswork@tesswoods.fr"}, ttl=3600)
+            sent += 1
+        except WebPushException as e:
+            if getattr(e, "response", None) is not None and e.response.status_code in (404, 410):
+                dead.append(sub.get("endpoint"))
+            log("push :", str(e)[:150])
+        except Exception as e:
+            log("push :", str(e)[:150])
+    if dead:
+        with LOCK:
+            d = load()
+            d["push_subs"] = [x for x in d.get("push_subs", []) if x.get("endpoint") not in dead]
+            save(d)
+    return sent
+
+
+def push_sub(sub):
+    if not isinstance(sub, dict) or not str(sub.get("endpoint", "")).startswith("https://"):
+        return {"ok": False, "error": "Abonnement invalide"}
+    with LOCK:
+        d = load()
+        L = [x for x in d.get("push_subs", []) if x.get("endpoint") != sub["endpoint"]]
+        d["push_subs"] = (L + [sub])[-5:]
+        save(d)
+    push("Notifications activées ✅", "Tu verras la pastille sur l'icône Travail quand il y a du nouveau.", tag="test")
+    return {"ok": True}
+
+
+def push_after_refresh():
+    """Après un relevé : notification seulement s'il y a plus de nouveautés qu'avant."""
+    with LOCK:
+        d = load()
+        n, last = badge_count(d), int(d.get("badge_last") or 0)
+        d["badge_last"] = n
+        save(d)
+    if n > last:
+        mails = sum(1 for m in d.get("mails", []) if m.get("non_lu") and m.get("id") not in d.get("vus", []) and not work.ignored(m))
+        tm = len(d.get("teams", {}).get("chats") or [])
+        wa = sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
+        parts = [x for x in ("%d mail%s" % (mails, "s" if mails > 1 else "") if mails else "",
+                             "%d Teams" % tm if tm else "", "%d WhatsApp" % wa if wa else "") if x]
+        push("Du nouveau dans Travail", " · ".join(parts) + " non lus", badge=n, sec="accueil", tag="releve")
+
+
 def notify(title, msg):
+    push(title, msg)
     log("Notification :", msg)
     if not NOTIFY or not HA_TOKEN:
         return
@@ -187,6 +285,10 @@ def refresh(reason="programmé"):
     refresh_agenda()
     refresh_teams()
     refresh_whatsapp()
+    try:
+        push_after_refresh()
+    except Exception as e:
+        log("pastille :", e)
     refresh_capinfo()
     refresh_vg()
     refresh_focus()
@@ -749,7 +851,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -1281,7 +1383,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

@@ -176,6 +176,10 @@ input,select,textarea{font-size:16px!important}
   <div id="moresheet" onclick="if(event.target===this)moreClose()"><div class="sheet"><div class="grab"></div><div id="moregrid"></div></div></div>
 
   <section class="sec on" id="s-accueil">
+    <div class="card" id="pushcard" style="display:none;margin-bottom:12px;border-color:#c084fc66;background:linear-gradient(135deg,#c084fc22,transparent)">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:1.6rem">🔔</span>
+        <div style="flex:1;min-width:200px"><b>Pastille et notifications</b><div class="muted" style="font-size:.82rem">Une bulle rouge sur l’icône Travail quand tu as des mails, Teams ou WhatsApp non lus.</div></div>
+        <button class="btn" onclick="pushEnable(this)"><i class="mdi mdi-bell-ring-outline"></i>Activer</button></div></div>
     <div class="grid3">
       <div class="card shift" id="today"></div>
       <div class="card shift" id="tomorrow"></div>
@@ -858,7 +862,32 @@ async function load(){
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
   weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); briefCard(); waCard();
+  pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
+}
+/* pastille de l'icône et notifications (appli installée sur l'écran d'accueil de l'iPhone) */
+const STANDALONE = window.TW_APP && (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+if (window.TW_APP && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.show) show(e.data.show); });
+if (location.hash.length > 1) setTimeout(() => show(location.hash.slice(1)), 500);
+function pushUI(){
+  try { if (navigator.setAppBadge) (W.badge ? navigator.setAppBadge(W.badge) : navigator.clearAppBadge()); } catch (e) {}
+  const c = document.getElementById('pushcard'); if (!c) return;
+  const can = window.TW_APP && 'PushManager' in window && 'Notification' in window;
+  c.style.display = can && (Notification.permission !== 'granted' || !W.push_actif) ? '' : 'none';
+  if (window.TW_APP && !STANDALONE && /iPhone|iPad/.test(navigator.userAgent)) { c.style.display = ''; c.querySelector('.muted').innerHTML = 'Sur iPhone, ajoute d’abord l’appli à l’écran d’accueil : bouton Partager → « Sur l’écran d’accueil », puis ouvre-la depuis l’icône et reviens ici.'; c.querySelector('button').style.display = 'none'; }
+}
+async function pushEnable(b){
+  b.disabled = true;
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Notifications refusées : Réglages → Notifications → Travail pour les autoriser.');
+    const reg = await navigator.serviceWorker.ready, k = (await fetch('/api/push-key').then(r => r.json())).key;
+    const raw = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)), key = new Uint8Array([...raw].map(c => c.charCodeAt(0)));
+    let sub = await reg.pushManager.getSubscription(); if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+    const r = await api('push-sub', {sub: sub.toJSON()}); if (r && r.ok === false) throw new Error(r.error);
+    b.innerHTML = '✅ Activé'; W.push_actif = true; setTimeout(pushUI, 1500);
+  } catch (e) { b.disabled = false; alert(e.message || e); }
 }
 /* écran de connexion */
 function refreshShot(){ const i = document.getElementById('screen'); if (i.offsetParent) i.src = B + '/api/screen?t=' + Date.now(); }
