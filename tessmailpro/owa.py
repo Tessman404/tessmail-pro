@@ -1433,6 +1433,8 @@ def focus_tuiles(page, ident):
                 clip["height"] = dy * 0.45
             tile = tempfile.mktemp(suffix=".png")
             wp.screenshot(path=tile, clip=clip)
+            brut1 = " ".join(_tess(tile, "6").split())   # lecture normale : le grand pourcentage R/O
+            ro1 = re.search(r"(-?\d{1,4}[.,]\d)\s?%", brut1)
             try:   # agrandissement ×3 + contraste : les petits libellés gris (RAF, Réel, Tx) deviennent lisibles
                 from PIL import Image, ImageOps
                 im = ImageOps.grayscale(Image.open(tile))
@@ -1458,7 +1460,7 @@ def focus_tuiles(page, ident):
                 taux = ["Taux", rest[2]]
             else:
                 taux = [tx.group(1).strip(), tx.group(2).strip()] if tx else None
-            out[name] = {"ro": _num(ro.group(1)) if ro else None, "raf": rafv, "reel": reelv,
+            out[name] = {"ro": _num(ro1.group(1)) if ro1 else (_num(ro.group(1)) if ro and not tx else None), "raf": rafv, "reel": reelv,
                          "taux": taux, "brut": flat[:200]}
         os.remove(full)
         return {"tuiles": out, "ordre": [n for n in FOCUS_TUILES if n in out]}
