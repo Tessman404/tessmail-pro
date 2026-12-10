@@ -404,7 +404,7 @@ async function ctlResolu(mois, on = true){
   salaireCard();
 }
 async function ctl(mois, traite){ await api('ctl', {mois, traite}); const c = (W.salaire.controles || []).find(x => x.mois === mois); if (c) c.traite = traite ? new Date().toISOString().slice(0, 16).replace('T', ' ') : null; salaireCard(); }
-async function vu(id, b){ b.disabled = true; W.resume.prioritaires = W.resume.prioritaires.filter(p => p.id !== id); const m = W.mails.find(x => x.id === id); if (m){ m.vu = true; m.non_lu = false; } digestCard(); kpis(); renderList(); lancementCard(); api('vu', {id}); }
+async function vu(id, b){ if (b) b.disabled = true; W.resume.prioritaires = W.resume.prioritaires.filter(p => p.id !== id); const m = W.mails.find(x => x.id === id); if (m){ m.vu = true; m.non_lu = false; } digestCard(); kpis(); renderList(); lancementCard(); await api('vu', {id}); load(); }
 async function later(id, on){ await api('later', {id, on}); const m = W.mails.find(x => x.id === id); if (m) m.plus_tard = on ? 'maintenant' : null; renderList(); kpis(); digestCard(); }
 function setF(f){ filter = f; renderList(); }
 function toggleMail(id){ opened = opened === id ? null : id; renderList(); }

@@ -130,13 +130,16 @@ def digest(mails):
     today = now.date()
     def is_today(m):
         return m["iso"][:10] == today.isoformat()
-    t = [m for m in mails if is_today(m)]
-    unread = [m for m in mails if m.get("non_lu")]
+    t_all = [m for m in mails if is_today(m)]
+    t = [m for m in t_all if not m.get("vu") and m.get("non_lu")]   # déjà lus (ici ou dans Outlook) : traités
+    unread = [m for m in mails if m.get("non_lu") and not m.get("vu")]
     prio = [m for m in mails if m["prio"] and not m.get("vu") and (m.get("non_lu") or is_today(m))][:5]
-    actions = [m for m in mails if m["action"] and m.get("non_lu") and m["cat"] in ("equipe", "clients", "formation")][:5]
+    actions = [m for m in mails if m["action"] and m.get("non_lu") and not m.get("vu") and m["cat"] in ("equipe", "clients", "formation")][:5]
     parts = []
     if t:
-        parts.append(f"{len(t)} mail{'s' if len(t) > 1 else ''} aujourd'hui")
+        parts.append(f"{len(t)} mail{'s' if len(t) > 1 else ''} à voir aujourd'hui")
+    elif t_all:
+        parts.append(f"Tout est traité pour aujourd'hui ✅ ({len(t_all)} mail{'s' if len(t_all) > 1 else ''} reçu{'s' if len(t_all) > 1 else ''})")
     else:
         parts.append("Aucun nouveau mail aujourd'hui")
     if unread:
