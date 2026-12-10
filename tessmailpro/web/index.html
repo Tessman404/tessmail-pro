@@ -591,6 +591,15 @@ function lancementCard(){
 const BRAND = {apple:'#e5e7eb', samsung:'#60a5fa', google:'#34d399', fsm:'#fbbf24', accessoires:'#f472b6', orange:'#fb923c', pro:'#a78bfa', divertissement:'#f87171', reconditionné:'#86efac'};
 const brandCol = b => BRAND[(b || '').toLowerCase()] || '#94a3b8';
 let capF = 'all', capOpen = null, capG = null;
+function dateChip(debut, fin, big){
+  const today = iso(new Date()), j = k => Math.round((new Date(k + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
+  let c = '#4ade80', etat = 'en cours';
+  if (debut && debut > today){ c = '#60a5fa'; const n = j(debut); etat = n === 1 ? 'commence demain' : 'commence dans ' + n + ' j'; }
+  else if (fin){ const n = j(fin); if (n < 0){ c = '#94a3b8'; etat = 'terminé'; } else if (n === 0){ c = '#f87171'; etat = 'dernier jour !'; } else if (n <= 3){ c = '#f87171'; etat = 'encore ' + n + ' j'; } else if (n <= 7){ c = '#fbbf24'; etat = 'encore ' + n + ' j'; } else etat = 'encore ' + n + ' j'; }
+  else etat = 'fin non précisée';
+  const per = debut && fin ? `du <b>${dfr(debut)}</b> au <b>${dfr(fin)}</b>` : fin ? `jusqu’au <b>${dfr(fin)}</b>` : debut ? `à partir du <b>${dfr(debut)}</b>` : '';
+  return `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin:${big ? '6px 0' : '3px 0'};padding:${big ? '5px 12px' : '3px 10px'};border-radius:999px;background:${c}22;border:1px solid ${c}66;color:${c};font-size:${big ? '.88rem' : '.78rem'}"><i class="mdi mdi-calendar-range"></i>${per ? `<span style="color:var(--txt, #fff)">${per}</span>` : ''}<span style="font-weight:700">${etat}</span></span>`;
+}
 function dfrl(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}/${y}`; }
 function dfr(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}`; }
 let capT = null;
@@ -617,7 +626,7 @@ function capCard(){
   // gros titres (éditions récentes)
   const TT = []; (C.editions || []).forEach(x => ((x.resume && x.resume.titres) || []).forEach(t => TT.push(Object.assign({date: x.date}, t))));
   document.getElementById('captitres').innerHTML = '<h2><i class="mdi mdi-bullhorn-outline"></i>Gros titres</h2>' + (TT.length ? TT.filter(t => (!t.fin || t.fin >= today) && (capF === 'all' || t.marque === capF)).slice(0, 25).map(t => `<div class="todo" style="cursor:default;padding:7px 0;border-bottom:1px solid var(--line)">
-      <span class="dot" style="background:${brandCol(t.marque)};margin-top:6px"></span><span><b>${esc(t.titre)}</b>${t.marque ? ` <span class="tag" style="background:${brandCol(t.marque)}33;color:${brandCol(t.marque)}">${esc(t.marque)}</span>` : ''} <span class="muted" style="font-size:.72rem">${esc(t.date)}</span>${t.offre || t.fin ? `<br><span style="font-size:.78rem;font-weight:600;color:${t.fin ? (t.fin < today ? '#f87171' : '#fbbf24') : '#94a3b8'}"><i class="mdi mdi-calendar-end"></i> ${t.fin ? (t.fin < today ? 'Terminé le ' : 'Jusqu’au ') + dfr(t.fin) : 'Date de fin non précisée dans le Cap Info'}</span>` : ''}${t.detail ? `<br><span style="font-size:.84rem">${esc(t.detail)}</span>` : ''}${(t.images || []).map(capImg).join('')}</span></div>`).join('') : '<div class="muted">Pas encore de gros titres : ils arrivent avec le prochain résumé.</div>');
+      <span class="dot" style="background:${brandCol(t.marque)};margin-top:6px"></span><span><b>${esc(t.titre)}</b>${t.marque ? ` <span class="tag" style="background:${brandCol(t.marque)}33;color:${brandCol(t.marque)}">${esc(t.marque)}</span>` : ''} <span class="muted" style="font-size:.72rem">${esc(t.date)}</span>${t.offre || t.fin ? `<br>${dateChip(t.debut, t.fin)}` : ''}${t.detail ? `<br><span style="font-size:.84rem">${esc(t.detail)}</span>` : ''}${(t.images || []).map(capImg).join('')}</span></div>`).join('') : '<div class="muted">Pas encore de gros titres : ils arrivent avec le prochain résumé.</div>');
   const P = C.periodes.filter(p => !p.fin || p.fin >= today);
   const brands = [...new Set(P.map(p => p.marque))].sort((a, b) => (a === 'Apple' ? -1 : b === 'Apple' ? 1 : a.localeCompare(b)));
   if (capF !== 'all' && !brands.includes(capF)) capF = 'all';
@@ -629,11 +638,10 @@ function capCard(){
   for (let w = 0; w <= 6; w++){ const d = new Date(t0); d.setDate(d.getDate() + w * 7); g += `<span class="muted" style="position:absolute;top:0;left:${w / 6 * 100}%;font-size:.65rem;transform:translateX(${w === 6 ? '-100%' : w ? '-50%' : '0'})">${d.getDate()}/${d.getMonth() + 1}</span>`; }
   g += L.filter(p => p.debut || p.fin).slice(0, 25).map((p, i) => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100, k = p.marque + '|' + p.operation, o = capG === k;
     const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null, before = p.debut && p.debut > today ? Math.round((new Date(p.debut + 'T00:00') - t0) / 864e5) : null;
-    return `<div style="position:relative;height:22px;margin:4px 0;background:rgba(255,255,255,.03);border-radius:6px;cursor:pointer" onclick='capG = ${o ? 'null' : JSON.stringify(k).replace(/'/g, "&#39;")}; capCard()'><div style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}${o ? '' : 'cc'};color:#0d0a17;font-size:.7rem;font-weight:600;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${o ? 'outline:2px solid #fff' : ''}">${esc(p.marque)} · ${esc(p.operation)}</div>${p.fin ? '' : '<span class="muted" style="position:absolute;right:4px;top:3px;font-size:.65rem">fin ?</span>'}</div>` +
+    return `<div style="position:relative;height:22px;margin:4px 0;background:rgba(255,255,255,.03);border-radius:6px;cursor:pointer" onclick='capG = ${o ? 'null' : JSON.stringify(k).replace(/'/g, "&#39;")}; capCard()'><div style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}${o ? '' : 'cc'};color:#0d0a17;font-size:.7rem;font-weight:600;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${o ? 'outline:2px solid #fff' : ''}">${esc(p.marque)} · ${esc(p.operation)}${p.fin ? ' <span style="opacity:.75">→ ' + dfr(p.fin) + '</span>' : ''}</div>${p.fin ? '' : '<span class="muted" style="position:absolute;right:4px;top:3px;font-size:.65rem">fin ?</span>'}</div>` +
       (o ? `<div style="margin:2px 0 10px;padding:10px 12px;border-radius:10px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}14;font-size:.86rem">
         <b>${esc(p.marque)} · ${esc(p.operation)}</b><br>
-        <i class="mdi mdi-calendar-range"></i> ${p.debut ? 'Du <b>' + dfrl(p.debut) + '</b>' : 'Déjà en cours'} ${p.fin ? 'au <b>' + dfrl(p.fin) + '</b> inclus' : '— date de fin non précisée dans le Cap Info'}
-        ${before != null ? ` · commence dans ${before} jour${before > 1 ? 's' : ''}` : left != null && left >= 0 ? ` · encore ${left} jour${left > 1 ? 's' : ''}` : ''}
+        <div>${dateChip(p.debut, p.fin, true)}</div>
         ${p.details ? `<div style="margin-top:4px">${esc(p.details)}</div>` : ''}${p.mecanique ? `<div style="margin-top:4px"><b>Mécanique :</b> ${esc(p.mecanique)}</div>` : ''}</div>` : ''); }).join('') + '</div>';
   document.getElementById('capgantt').innerHTML = L.some(p => p.debut || p.fin) ? g : '<div class="muted">Aucune offre datée.</div>';
   const enCours = L.filter(p => !p.debut || p.debut <= today), avenir = L.filter(p => p.debut && p.debut > today);
@@ -641,7 +649,7 @@ function capCard(){
   const row = p => { const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null;
     return `<div style="padding:10px 12px;margin-top:8px;border-radius:12px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}12">
       <span class="tag" style="background:${brandCol(p.marque)}33;color:${brandCol(p.marque)}">${esc(p.marque)}</span> <b>${esc(p.operation)}</b>
-      <span class="muted" style="display:block;font-size:.8rem">${p.debut ? 'du ' + dfr(p.debut) : ''}${p.fin ? ' au ' + dfr(p.fin) : ''}${left != null && left >= 0 && (!p.debut || p.debut <= today) ? ` · encore ${left} jour${left > 1 ? 's' : ''}` : ''}</span>
+      <div>${dateChip(p.debut, p.fin)}</div>
       ${p.details ? `<div style="font-size:.85rem;margin-top:4px">${esc(p.details)}</div>` : ''}
       ${blk('Mécanique', p.mecanique, 'mdi-cog-outline')}${blk('Ventes associées', p.concomitances, 'mdi-link-variant')}${blk('Exemple', p.exemples, 'mdi-calculator-variant-outline')}
       ${(p.images || []).map(capImg).join('')}</div>`; };
