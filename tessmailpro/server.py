@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.19.7"
+VERSION = "0.19.8"
 
 
 def _options():
@@ -134,8 +134,13 @@ def push(title, body, badge=None, sec="", tag="tesswork"):
     sent, dead = 0, []
     for sub in subs:
         try:
+            pem = os.path.join(DATA, "vapid_private.pem")
+            if not os.path.exists(pem):
+                with open(pem, "w") as fh:
+                    fh.write(v["private_pem"])
+                os.chmod(pem, 0o600)
             webpush(sub, json.dumps({"title": title, "body": body, "badge": badge_count() if badge is None else badge, "sec": sec, "tag": tag}),
-                    vapid_private_key=v["private_pem"], vapid_claims={"sub": "mailto:tesswork@tesswoods.fr"}, ttl=3600)
+                    vapid_private_key=pem, vapid_claims={"sub": "mailto:tesswork@tesswoods.fr"}, ttl=3600)
             sent += 1
         except WebPushException as e:
             if getattr(e, "response", None) is not None and e.response.status_code in (404, 410):
@@ -565,7 +570,12 @@ def teams_send(email, message):
         raise RuntimeError("Destinataire non autorisé (adresses @orange-store.com seulement)")
     if not (message or "").strip():
         raise RuntimeError("Message vide")
-    BROWSER.call(owa.teams_send, email, message[:2000], timeout=180)
+    log("Teams : envoi demandé à", email)
+    try:
+        BROWSER.call(owa.teams_send, email, message[:2000], timeout=240)
+    except Exception as e:
+        log("Teams : envoi échoué à", email, ":", e)
+        raise
     log("Teams : message envoyé à", email)
     return {"ok": True}
 

@@ -656,17 +656,47 @@ def teams_read(page, nom):
 
 
 def teams_send(page, email, message):
-    """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli)."""
+    """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli).
+    Vérifie que le message apparaît bien dans la conversation, sinon lève une erreur."""
     tp = _teams_page(page)
     tp.goto(TEAMS_URL + "l/chat/0/0?users=" + email, wait_until="domcontentloaded", timeout=90000)
-    box = tp.locator("[role=textbox][contenteditable=true]")
+    tp.wait_for_timeout(6000)
+    box = tp.locator('[data-tid="ckeditor"][contenteditable=true], [role=textbox][contenteditable=true][aria-label*="message" i], [role=textbox][contenteditable=true]')
     box.first.wait_for(timeout=60000)
     box.first.click()
-    tp.keyboard.type(message, delay=15)
     tp.wait_for_timeout(500)
+    lines = message.split("\n")
+    for i, l in enumerate(lines):
+        if l:
+            tp.keyboard.insert_text(l)
+        if i < len(lines) - 1:
+            tp.keyboard.press("Shift+Enter")
+    tp.wait_for_timeout(800)
     tp.keyboard.press("Enter")
-    tp.wait_for_timeout(3000)
+    probe = re.sub(r"\s+", " ", message.strip())[:40]
+    ok = False
+    for _ in range(10):
+        tp.wait_for_timeout(1500)
+        txt = " ".join(tp.eval_on_selector_all('[data-tid="chat-pane-message"]', "els => els.slice(-5).map(e => e.innerText)"))
+        if probe[:25] in re.sub(r"\s+", " ", txt):
+            ok = True
+            break
+    if not ok:   # dernier essai : bouton Envoyer
+        try:
+            tp.locator('button[name="send"], button[data-tid="newMessageCommands-send"], button[aria-label*="Envoyer"]').first.click(timeout=5000)
+            tp.wait_for_timeout(3000)
+            txt = " ".join(tp.eval_on_selector_all('[data-tid="chat-pane-message"]', "els => els.slice(-5).map(e => e.innerText)"))
+            ok = probe[:25] in re.sub(r"\s+", " ", txt)
+        except Exception:
+            pass
+    try:
+        os.makedirs(CAP_IMG_DIR, exist_ok=True)
+        tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_0.png"))
+    except Exception:
+        pass
     _teams_neutral(tp)
+    if not ok:
+        raise RuntimeError("Teams n'a pas confirmé l'envoi : le message n'apparaît pas dans la conversation")
     return True
 
 
