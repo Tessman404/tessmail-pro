@@ -675,13 +675,16 @@ def teams_send(page, email, message):
     # 2) sinon lien direct vers une conversation avec cette personne
     if not opened:
         tp.goto(TEAMS_URL + "l/chat/0/0?users=" + email, wait_until="domcontentloaded", timeout=90000)
-        tp.wait_for_timeout(5000)
-        for lab in ("Utiliser l'application web", "Utiliser plutôt l'application web", "Continuer dans ce navigateur", "Use the web app instead", "Continue on this browser"):
-            b = tp.get_by_text(lab, exact=False)
-            if b.count():
-                b.first.click()
-                tp.wait_for_timeout(6000)
+        web_btn = tp.locator("button, a").filter(has_text=re.compile(r"application web|ce navigateur|web app|this browser", re.I))
+        editor = tp.locator('[role=textbox][contenteditable=true]')
+        for _ in range(30):   # page intermédiaire « Gardez le contact… » : on choisit l'application web
+            if web_btn.count():
+                web_btn.first.click()
+                tp.wait_for_timeout(8000)
                 break
+            if editor.count():
+                break
+            tp.wait_for_timeout(1000)
     tp.wait_for_timeout(4000)
     box = tp.locator('[data-tid="ckeditor"][contenteditable=true], [role=textbox][contenteditable=true][aria-label*="message" i], [role=textbox][contenteditable=true]')
     try:
