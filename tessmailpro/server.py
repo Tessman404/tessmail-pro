@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.18.9"
+VERSION = "0.19.0"
 
 
 def _options():
@@ -837,7 +837,7 @@ def work_payload(public=False):
                     for mid, lst in d["dates"].items() if mid in by_id for x in lst if x["date"] >= today), key=lambda x: x["date"])
     evs = []
     for e in d["agenda"].get("events", []):
-        if e["jour"] < today:
+        if e["jour"] < today or re.search(r"activit[ée]s?\s+mensuelles?", e["titre"], re.I):   # faite en autonomie : rappel le 1er, pas dans l'agenda
             continue
         t = e["titre"].lower()
         link = next((m for m in mails if len(t) > 4 and t in (m.get("objet", "") + " " + m.get("objet_net", "")).lower()), None)
@@ -846,6 +846,8 @@ def work_payload(public=False):
         evs.append(dict(e, type="agenda", mail=link["id"] if link else None, planning=chk, cle=key,
                         prevenu=d["prevenus"].get(key, {})))
     for x in dates:
+        if re.search(r"activit[ée]s?\s+mensuelles?", x["texte"], re.I):
+            continue
         evs.append({"jour": x["date"], "debut": "", "fin": "", "titre": x["texte"], "organisateur": x["qui"],
                     "type": "mail", "mail": x["id"], "objet": x["objet"]})
     evs.sort(key=lambda e: (e["jour"], e.get("debut") or "99"))
@@ -966,6 +968,9 @@ TOOLS = [
      "description": "Enregistre dans l'appli Travail le brouillon du brief Apple de la semaine pour la Team Apple #GoOuest. Thomas le relit, le modifie et l'envoie lui-même depuis l'appli. texte : le brief prêt à envoyer (emojis OK, lignes courtes) ; points_cles : 3 à 6 points clés pour Thomas ; sources : d'où viennent les infos.",
      "inputSchema": {"type": "object", "properties": {"semaine": {"type": "string", "description": "Lundi de la semaine AAAA-MM-JJ"}, "texte": {"type": "string"},
                      "points_cles": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": {"type": "string"}}}, "required": ["texte"]}},
+    {"name": "teams_images",
+     "description": "Capture les images (tableaux, visuels) d'un message Teams contenant un texte donné. Images visibles via /capimg/<nom>.",
+     "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}, "contient": {"type": "string"}, "prefixe": {"type": "string"}}, "required": ["nom", "contient"]}},
     {"name": "focus",
      "description": "Chiffres Focus (SAP) Business Live du mois relevés par le mini PC : G587 Guérande (placements, acquisitions, MEV, terminaux, taux…), rangs parmi les magasins, total national et objectif. rafraichir: true pour relever maintenant.",
      "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
@@ -1118,6 +1123,9 @@ def tool_call(name, args):
             save(d)
         notify("Brief Apple prêt", "Le brouillon du brief de la semaine est dans Tesswork, à relire et envoyer.")
         return {"ok": True}
+    if name == "teams_images":
+        pre = re.sub(r"[^0-9_]", "", str(args.get("prefixe") or "0_7"))[:8] or "0_7"
+        return BROWSER.call(owa.teams_images, str(args.get("nom")), str(args.get("contient"))[:80], pre, timeout=300)
     if name == "teams_historique":
         return BROWSER.call(owa.teams_history, str(args.get("nom")), str(args.get("depuis"))[:10], timeout=300)
     if name == "focus":

@@ -1492,3 +1492,58 @@ def focus_tuiles(page, ident):
         return {"tuiles": out, "ordre": [n for n in FOCUS_TUILES if n in out]}
     finally:
         wp.set_viewport_size({"width": 1280, "height": 800})
+
+
+def teams_images(page, nom, contient, prefixe="0_7"):
+    """Capture les images (tableaux, visuels) d'un message Teams qui contient un texte donné."""
+    tp = _teams_page(page)
+    item = tp.locator("[role=treeitem][aria-level='2']", has_text=nom)
+    if not item.count():
+        raise RuntimeError("Conversation introuvable dans Teams : " + nom)
+    item.first.click()
+    try:
+        tp.wait_for_selector('[data-tid="chat-pane-message"]', timeout=20000)
+    except Exception:
+        pass
+    tp.wait_for_timeout(3000)
+    msg = None
+    for _ in range(20):
+        loc = tp.locator('[data-tid="chat-pane-item"]', has_text=contient)
+        if loc.count():
+            msg = loc.last
+            break
+        tp.evaluate("""() => { const el = document.querySelector('[data-tid="message-pane-list-viewport"]'); if (el) el.scrollTop = 0; }""")
+        tp.wait_for_timeout(2500)
+    if msg is None:
+        _teams_neutral(tp)
+        raise RuntimeError("Message introuvable : " + contient)
+    msg.scroll_into_view_if_needed()
+    tp.wait_for_timeout(3000)
+    os.makedirs(CAP_IMG_DIR, exist_ok=True)
+    out = []
+    imgs = msg.locator("img")
+    for i in range(imgs.count()):
+        im = imgs.nth(i)
+        try:
+            w = im.evaluate("e => e.naturalWidth || e.width")
+            src = im.get_attribute("src") or ""
+            if w < 150 or re.search(r"emoji|emoticon|avatar|profilepicture|personal-expressions", src, re.I):
+                continue
+            im.scroll_into_view_if_needed()
+            tp.wait_for_timeout(1200)
+            name = "%s_%d.png" % (prefixe, len(out))
+            # image en taille réelle si possible (sinon capture de l'élément)
+            data = im.evaluate("""e => new Promise(res => { try { const c = document.createElement('canvas'); c.width = e.naturalWidth; c.height = e.naturalHeight;
+                c.getContext('2d').drawImage(e, 0, 0); res(c.toDataURL('image/png')); } catch (x) { res(null); } })""")
+            path = os.path.join(CAP_IMG_DIR, name)
+            if data and data.startswith("data:image/png;base64,"):
+                import base64
+                with open(path, "wb") as f:
+                    f.write(base64.b64decode(data.split(",", 1)[1]))
+            else:
+                im.screenshot(path=path)
+            out.append(name)
+        except Exception:
+            continue
+    _teams_neutral(tp)
+    return {"images": out}
