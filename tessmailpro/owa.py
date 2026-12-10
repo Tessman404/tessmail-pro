@@ -1382,6 +1382,7 @@ def wa_list(page):
         raise NeedLogin("WhatsApp n'est pas lié : scanne le QR code dans Tesswork")
     wp.wait_for_timeout(3000)
     chats = wp.evaluate(WA_LIST_JS)
+    _WA["total"] = len(chats)
     return [c for c in chats if c["non_lus"]][:30]
 
 

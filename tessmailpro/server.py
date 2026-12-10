@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.19.2"
+VERSION = "0.19.3"
 
 
 def _options():
@@ -527,6 +527,7 @@ def refresh_whatsapp():
         w = d["whatsapp"]
         if chats is not None:
             w["chats"], w["last_ok"] = chats, now_s()
+            w["total"] = owa._WA.get("total", 0)
         w["connecte"], w["error"] = ok, err
         save(d)
 

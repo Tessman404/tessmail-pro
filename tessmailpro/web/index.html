@@ -691,7 +691,7 @@ function waCard(){
     return;
   }
   el.innerHTML = head + `<div class="muted" style="font-size:.75rem">Discussions non lues (elles restent non lues sur ton téléphone) · relevé ${esc(frDT(A.last_ok))}${A.error ? ' · ⚠️ ' + esc(A.error) : ''}</div>` +
-    ((A.chats || []).length ? A.chats.map(c => `<div class="mail"><div class="av" style="background:#25d366"><i class="mdi mdi-whatsapp" style="font-size:1.1rem"></i></div><div class="body"><div class="l1"><span class="who">${esc(c.nom)} <span class="tag" style="background:#25d36633;color:#4ade80">${c.non_lus}</span></span><span class="tm">${esc(c.heure)}</span></div><div class="pre">${esc(c.apercu)}</div></div></div>`).join('') : '<div class="muted" style="margin-top:8px">Aucun message non lu.</div>') +
+    ((A.chats || []).length ? A.chats.map(c => `<div class="mail"><div class="av" style="background:#25d366"><i class="mdi mdi-whatsapp" style="font-size:1.1rem"></i></div><div class="body"><div class="l1"><span class="who">${esc(c.nom)} <span class="tag" style="background:#25d36633;color:#4ade80">${c.non_lus}</span></span><span class="tm">${esc(c.heure)}</span></div><div class="pre">${esc(c.apercu)}</div></div></div>`).join('') : `<div class="muted" style="margin-top:8px">Aucun message non lu${A.total ? ' (' + A.total + ' discussions vues)' : ''}.</div>`) +
     `<button class="btn alt" style="margin-top:10px" onclick="waLink(this)"><i class="mdi mdi-link-variant"></i>Vérifier la liaison</button><div id="waqr" style="margin-top:8px"></div>`;
 }
 function briefCard(){
