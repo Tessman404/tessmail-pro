@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
 <style>
 *{box-sizing:border-box}
+html{background:#0d0a17}
 :root{--bg1:#0d0a17;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.09);--txt:#ede9fe;--mut:#a8a3c0;--acc:#c084fc}
 body{margin:0;font-family:-apple-system,system-ui,"SF Pro Text","Segoe UI",sans-serif;color:var(--txt);min-height:100vh;
   background:radial-gradient(1100px 620px at 8% -8%,rgba(139,92,246,.32),transparent 60%),radial-gradient(900px 520px at 105% 8%,rgba(236,72,153,.18),transparent 60%),linear-gradient(160deg,#0d0a17 0%,#160f26 55%,#0b0814 100%) fixed}
@@ -91,7 +92,11 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 .nav a.on{background:linear-gradient(135deg,rgba(168,85,247,.55),rgba(236,72,153,.35));border-color:rgba(255,255,255,.25);font-weight:650}
 .nav a.on i{color:#fff}
 .nav a b{position:absolute;top:-5px;right:-5px;background:#ec4899;color:#fff;font-size:.65rem;border-radius:999px;padding:1px 6px}
+.nav .navsep{width:1px;align-self:stretch;margin:6px 4px;background:var(--line)}
 .sec{display:none}.sec.on{display:block}
+.kstrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kstrip .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
+.kstrip .kpi:hover{border-color:rgba(192,132,252,.45)}
 .wkrow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px}
 .pd{background:rgba(255,255,255,.04);border-radius:12px;padding:8px;font-size:.78rem;min-height:92px}
 .pd.today{outline:2px solid rgba(192,132,252,.6)}.pd.off{opacity:.55}
@@ -126,10 +131,11 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 .ctl{border-left:3px solid #86efac;padding:8px 12px;margin-top:8px;background:rgba(255,255,255,.03);border-radius:0 10px 10px 0;font-size:.86rem;white-space:pre-wrap}
 .ctl.a_verifier{border-color:#fbbf24}.ctl.erreur{border-color:#f87171}
 .soon{color:var(--mut);font-size:.9rem;padding:20px;text-align:center}
-@media (max-width:980px){.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
+@media (max-width:980px){.kstrip{display:flex;overflow-x:auto;scrollbar-width:none}.kstrip::-webkit-scrollbar{display:none}.kstrip .kpi{flex:0 0 auto;min-width:120px}.main .col{display:contents}#lancement{order:0}#digest{order:1}#nextev{order:2}#nextleave{order:3}#hist{order:4}#taches{order:5}.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
 @media (max-width:560px){.nav{position:fixed;bottom:0;left:0;right:0;z-index:20;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(13,10,23,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);flex-wrap:nowrap;justify-content:space-around}
 .nav a{flex-direction:column;gap:2px;font-size:.65rem;padding:6px 4px;background:none;border:0;flex:1;justify-content:center}.nav a.on{background:rgba(168,85,247,.3)}
-.nav a.sec2{display:none}#more{display:flex!important}
+.nav a.sec2,.nav .navsep{display:none}#more{display:flex!important}
+.kstrip{gap:8px;margin:0 -10px 10px;padding:0 10px}.kstrip .kpi{padding:8px 12px;border-radius:14px;min-width:104px}.kstrip .kpi b{font-size:1.1rem}
 .top{gap:6px 10px;margin-bottom:10px}.top h1{order:1}.top .date{order:2;font-size:.8rem}#btnref{order:3;margin-left:auto;padding:7px 10px}#btnref span{display:none}#logout{order:4}
 .chips{order:5;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips>*{flex:0 0 auto;font-size:.68rem!important;padding:3px 8px!important}
 .card{padding:11px 11px;border-radius:16px}.card h2{font-size:.78rem}
@@ -162,15 +168,17 @@ input,select,textarea{font-size:16px!important}
     <a data-s="accueil" class="on"><i class="mdi mdi-home-variant"></i>Résumé</a>
     <a data-s="planning"><i class="mdi mdi-calendar-month"></i>Planning</a>
     <a data-s="agenda" class="sec2"><i class="mdi mdi-calendar-star"></i>Agenda</a>
-    <a data-s="capinfo" class="sec2"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
     <a data-s="conges" class="sec2"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire" class="sec2"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
+    <span class="navsep"></span>
     <a data-s="mails"><i class="mdi mdi-email-outline"></i>Mails<b id="nbnl" style="display:none"></b></a>
+    <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
+    <a data-s="wa" class="sec2"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
+    <span class="navsep"></span>
+    <a data-s="capinfo" class="sec2"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
     <a data-s="brief" class="sec2"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
-    <a data-s="wa" class="sec2"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
-    <a data-s="teams"><i class="mdi mdi-microsoft-teams"></i>Teams<b id="nbteams" style="display:none"></b></a>
     <a id="more" onclick="moreOpen()"><i class="mdi mdi-dots-grid"></i>Plus<b id="nbmore" style="display:none"></b></a>
   </nav>
   <div id="moresheet" onclick="if(event.target===this)moreClose()"><div class="sheet"><div class="grab"></div><div id="moregrid"></div></div></div>
@@ -185,14 +193,13 @@ input,select,textarea{font-size:16px!important}
       <div class="card shift" id="tomorrow"></div>
       <div class="card wk" id="week"></div>
     </div>
+    <div class="kstrip" id="kpis"></div>
     <div class="main">
-      <div class="col"><div class="card" id="lancement" style="display:none"></div><div class="card digest" id="digest"></div></div>
+      <div class="col"><div class="card" id="lancement" style="display:none"></div><div class="card digest" id="digest"></div><div class="card" id="hist"></div></div>
       <div class="col">
-        <div class="card" id="taches"></div>
         <div class="card" id="nextev"></div>
-        <div class="card" id="hist"></div>
-        <div class="card"><h2><i class="mdi mdi-view-dashboard-outline"></i>En un coup d'œil</h2><div class="mini" id="kpis"></div></div>
         <div class="card" id="nextleave"></div>
+        <div class="card" id="taches"></div>
       </div>
     </div>
   </section>
@@ -564,12 +571,18 @@ function planBadge(e){
     ${['absent', 'partiel', 'repos', 'inconnu'].includes(P.etat) && !e.annule ? ` <a class="btn alt" style="padding:3px 8px;font-size:.75rem;text-decoration:none;margin-left:4px" href="${ludoLink(e)}" onclick="event.stopPropagation()"><i class="mdi mdi-calendar-edit"></i>Demander à Ludovic (mail)</a> <button class="btn" style="padding:3px 8px;font-size:.75rem;background:#5b5fc7" onclick="event.stopPropagation();teamsSend('ludovic.nourry@orange-store.com', ${JSON.stringify(`Bonjour Ludovic, j'ai une réunion « ${e.titre} » le ${e.jour.split('-').reverse().join('/')}${e.debut ? ' de ' + e.debut + ' à ' + e.fin : ''}. ${P.etat === 'inconnu' ? 'Peux-tu en tenir compte quand tu feras mon planning de cette semaine-là ?' : P.etat === 'repos' ? 'Je suis en repos ce jour-là sur Flexiplanning : peux-tu adapter mon planning ?' : 'Ce créneau n\'est pas encore dans mon planning Flexiplanning, peux-tu l\'ajouter ?'} Merci !`).replace(/"/g, '&quot;')}, 'Ludovic', ${JSON.stringify(e.cle).replace(/"/g, '&quot;')})"><i class="mdi mdi-microsoft-teams"></i>Demander à Ludovic sur Teams</button>${prevBtn(e, 'Ludovic')}` : ''}
     ${['conge', 'repos', 'absent'].includes(P.etat) && !e.annule && PREVENIR.test(e.titre) ? `<div style="margin-top:4px"><span class="muted" style="font-size:.75rem">Indisponible ?</span>${orgLinks(e)}${prevBtn(e, (e.organisateur || '').split(/\s+/)[0] || 'Organisateur')}</div>` : ''}</div>`;
 }
+function evTitre(e){
+  if (e.type !== 'mail') return e.titre;
+  let t = String(e.titre || '').replace(/^[\s…\.]+|[\s…]+$/g, '');
+  if (!t || /^[a-zà-ÿ]/.test(t)) t = String(e.objet || t).replace(/^[\s…]+/, '');   // phrase coupée au début : on montre l'objet du mail
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
 function evRow(e){
   const t = e.journee ? 'Journée' : e.debut ? e.debut + (e.fin ? '–' + e.fin : '') : '';
   const u = urg(e.jour);
   return `<div class="todo" style="${e.mail ? 'cursor:pointer' : 'cursor:default'};padding:8px 10px;margin-top:6px;border-radius:10px;${u ? `border-left:4px solid ${u.c};background:${u.c}14` : 'border-left:4px solid transparent'}" ${e.mail ? `onclick="openMail('${e.mail}')"` : ''}>
     <i class="mdi ${e.type === 'mail' ? 'mdi-email-outline' : 'mdi-calendar-clock'}" style="color:${u ? u.c : e.type === 'mail' ? '#fb923c' : '#c084fc'}"></i>
-    <span style="flex:1">${u ? `<span class="tag" style="background:${u.c}33;color:${u.c};margin-right:4px">${u.t}</span>` : ''}${t ? `<b>${esc(t)}</b> · ` : ''}${e.type === 'mail' ? esc(e.titre) : `<b>${esc(e.titre)}</b>`}${e.annule ? ' <span class="tag" style="background:#f8717133;color:#f87171">Annulé</span>' : ''}
+    <span style="flex:1">${u ? `<span class="tag" style="background:${u.c}33;color:${u.c};margin-right:4px">${u.t}</span>` : ''}${t ? `<b>${esc(t)}</b> · ` : ''}${e.type === 'mail' ? esc(evTitre(e)) : `<b>${esc(e.titre)}</b>`}${e.annule ? ' <span class="tag" style="background:#f8717133;color:#f87171">Annulé</span>' : ''}
     <span class="muted" style="font-size:.8rem;display:block">${esc([e.organisateur ? (e.type === 'mail' ? 'Mail de ' : 'Par ') + e.organisateur : '', e.lieu].filter(Boolean).join(' · '))}${e.mail ? ' · <i class="mdi mdi-link-variant"></i> voir le mail' : ''}</span>
     ${e.type === 'agenda' ? planBadge(e) : ''}</span></div>`;
 }

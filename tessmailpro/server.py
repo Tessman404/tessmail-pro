@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tessmail Pro : la boîte mail pro Orange (Outlook) de Thomas, lue pour Claude.
+"""MyStore (ex-Tessmail Pro) : la boîte mail pro Orange (Outlook) de Thomas, lue pour Claude.
 
 - Un Chromium invisible garde la session Outlook ouverte (connexion faite une fois par
   Thomas depuis la page de l'appli, avec la validation sur son téléphone si besoin).
@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.20.5"
+VERSION = "0.21.0"
 
 
 def _options():
@@ -930,7 +930,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"mois": {"type": "array", "items": {"type": "string"},
                      "description": "Mois à fournir, ex. [\"2026-10\", \"2026-11\"]. Par défaut les 7 derniers."}}}},
     {"name": "enregistrer_controle",
-     "description": "Enregistre dans l'appli Travail le résultat d'un contrôle planning ↔ bulletin de salaire "
+     "description": "Enregistre dans MyStore le résultat d'un contrôle planning ↔ bulletin de salaire "
                     "(texte court en français, lisible par Thomas), pour un mois donné.",
      "inputSchema": {"type": "object", "properties": {"mois": {"type": "string"}, "texte": {"type": "string"},
                      "statut": {"type": "string", "enum": ["ok", "a_verifier", "erreur"]}}, "required": ["mois", "texte"]}},
@@ -952,7 +952,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"e": {"type": "integer", "description": "Numéro d'édition (champ e de capinfo_liste)"},
                      "rafraichir": {"type": "boolean", "description": "Relire la page sur l'intranet"}}, "required": ["e"]}},
     {"name": "enregistrer_capinfo",
-     "description": "Enregistre dans l'appli Travail le résumé d'une édition du Cap Info. resume : texte court. "
+     "description": "Enregistre dans MyStore le résumé d'une édition du Cap Info. resume : texte court. "
                     "titres : gros titres de la semaine [{titre, detail, marque, offre (true si c'est un prix ou une promo), debut, fin (AAAA-MM-JJ, "
                     "vide si le Cap Info ne la donne pas), images}] (toutes les petites infos importantes, ex. retour en stock). "
                     "periodes : offres et périodes commerciales [{marque (Apple, Samsung, Google, Xiaomi, FSM, Accessoires, Orange, Pro, "
@@ -976,7 +976,7 @@ TOOLS = [
      "description": "Messages d'une conversation Teams (ex. « Apple Champion », « Team Apple ») depuis une date AAAA-MM-JJ, avec pièces jointes (Excel…) et images. Ouvre la conversation (marquée lue).",
      "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}, "depuis": {"type": "string"}}, "required": ["nom", "depuis"]}},
     {"name": "enregistrer_brief",
-     "description": "Enregistre dans l'appli Travail le brouillon du brief Apple de la semaine pour la Team Apple #GoOuest. Thomas le relit, le modifie et l'envoie lui-même depuis l'appli. texte : le brief prêt à envoyer (emojis OK, lignes courtes) ; points_cles : 3 à 6 points clés pour Thomas ; sources : d'où viennent les infos.",
+     "description": "Enregistre dans MyStore le brouillon du brief Apple de la semaine pour la Team Apple #GoOuest. Thomas le relit, le modifie et l'envoie lui-même depuis l'appli. texte : le brief prêt à envoyer (emojis OK, lignes courtes) ; points_cles : 3 à 6 points clés pour Thomas ; sources : d'où viennent les infos.",
      "inputSchema": {"type": "object", "properties": {"semaine": {"type": "string", "description": "Lundi de la semaine AAAA-MM-JJ"}, "texte": {"type": "string"},
                      "points_cles": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": {"type": "string"}}}, "required": ["texte"]}},
     {"name": "teams_images",
@@ -1038,7 +1038,8 @@ def tool_call(name, args):
         if not data:
             raise RuntimeError(err or "Planning indisponible")
         return {"aujourdhui": data.get("today"), "demain": data.get("tomorrow"),
-                "semaines": [w for w in data.get("weeks", []) if w.get("known")][:6],
+                "semaines": [w for w in data.get("weeks", []) if w.get("known")
+                             and (dt.date.fromisoformat(w["monday"]) + dt.timedelta(days=6)).isoformat() >= dt.date.today().isoformat()][:6],
                 "adp": {k: v for k, v in (data.get("adp") or {}).items() if k in ("balances", "requests", "last_ok")},
                 "derniers_changements": (data.get("history") or [])[:10], "dernier_releve": data.get("last_ok")}
     if name == "paie_et_planning":
@@ -1417,7 +1418,7 @@ def main():
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
-    log("Tesswork", VERSION, "démarré — relevés à", ", ".join(RELEVES))
+    log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))
     ThreadingHTTPServer(("0.0.0.0", 8099), PageHandler).serve_forever()
 
 

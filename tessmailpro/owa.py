@@ -379,11 +379,11 @@ def auto_login(page, email, password, notify):
         if num:
             n = num.inner_text().strip()
             if notified != n:
-                notify("Connexion Outlook pro", "Tape %s dans Microsoft Authenticator pour valider la connexion de Tessmail Pro." % n)
+                notify("Connexion Outlook pro", "Tape %s dans Microsoft Authenticator pour valider la connexion de MyStore." % n)
                 notified = n
             continue
         if re.search(r"Authenticator|approuver|Approve sign in|demande de connexion", txt, re.I) and not notified:
-            notify("Connexion Outlook pro", "Valide la demande de connexion dans Microsoft Authenticator (Tessmail Pro).")
+            notify("Connexion Outlook pro", "Valide la demande de connexion dans Microsoft Authenticator (MyStore).")
             notified = "push"
             continue
         if _vis(page, "input[name=otc], input[autocomplete=one-time-code]") and notified != "code":
@@ -1465,7 +1465,7 @@ def wa_list(page):
     try:
         wp.wait_for_selector("#pane-side", timeout=45000)
     except Exception:
-        raise NeedLogin("WhatsApp n'est pas lié : scanne le QR code dans Tesswork")
+        raise NeedLogin("WhatsApp n'est pas lié : scanne le QR code dans MyStore")
     wp.wait_for_timeout(3000)
     chats = wp.evaluate(WA_LIST_JS)
     _WA["total"] = len(chats)

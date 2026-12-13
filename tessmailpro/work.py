@@ -1,4 +1,4 @@
-"""Appli Travail : regroupe le planning et ADP (lus dans Tessplanning) et les mails pro classés.
+"""MyStore : regroupe le planning et ADP (lus dans Tessplanning) et les mails pro classés.
 
 Le classement des mails se fait ici, sur le mini PC, sans service extérieur.
 """
@@ -96,7 +96,7 @@ def classify(m):
         cat = CAT_EQUIPE if who else (cat or CAT_AUTRES)
     w = when(m)
     clean = lambda x: re.sub(r"[\ue000-\uf8ff\u25a0-\u25ff]", "", x or "").strip()
-    m = dict(m, objet=clean(m.get("objet")), nom=clean(m.get("nom")))
+    m = dict(m, objet=re.sub(r"^\S+@\S+\s+", "", clean(m.get("objet"))), nom=clean(m.get("nom")))   # « noreply@x.com Objet » → « Objet »
     if m["nom"] and not re.search(r"\w", m["nom"]):
         m["nom"] = ""
     obj = re.sub(r"^(TR|RE|Fwd?|TR ?:|RE ?:)\s*:\s*", "", m.get("objet", ""), flags=re.I).strip()
@@ -247,7 +247,8 @@ def parse_avis(text):
 
 
 # ---------------------------------------------------------------- mails ignorés et dates à retenir
-IGNORE = [r"questionnaire de satisfaction hlb", r"questionnaire-hlb"]
+IGNORE = [r"questionnaire de satisfaction hl[bd]", r"questionnaire-hl[bd]", r"questionnaire\.hotline",   # enquêtes HLB / HLD
+          r"code pour r[ée]initialiser votre mot de passe adp"]                                           # codes ADP : inutiles et sensibles
 
 
 def ignored(m):

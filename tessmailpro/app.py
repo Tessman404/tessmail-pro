@@ -1,4 +1,4 @@
-"""Appli Travail autonome (port 8101 → https://travail.tesswoods.fr), protégée par mot de passe.
+"""MyStore : appli de travail autonome (port 8101 → https://travail.tesswoods.fr), protégée par mot de passe.
 
 - Mot de passe choisi par Thomas dans les réglages du module (option app_password).
 - Une connexion par appareil, valable 30 jours (cookie sécurisé, illisible par la page).
@@ -230,7 +230,7 @@ def make_handler(ctx):
                     s[tok] = now + DAYS * 86400
                     _save(s)
                     FAILS.pop(ip, None)
-                ctx["log"]("Appli Travail : nouvelle connexion depuis", ip)
+                ctx["log"]("MyStore : nouvelle connexion depuis", ip)
                 return self._send(200, {"ok": True}, extra={"Set-Cookie": f"tw_session={tok}; Path=/; Max-Age={DAYS * 86400}; Secure; HttpOnly; SameSite=Strict"})
             with LOCK:
                 mine.append(now)
@@ -238,7 +238,7 @@ def make_handler(ctx):
                 alarm = len(ALL_FAILS) >= 15 and now >= LOCKED_UNTIL[0]
                 if alarm:
                     LOCKED_UNTIL[0] = now + 3600
-            ctx["log"]("Appli Travail : mot de passe refusé depuis", ip)
+            ctx["log"]("MyStore : mot de passe refusé depuis", ip)
             if alarm:
                 ctx["notify"]("⚠️ MyStore", "Beaucoup d'essais de mot de passe ratés : l'appli est bloquée pendant 1 heure.")
             return self._send(403, {"ok": False, "error": "Mot de passe incorrect." if ctx["password"] else "Aucun mot de passe n'est encore défini dans les réglages du module."})

@@ -1,4 +1,4 @@
-// Tesswork : notifications et pastille de l'icône (iPhone : appli ajoutée à l'écran d'accueil)
+// MyStore : notifications et pastille de l'icône (iPhone : appli ajoutée à l'écran d'accueil)
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
