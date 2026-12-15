@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.21.3"
+VERSION = "0.21.4"
 
 
 def _options():
@@ -1018,6 +1018,28 @@ def _status():
             "releves": RELEVES}
 
 
+def ocr_capimg(n):
+    """Texte d'une image capturée (agrandie ×3 pour les petits chiffres)."""
+    n = os.path.basename(str(n or ""))
+    if not re.fullmatch(r"[0-9_]+\.png", n):
+        raise ValueError("nom d'image invalide")
+    src = os.path.join(owa.CAP_IMG_DIR, n)
+    if not os.path.exists(src):
+        raise ValueError("image introuvable : " + n)
+    from PIL import Image
+    import tempfile
+    im = Image.open(src).convert("L")
+    w, h = im.size
+    im = im.resize((w * 3, h * 3), Image.LANCZOS)
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+        im.save(f.name)
+        tmp = f.name
+    try:
+        return {"image": n, "taille": [w, h], "texte": owa._tess(tmp, "6")}
+    finally:
+        os.unlink(tmp)
+
+
 def tool_call(name, args):
     args = args or {}
     if name == "mails_recents":
@@ -1147,25 +1169,17 @@ def tool_call(name, args):
         return BROWSER.call(owa.wa_debug, timeout=120)
     if name == "teams_images":
         pre = re.sub(r"[^0-9_]", "", str(args.get("prefixe") or "0_7"))[:8] or "0_7"
-        return BROWSER.call(owa.teams_images, str(args.get("nom")), str(args.get("contient"))[:80], pre, timeout=300)
+        imgs = BROWSER.call(owa.teams_images, str(args.get("nom")), str(args.get("contient"))[:80], pre, timeout=300)
+        out = []
+        for n in (imgs.get("images") if isinstance(imgs, dict) else imgs) or []:
+            try:
+                o = ocr_capimg(n)
+            except Exception as e:
+                o = {"image": n, "texte": "", "erreur": str(e)}
+            out.append(o)
+        return {"images": out}
     if name == "lire_image":
-        n = os.path.basename(str(args.get("nom") or ""))
-        if not re.fullmatch(r"[0-9_]+\.png", n):
-            raise ValueError("nom d'image invalide")
-        src = os.path.join(owa.CAP_IMG_DIR, n)
-        if not os.path.exists(src):
-            raise ValueError("image introuvable : " + n)
-        from PIL import Image
-        import tempfile
-        im = Image.open(src).convert("L")
-        im = im.resize((im.width * 3, im.height * 3), Image.LANCZOS)
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
-            im.save(f.name)
-            tmp = f.name
-        try:
-            return {"image": n, "taille": [im.width // 3, im.height // 3], "texte": owa._tess(tmp, "6"), "texte_colonnes": owa._tess(tmp, "4")}
-        finally:
-            os.unlink(tmp)
+        return ocr_capimg(args.get("nom"))
     if name == "teams_historique":
         return BROWSER.call(owa.teams_history, str(args.get("nom")), str(args.get("depuis"))[:10], timeout=300)
     if name == "focus":
