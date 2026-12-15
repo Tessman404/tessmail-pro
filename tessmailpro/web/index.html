@@ -713,11 +713,11 @@ function briefParts(texte){
   const b = (W.briefs || [])[0] || {}, M = b.magasins || [];
   const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const nom = m => (m.nom || '').replace(/^G\d+\s+/, '');
-  let k = 0; const R = M.map(m => ({m, r: (m.apple || 0) < 5 ? '–' : ++k}));
+  const R = M.map((m, i) => ({m, r: i + 1}));
   const td = 'style="border:1px solid #999;padding:5px 10px"';
   const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'TW + montres', 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     R.map(({m, r}) => `<tr><td ${td}>${r}</td><td ${td}>${esc(nom(m))}</td><td ${td}>${N(m.apple)}</td><td ${td}>${N(m.tw)}</td><td ${td}>${N(m.montres)}</td><td ${td}><b>${P(m.tx)}</b></td><td ${td}>${P(m.fsm)}</td></tr>`).join('') + '</table>' : '';
-  const plainTab = R.map(({m, r}) => `${r === '–' ? '•' : r + '.'} ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · FSM ${P(m.fsm)})`).join('\n');
+  const plainTab = R.map(({m, r}) => `${r}. ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · FSM ${P(m.fsm)})`).join('\n');
   const lines = texte.split('\n');
   return {
     html: lines.map(l => l.trim() === '[TABLEAU]' ? `<div style="margin:6px 0 10px">${table}</div>` : l.trim() ? `<p style="margin:0 0 4px;line-height:1.5">${esc(l)}</p>` : '<p style="margin:0;line-height:1">&nbsp;</p>').join(''),

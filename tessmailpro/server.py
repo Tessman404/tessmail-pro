@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.22.2"
+VERSION = "0.22.3"
 
 
 def _options():
@@ -614,14 +614,11 @@ def brief_html(texte, mags):
     P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
     N = lambda v: "–" if v is None else "{:,}".format(int(round(v))).replace(",", " ")
     th = "".join("<th>%s</th>" % t for t in ("#", "Magasin", "Apple", "AirPods", "Montres", "TW + montres", "FSM"))
-    rows, k = [], 0
-    for m in mags:
-        petit = (m.get("apple") or 0) < 5
-        if not petit:
-            k += 1
+    rows = []
+    for k, m in enumerate(mags, 1):
         nom = re.sub(r"^G\d+\s+", "", m.get("nom") or "")
         rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % (
-            "–" if petit else k, H.escape(nom), N(m.get("apple")), N(m.get("tw")), N(m.get("montres")), P(m.get("tx")), P(m.get("fsm"))))
+            k, H.escape(nom), N(m.get("apple")), N(m.get("tw")), N(m.get("montres")), P(m.get("tx")), P(m.get("fsm"))))
     table = '<table style="border-collapse:collapse"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>' % (th, "".join(rows))
     parts = []
     for l in (texte or "").split("\n"):
