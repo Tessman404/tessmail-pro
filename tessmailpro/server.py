@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.21.6"
+VERSION = "0.21.7"
 
 
 def _options():
@@ -981,7 +981,8 @@ TOOLS = [
     {"name": "enregistrer_brief",
      "description": "Enregistre dans MyStore le brouillon du brief Apple de la semaine pour la Team Apple #GoOuest. Thomas le relit, le modifie et l'envoie lui-même depuis l'appli. texte : le brief prêt à envoyer (emojis OK, lignes courtes) ; points_cles : 3 à 6 points clés pour Thomas ; sources : d'où viennent les infos.",
      "inputSchema": {"type": "object", "properties": {"semaine": {"type": "string", "description": "Lundi de la semaine AAAA-MM-JJ"}, "texte": {"type": "string"},
-                     "points_cles": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": {"type": "string"}}}, "required": ["texte"]}},
+                     "points_cles": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": {"type": "string"}},
+                     "magasins": {"type": "array", "description": "Résultats Apple de chaque magasin SEL : {nom, apple, tw, montres, tx (0-1), fsm (0-1), pdm (0-1), ca}", "items": {"type": "object"}}}, "required": ["texte"]}},
     {"name": "teams_images",
      "description": "Capture les images (tableaux, visuels) d'un message Teams contenant un texte donné. Images visibles via /capimg/<nom>.",
      "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}, "contient": {"type": "string"}, "prefixe": {"type": "string"}}, "required": ["nom", "contient"]}},
@@ -1156,7 +1157,8 @@ def tool_call(name, args):
     if name == "enregistrer_brief":
         b = {"semaine": str(args.get("semaine") or "")[:10], "texte": str(args.get("texte") or "")[:6000],
              "points_cles": [str(x)[:300] for x in (args.get("points_cles") or [])][:8],
-             "sources": [str(x)[:200] for x in (args.get("sources") or [])][:8], "cree": now_s(), "envoye": ""}
+             "sources": [str(x)[:200] for x in (args.get("sources") or [])][:8], "cree": now_s(), "envoye": "",
+             "magasins": [m for m in (args.get("magasins") or []) if isinstance(m, dict)][:20]}
         with LOCK:
             d = load()
             d["briefs"] = [b] + [x for x in d["briefs"] if x.get("semaine") != b["semaine"]][:7]
