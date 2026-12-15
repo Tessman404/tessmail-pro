@@ -708,6 +708,35 @@ function waCard(){
     ((A.chats || []).length ? A.chats.map(c => `<div class="mail"><div class="av" style="background:#25d366"><i class="mdi mdi-whatsapp" style="font-size:1.1rem"></i></div><div class="body"><div class="l1"><span class="who">${esc(c.nom)} <span class="tag" style="background:#25d36633;color:#4ade80">${c.non_lus}</span></span><span class="tm">${esc(c.heure)}</span></div><div class="pre">${esc(c.apercu)}</div></div></div>`).join('') : `<div class="muted" style="margin-top:8px">Aucun message non lu${A.total ? ' (' + A.total + ' discussions vues)' : ''}.</div>`) +
     `<button class="btn alt" style="margin-top:10px" onclick="waLink(this)"><i class="mdi mdi-link-variant"></i>Vérifier la liaison</button><div id="waqr" style="margin-top:8px"></div>`;
 }
+function briefParts(texte){
+  // le repère [TABLEAU] devient le tableau des magasins (HTML pour Teams, lignes pour le texte simple)
+  const b = (W.briefs || [])[0] || {}, M = b.magasins || [];
+  const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
+  const nom = m => (m.nom || '').replace(/^G\d+\s+/, '');
+  let k = 0; const R = M.map(m => ({m, r: (m.apple || 0) < 5 ? '–' : ++k}));
+  const td = 'style="border:1px solid #999;padding:4px 8px"';
+  const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'TW + montres', 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+    R.map(({m, r}) => `<tr><td ${td}>${r}</td><td ${td}>${esc(nom(m))}</td><td ${td}>${N(m.apple)}</td><td ${td}>${N(m.tw)}</td><td ${td}>${N(m.montres)}</td><td ${td}><b>${P(m.tx)}</b></td><td ${td}>${P(m.fsm)}</td></tr>`).join('') + '</table>' : '';
+  const plainTab = R.map(({m, r}) => `${r === '–' ? '•' : r + '.'} ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · FSM ${P(m.fsm)})`).join('\n');
+  const lines = texte.split('\n');
+  return {
+    html: lines.map(l => l.trim() === '[TABLEAU]' ? table : `<div>${esc(l) || '<br>'}</div>`).join(''),
+    plain: lines.map(l => l.trim() === '[TABLEAU]' ? plainTab : l).join('\n')
+  };
+}
+async function briefCopy(btn){
+  const {html, plain} = briefParts(document.getElementById('brieftxt').value);
+  try {
+    await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'}), 'text/plain': new Blob([plain], {type: 'text/plain'})})]);
+  } catch (e) {
+    // navigateur sans copie enrichie : copie par sélection d'un bloc mis en forme
+    const d = document.createElement('div'); d.innerHTML = html; d.style.position = 'fixed'; d.style.left = '-9999px'; document.body.appendChild(d);
+    const r = document.createRange(); r.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    const ok = document.execCommand('copy'); sel.removeAllRanges(); d.remove();
+    if (!ok) await navigator.clipboard.writeText(plain);
+  }
+  btn.innerHTML = '✅ Copié avec le tableau';
+}
 function briefCard(){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
   const cur = document.getElementById('brieftxt'); if (cur && cur.dataset.dirty) return;
@@ -724,7 +753,7 @@ function briefCard(){
     <textarea id="brieftxt" oninput="this.dataset.dirty=1" style="width:100%;min-height:340px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.45">${esc(b.texte)}</textarea>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
       <button class="btn alt" onclick="api('brief-save',{texte:document.getElementById('brieftxt').value}).then(()=>this.innerHTML='✅ Enregistré')"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>
-      <button class="btn alt" onclick="navigator.clipboard.writeText(document.getElementById('brieftxt').value).then(()=>this.innerHTML='✅ Copié')"><i class="mdi mdi-content-copy"></i>Copier</button>
+      <button class="btn alt" onclick="briefCopy(this)"><i class="mdi mdi-content-copy"></i>Copier</button>
       <button class="btn" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
     ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
 }
