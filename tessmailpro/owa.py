@@ -12,6 +12,7 @@ import urllib.parse
 import re
 import sys
 import threading
+import time
 
 DATA = "/data" if os.path.isdir("/data") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 PROFILE = os.path.join(DATA, "profil-navigateur")
@@ -582,6 +583,12 @@ def _teams_page(page):
         tp = page.context.new_page()
         tp.goto(TEAMS_URL, wait_until="domcontentloaded", timeout=90000)
         _TEAMS["page"] = tp
+        _TEAMS["loaded"] = time.time()
+    elif time.time() - _TEAMS.get("loaded", 0) > 1800:
+        # Teams web laissé ouvert longtemps finit par ne plus recevoir les nouveaux messages :
+        # on recharge l'onglet toutes les 30 min au plus.
+        tp.goto(TEAMS_URL, wait_until="domcontentloaded", timeout=90000)
+        _TEAMS["loaded"] = time.time()
     try:
         tp.wait_for_selector("[role=treeitem]", timeout=60000)
     except Exception:
