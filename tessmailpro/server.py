@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.21.7"
+VERSION = "0.21.8"
 
 
 def _options():
@@ -586,12 +586,67 @@ def teams_send(email, message):
 BRIEF_CHAT = "Team Apple"
 
 
+def sel_magasins():
+    """Magasins de la région SEL lus dans le dernier fichier Excel de Fabien (onglets Synth Apple + KPI RR)."""
+    try:
+        with open(os.path.join(owa.DATA, "explore", "dernier_classeur.json"), encoding="utf-8") as f:
+            F = json.load(f)["feuilles"]
+    except Exception:
+        return []
+    noms = set()
+    for l in F.get("Synth Apple", []):
+        c = [x.strip() for x in l.split("|")]
+        if len(c) > 3 and c[2] == "SEL" and c[3] and c[3] != "SEL":
+            noms.add(c[3])
+    num = lambda x: float(x) if re.fullmatch(r"-?[0-9.]+", x or "") else (0 if x == "" else None)
+    out = []
+    for l in F.get("KPI RR", []):
+        c = [x.strip() for x in l.split("|")]
+        if c and c[0] in noms and len(c) >= 9:
+            out.append({"nom": c[0], "apple": num(c[4]), "tw": num(c[5]), "montres": num(c[6]), "tx": num(c[7]), "fsm": num(c[2]), "pdm": num(c[3]), "ca": num(c[8])})
+    out.sort(key=lambda m: -(m["tx"] or 0))
+    return out
+
+
+def brief_html(texte, mags):
+    """Brief en HTML pour Teams : le repère [TABLEAU] devient le tableau des magasins."""
+    import html as H
+    P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
+    N = lambda v: "–" if v is None else "{:,}".format(int(round(v))).replace(",", " ")
+    th = "".join("<th>%s</th>" % t for t in ("#", "Magasin", "Apple", "AirPods", "Montres", "TW + montres", "FSM"))
+    rows, k = [], 0
+    for m in mags:
+        petit = (m.get("apple") or 0) < 5
+        if not petit:
+            k += 1
+        nom = re.sub(r"^G\d+\s+", "", m.get("nom") or "")
+        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % (
+            "–" if petit else k, H.escape(nom), N(m.get("apple")), N(m.get("tw")), N(m.get("montres")), P(m.get("tx")), P(m.get("fsm"))))
+    table = "<table><thead><tr>%s</tr></thead><tbody>%s</tbody></table>" % (th, "".join(rows))
+    parts = []
+    for l in (texte or "").split("\n"):
+        if l.strip() == "[TABLEAU]":
+            parts.append(table)
+        else:
+            parts.append("<p>%s</p>" % (H.escape(l) or "<br>"))
+    return "".join(parts)
+
+
 def brief_send(texte):
     """Envoi du brief dans le groupe Team Apple #GoOuest : seulement depuis le bouton de l'appli (validation de Thomas)."""
     texte = (texte or "").strip()
     if not texte:
         raise RuntimeError("Brief vide")
-    BROWSER.call(owa.teams_send_chat, BRIEF_CHAT, texte[:6000], timeout=240)
+    with LOCK:
+        b0 = (load()["briefs"] or [{}])[0]
+    mags = b0.get("magasins") or []
+    html = brief_html(texte, mags) if mags and "[TABLEAU]" in texte else None
+    plain = texte
+    if mags and "[TABLEAU]" in texte:
+        P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
+        lignes = ["%s %s : %s TW + montres (%d Apple · FSM %s)" % (i + 1, re.sub(r"^G\d+\s+", "", m["nom"]), P(m.get("tx")), int(m.get("apple") or 0), P(m.get("fsm"))) for i, m in enumerate(mags)]
+        plain = texte.replace("[TABLEAU]", "\n".join(lignes))
+    BROWSER.call(owa.teams_send_chat, BRIEF_CHAT, plain[:6000], html, timeout=240)
     with LOCK:
         d = load()
         if d["briefs"]:
@@ -1158,7 +1213,7 @@ def tool_call(name, args):
         b = {"semaine": str(args.get("semaine") or "")[:10], "texte": str(args.get("texte") or "")[:6000],
              "points_cles": [str(x)[:300] for x in (args.get("points_cles") or [])][:8],
              "sources": [str(x)[:200] for x in (args.get("sources") or [])][:8], "cree": now_s(), "envoye": "",
-             "magasins": [m for m in (args.get("magasins") or []) if isinstance(m, dict)][:20]}
+             "magasins": [m for m in (args.get("magasins") or []) if isinstance(m, dict)][:20] or sel_magasins()}
         with LOCK:
             d = load()
             d["briefs"] = [b] + [x for x in d["briefs"] if x.get("semaine") != b["semaine"]][:7]

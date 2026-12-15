@@ -1293,6 +1293,11 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                         if len(lignes) >= 400:
                             break
                     feuilles[ws.title] = lignes
+                try:
+                    with open(os.path.join(DATA, "explore", "dernier_classeur.json"), "w", encoding="utf-8") as fh:
+                        json.dump({"url": u, "lu": time.strftime("%Y-%m-%d %H:%M"), "feuilles": feuilles}, fh, ensure_ascii=False)
+                except Exception:
+                    pass
                 out.append({"url": u[:120], "classeur": feuilles})
             elif st.startswith("saisir:"):
                 wp.keyboard.type(st[7:], delay=40)
@@ -1480,8 +1485,9 @@ def teams_history(page, nom, depuis):
     return [m for m in msgs if (m["heure"] or "")[:10] >= depuis]
 
 
-def teams_send_chat(page, nom, message):
-    """Envoie un message (plusieurs lignes) dans une conversation de groupe existante. Seulement après validation de Thomas."""
+def teams_send_chat(page, nom, message, html=None):
+    """Envoie un message (plusieurs lignes) dans une conversation de groupe existante. Seulement après validation de Thomas.
+    html : version mise en forme (avec tableau), collée dans l'éditeur ; sinon texte simple."""
     tp = _teams_page(page)
     item = tp.locator("[role=treeitem][aria-level='2']", has_text=nom)
     if not item.count():
@@ -1490,14 +1496,30 @@ def teams_send_chat(page, nom, message):
     box = tp.locator("[role=textbox][contenteditable=true]")
     box.first.wait_for(timeout=60000)
     box.first.click()
-    lines = message.split("\n")
-    for i, l in enumerate(lines):
-        if l:
-            tp.keyboard.insert_text(l)
-        if i < len(lines) - 1:
-            tp.keyboard.press("Shift+Enter")
-    tp.wait_for_timeout(800)
-    tp.keyboard.press("Enter")
+    tp.wait_for_timeout(500)
+    tp.keyboard.press("Control+A")
+    tp.keyboard.press("Backspace")
+    pasted = False
+    if html:
+        pasted = box.first.evaluate("""(e, a) => { e.focus(); const dt = new DataTransfer(); dt.setData('text/html', a[0]); dt.setData('text/plain', a[1]);
+            e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+            return new Promise(r => setTimeout(() => r(!!e.querySelector('table')), 1500)); }""", [html, message])
+        if not pasted:
+            tp.keyboard.press("Control+A")
+            tp.keyboard.press("Backspace")
+    if not pasted:
+        lines = message.split("\n")
+        for i, l in enumerate(lines):
+            if l:
+                tp.keyboard.type(l, delay=5)
+            if i < len(lines) - 1:
+                tp.keyboard.press("Shift+Enter")
+    tp.wait_for_timeout(1000)
+    btn = tp.locator('button[data-tid="newMessageCommands-send"], button[name="send"], button[aria-label^="Envoyer"], button[aria-label^="Send"]')
+    if btn.count():
+        btn.first.click()
+    else:
+        tp.keyboard.press("Enter")
     tp.wait_for_timeout(3000)
     _teams_neutral(tp)
     return True
