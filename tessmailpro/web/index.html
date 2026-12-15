@@ -931,9 +931,9 @@ function kpis(){
   const A = W.planning && W.planning.adp || {}, b = A.balances || [];
   const cp = b.find(x => /écoul|acquis/i.test(x.name) && !/en cours/i.test(x.name)), rce = b.find(x => /r\.?c\.?e/i.test(x.name));
   const unread = W.mails.filter(m => m.non_lu).length;
-  const S = W.salaire && W.salaire.bulletins && W.salaire.bulletins[0]; const later = W.mails.filter(m => m.plus_tard).length;
+  const later = W.mails.filter(m => m.plus_tard).length;
   const k = [['conges', 'Congés payés', cp ? num(cp.value) + ' j' : '—'], ['conges', 'Récup. (RCE)', rce ? String(rce.value).replace(':', 'h') : '—'],
-             ['mails', 'Mails non lus', unread], ['teams', 'Teams non lus', ((W.teams || {}).chats || []).filter(c => c.non_lu).length], ['salaire', 'Dernier net', S && S.net ? Math.round(S.net) + ' €' : '—']];
+             ['mails', 'Mails non lus', unread], ['teams', 'Teams non lus', ((W.teams || {}).chats || []).filter(c => c.non_lu).length]];
   document.getElementById('kpis').innerHTML = k.map(([s, l, v]) => `<div class="kpi" onclick="show('${s}')"><span>${l}</span><b>${esc(v)}</b></div>`).join('');
   const nb = document.getElementById('nbnl'); nb.textContent = unread; nb.style.display = unread ? '' : 'none';
   const today = iso(new Date()), up = (A.requests || []).filter(r => r.end >= today && !/cancel|annul|refus/i.test((r.code||'') + r.status));
