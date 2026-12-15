@@ -1222,6 +1222,10 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
         os.makedirs(CAP_IMG_DIR, exist_ok=True)
         n = 0
         for st in etapes:
+            # jamais de frappe ni de clic dans un document Office partagé (Excel, Word…) : lecture seule
+            if re.search(r"officeapps\.live\.com|/_layouts/15/(Doc|guestaccess|WopiFrame)|:x:/|:w:/|:p:/", wp.url, re.I) and \
+                    re.match(r"(saisir|touche|clic|clicxy|ouvrir|defiler):", st):
+                raise RuntimeError("étape refusée : le document Office est ouvert en lecture seule (aucune frappe ni clic)")
             if st.startswith("clic:"):
                 t = st[5:].strip()
                 wp.evaluate(r"""t => { const n = x => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
