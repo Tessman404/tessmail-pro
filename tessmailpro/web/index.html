@@ -737,10 +737,23 @@ async function briefCopy(btn){
   }
   btn.innerHTML = '✅ Copié avec le tableau';
 }
-function briefCard(){
+async function briefReload(btn){
+  if (btn){ btn.disabled = true; btn.innerHTML = '⏳ Actualisation…'; }
+  const cur = document.getElementById('brieftxt'); if (cur) delete cur.dataset.dirty;
+  W = await api('work'); briefCard(true);
+}
+function briefCard(force){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
-  const cur = document.getElementById('brieftxt'); if (cur && cur.dataset.dirty) return;
-  const head = '<h2><i class="mdi mdi-apple"></i>Brief Apple · Team Apple #GoOuest</h2>';
+  const cur = document.getElementById('brieftxt');
+  if (!force && cur && cur.dataset.dirty){
+    // tu es en train de modifier : on ne remplace rien, on prévient seulement qu'une nouvelle version existe
+    if (b && el.dataset.cree && b.cree !== el.dataset.cree && !document.getElementById('briefnew')){
+      el.insertAdjacentHTML('afterbegin', `<div id="briefnew" style="padding:10px;border-radius:12px;background:#4ade8022;margin-bottom:8px">🆕 Un nouveau brief a été préparé (${esc(frDT(b.cree))}). <button class="btn" style="margin-left:6px" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Afficher le nouveau brief</button> <span class="muted" style="font-size:.75rem">(tes modifications non enregistrées seront remplacées)</span></div>`);
+    }
+    return;
+  }
+  if (b) el.dataset.cree = b.cree || '';
+  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Team Apple #GoOuest</h2><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div>`;
   if (!b){ el.innerHTML = head + '<div class="muted">Le brouillon arrive chaque mardi matin : résultats de Fabien du lundi (groupe Apple Champion), infos Apple du Cap Info, chiffres Focus et Ventes Gagnantes. Tu le relis, tu le modifies et tu l’envoies d’ici.</div>'; return; }
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem">Semaine du ${esc(dfrl(b.semaine) || '')} · préparé ${esc(frDT(b.cree))}${b.envoye ? ' · <b style="color:#4ade80">envoyé ' + esc(frDT(b.envoye)) + '</b>' : ''}</div>
     ${(b.points_cles || []).length ? `<div class="grp">Points clés</div>${b.points_cles.map(x => `<div style="font-size:.86rem">• ${esc(x)}</div>`).join('')}` : ''}
@@ -748,7 +761,7 @@ function briefCard(){
         col = v => v == null ? '' : v >= 0.3 ? '#4ade80' : v >= 0.2 ? '#fbbf24' : '#f87171';
       return `<div class="grp">Résultats Apple des magasins de la région (Excel de Fabien)</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
       <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">FSM</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
-      ${b.magasins.map((m, k) => `<tr style="border-top:1px solid var(--line);${/G587|Guérande/.test(m.nom) ? 'background:#c084fc22;font-weight:700' : ''}"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`; })() : ''}
+      ${b.magasins.map((m, k) => `<tr style="border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`; })() : ''}
     <div class="grp">Brief à envoyer (modifiable)</div>${(b.magasins || []).length && /\[TABLEAU\]/.test(b.texte) ? '<div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] sera remplacée par le tableau des magasins dans Teams.</div>' : ''}
     <textarea id="brieftxt" oninput="this.dataset.dirty=1" style="width:100%;min-height:340px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.45">${esc(b.texte)}</textarea>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
