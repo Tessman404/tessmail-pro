@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.21.1"
+VERSION = "0.21.2"
 
 
 def _options():
@@ -196,6 +196,9 @@ def notify(title, msg):
         urllib.request.urlopen(r, timeout=15).read()
     except Exception as e:
         log("notification impossible :", e)
+
+
+owa.CREDS.update(email=EMAIL, password=PASSWORD, notify=notify)
 
 
 def login(force=False):

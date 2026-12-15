@@ -298,17 +298,30 @@ def _vis(page, sel):
     return None
 
 
-def auto_login(page, email, password, notify):
+def auto_login(page, email, password, notify, done=None, titre="Connexion Outlook pro"):
     """Connexion Microsoft automatique avec l'e-mail et le mot de passe des réglages.
     Pour la validation sur le téléphone, envoie une notification (avec le nombre à taper
-    dans Authenticator s'il y en a un) et attend jusqu'à 3 minutes."""
-    if "outlook" not in page.url or "login" in page.url:
+    dans Authenticator s'il y en a un) et attend jusqu'à 3 minutes.
+    done : fonction qui dit si la connexion est terminée (par défaut : Outlook ouvert)."""
+    if done is None and ("outlook" not in page.url or "login" in page.url):
         page.goto(MAIL_URL, wait_until="domcontentloaded", timeout=60000)
+    _n = notify
+    notify = lambda t, m: _n(titre, m)
     notified = ""
     for step in range(90):
-        page.wait_for_timeout(2000)
+        try:
+            page.wait_for_timeout(2000)
+        except Exception:
+            if done is not None:          # la fenêtre de connexion s'est fermée : c'est fini
+                log(titre, ": fenêtre fermée")
+                return True
+            raise
         url = page.url
-        if "outlook" in url and "login" not in url and page.locator("[role=listbox]").count():
+        if done is not None:
+            if done():
+                log(titre, ": connecté")
+                return True
+        elif "outlook" in url and "login" not in url and page.locator("[role=listbox]").count():
             log("connecté")
             return True
         # choix du compte déjà connu
@@ -593,10 +606,61 @@ def _teams_page(page):
         tp.wait_for_selector("[role=treeitem]", timeout=60000)
     except Exception:
         if "login" in tp.url or "microsoftonline" in tp.url:
-            raise NeedLogin("Teams demande une connexion")
-        raise RuntimeError("Teams ne s'est pas chargé")
+            _teams_relogin(tp, tp)
+            tp.goto(TEAMS_URL, wait_until="domcontentloaded", timeout=90000)
+            tp.wait_for_selector("[role=treeitem]", timeout=60000)
+        else:
+            raise RuntimeError("Teams ne s'est pas chargé")
+    tp.wait_for_timeout(1500)
+    if _teams_needs_relogin(tp):
+        _teams_relogin(tp)
+        tp.goto(TEAMS_URL, wait_until="domcontentloaded", timeout=90000)
+        _TEAMS["loaded"] = time.time()
+        tp.wait_for_selector("[role=treeitem]", timeout=60000)
+        tp.wait_for_timeout(3000)
+        if _teams_needs_relogin(tp):
+            raise NeedLogin("Teams demande de se reconnecter : la connexion automatique n'a pas abouti")
     _teams_neutral(tp)
     return tp
+
+
+# Identifiants pour se reconnecter tout seul (remplis par server.py)
+CREDS = {"email": "", "password": "", "notify": None, "last": 0}
+RELOGIN_RX = re.compile(r"Vous devez vous reconnecter|need to sign in again|Sign in again", re.I)
+
+
+def _teams_needs_relogin(tp):
+    try:
+        return bool(RELOGIN_RX.search(tp.locator("body").inner_text(timeout=5000)[:3000]))
+    except Exception:
+        return False
+
+
+def _teams_relogin(tp, target=None):
+    """Teams a perdu sa session (bandeau « Vous devez vous reconnecter ») alors que les messages
+    affichés restent ceux du cache : on clique « Se connecter » et on fait la connexion Microsoft
+    (validation sur le téléphone si besoin). Au plus une tentative toutes les 30 min."""
+    if not CREDS["email"] or not CREDS["notify"]:
+        raise NeedLogin("Teams demande de se reconnecter")
+    if time.time() - CREDS["last"] < 1800:
+        raise NeedLogin("Teams demande de se reconnecter (nouvelle tentative dans moins de 30 min)")
+    CREDS["last"] = time.time()
+    log("Teams : reconnexion")
+    if target is None:
+        btn = tp.get_by_role("button", name=re.compile(r"^\s*(Se connecter|Sign in)\s*$", re.I))
+        if not btn.count():
+            btn = tp.locator("button", has_text=re.compile(r"^\s*(Se connecter|Sign in)\s*$", re.I))
+        if not btn.count():
+            raise NeedLogin("Teams demande de se reconnecter (bouton introuvable)")
+        try:
+            with tp.context.expect_page(timeout=15000) as pi:
+                btn.first.click()
+            target = pi.value
+        except Exception:
+            target = tp            # pas de fenêtre : la connexion se fait dans l'onglet
+    done = (lambda: target.is_closed() or (target.url.startswith("https://") and "microsoftonline" not in target.url and "login." not in target.url)) if target is not tp else \
+           (lambda: "teams" in tp.url and "login" not in tp.url and tp.locator("[role=treeitem]").count() > 0)
+    auto_login(target, CREDS["email"], CREDS["password"], CREDS["notify"], done=done, titre="Connexion Teams")
 
 
 def _teams_neutral(tp):
