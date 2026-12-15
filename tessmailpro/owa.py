@@ -1607,6 +1607,61 @@ def _num(t):
         return None
 
 
+FOCUS_TXT_JS = r"""() => { const out = []; const walk = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let n; while ((n = w.nextNode())) { const t = n.textContent.replace(/\u00a0|\u202f/g, ' ').trim(); if (t && t.length < 80 && !(n.parentElement && /SCRIPT|STYLE/.test(n.parentElement.tagName))) out.push(t); }
+  root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walk(e.shadowRoot); }); };
+  walk(document.body); return out; }"""
+
+
+def _focus_num(t):
+    t = (t or "").replace(" ", "").replace("%", "").replace(",", ".")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+def _focus_tuiles_texte(wp):
+    """Les tuiles de la story Focus sont dessinées en canvas, mais leurs valeurs existent aussi en texte
+    (pour l'accessibilité) dans l'ordre des titres : « 40,2% | R/O | -43 | RAF | 29 | Réel | 58,6% | Tx Premium | … »."""
+    toks = wp.evaluate(FOCUS_TXT_JS)
+    mk = [i for i, t in enumerate(toks) if t.startswith("Contient des éléments sélectionnables")]
+    if not mk:
+        return None
+    titres = []
+    for t in toks[:mk[0]]:
+        if t in FOCUS_TUILES and t not in titres:
+            titres.append(t)
+    body = toks[mk[-1] + 1:]
+    blocs, cur, i = [], None, 0
+    while i < len(body):
+        t = body[i]
+        nxt = body[i + 1] if i + 1 < len(body) else ""
+        if re.fullmatch(r"-?[\d\s]+(,\d+)?%", t) and nxt.startswith("R/O"):
+            cur = {"ro": _focus_num(t), "raf": None, "reel": None, "taux": None, "brut": t + " " + nxt}
+            blocs.append(cur)
+            i += 2
+            continue
+        if cur is not None and re.fullmatch(r"-?[\d\s]+([.,]\d+)?%?", t) and nxt and not re.fullmatch(r"-?[\d\s,.%]+", nxt):
+            if nxt.startswith("RAF"):
+                cur["raf"] = _focus_num(t)
+            elif nxt in ("Réel", "CA"):
+                cur["reel"] = _focus_num(t)
+            elif nxt.startswith("Tx") or nxt.startswith("Taux"):
+                cur.setdefault("taux_liste", []).append([nxt, t])
+                if not cur["taux"]:
+                    cur["taux"] = [nxt, t]
+            cur["brut"] += " " + t + " " + nxt
+            i += 2
+            continue
+        i += 1
+    if not blocs or len(blocs) != len(titres):
+        log("Focus tuiles (texte) : %d titres pour %d tuiles" % (len(titres), len(blocs)))
+        return None
+    out = dict(zip(titres, blocs))
+    return {"tuiles": out, "ordre": titres, "source": "texte"}
+
+
 def focus_tuiles(page, ident):
     """Story « Focus » (résultats du mois de G587 par famille) : lecture des tuiles par OCR (elles sont dessinées en canvas)."""
     import difflib
@@ -1623,7 +1678,17 @@ def focus_tuiles(page, ident):
         if "accounts.ondemand.com" in wp.url:
             _sap_login(wp, *ident)
             wp.goto(FOCUS_STORY, wait_until="domcontentloaded", timeout=120000)
-        wp.wait_for_timeout(75000)
+        # 1) lecture directe du texte des tuiles (accessibilité de la page) : chiffres exacts, sans OCR
+        for _ in range(18):
+            wp.wait_for_timeout(5000)
+            try:
+                res = _focus_tuiles_texte(wp)
+            except Exception as e:
+                log("Focus tuiles (texte) :", e)
+                res = None
+            if res and len(res["tuiles"]) >= 10:
+                return res
+        log("Focus tuiles : lecture du texte impossible, passage à l'OCR")
         full = tempfile.mktemp(suffix=".png")
         wp.screenshot(path=full)
         lines = {}
