@@ -17,6 +17,9 @@ body{margin:0;font-family:-apple-system,system-ui,"SF Pro Text","Segoe UI",sans-
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .top h1{font-size:1.5rem;margin:0;font-weight:700;letter-spacing:-.01em}
 .top .date{color:var(--mut);font-size:.95rem}
+#btnreload{background:none;border:1px solid var(--line);color:var(--mut);width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:1rem;padding:0;opacity:.7;margin-left:-4px}
+#btnreload:hover{opacity:1;color:#fff}
+#btnreload:active{transform:rotate(180deg);transition:transform .3s}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .chip{font-size:.75rem;padding:5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--mut);display:flex;align-items:center;gap:5px}
 .chip.ok i{color:#86efac}.chip.ko i{color:#fca5a5}
@@ -136,7 +139,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 .nav a{flex-direction:column;gap:2px;font-size:.65rem;padding:6px 4px;background:none;border:0;flex:1;justify-content:center}.nav a.on{background:rgba(168,85,247,.3)}
 .nav a.sec2,.nav .navsep{display:none}#more{display:flex!important}
 .kstrip{gap:8px;margin:0 -10px 10px;padding:0 10px}.kstrip .kpi{padding:8px 12px;border-radius:14px;min-width:104px}.kstrip .kpi b{font-size:1.1rem}
-.top{gap:6px 10px;margin-bottom:10px}.top h1{order:1}.top .date{order:2;font-size:.8rem}#btnref{order:3;margin-left:auto;padding:7px 10px}#btnref span{display:none}#logout{order:4}
+.top{gap:6px 10px;margin-bottom:10px}.top h1{order:1}#btnreload{order:1;width:28px;height:28px}.top .date{order:2;font-size:.8rem}#btnref{order:3;margin-left:auto;padding:7px 10px}#btnref span{display:none}#logout{order:4}
 .chips{order:5;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips>*{flex:0 0 auto;font-size:.68rem!important;padding:3px 8px!important}
 .card{padding:11px 11px;border-radius:16px}.card h2{font-size:.78rem}
 #pgrid{overflow-x:auto;-webkit-overflow-scrolling:touch}#pgrid>*{min-width:640px}
@@ -158,7 +161,7 @@ input,select,textarea{font-size:16px!important}
 <body>
 <div class="wrap">
   <div class="top">
-    <h1><img src="icon-192.png" alt="" style="width:30px;height:30px;border-radius:8px;vertical-align:-6px;margin-right:6px">MyStore</h1><span class="date" id="date"></span>
+    <h1><img src="icon-192.png" alt="" style="width:30px;height:30px;border-radius:8px;vertical-align:-6px;margin-right:6px">MyStore</h1><button id="btnreload" onclick="location.reload()" title="Recharger la page" aria-label="Recharger la page"><i class="mdi mdi-reload"></i></button><span class="date" id="date"></span>
     <div class="chips" id="chips"></div>
     <button class="btn alt" id="btnref" onclick="refreshAll(this)"><i class="mdi mdi-refresh"></i><span>Actualiser</span></button>
     <button class="btn alt" id="logout" style="display:none" onclick="fetch('/logout',{method:'POST'}).then(()=>location.reload())" title="Se déconnecter"><i class="mdi mdi-logout"></i></button>
