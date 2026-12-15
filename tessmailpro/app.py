@@ -199,6 +199,8 @@ def make_handler(ctx):
                     return self._send(200, ctx["prevenu"](str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
                 if p == "/api/vu":
                     return self._send(200, ctx["vu"](str(b.get("id", ""))))
+                if p == "/api/teams-lu":
+                    return self._send(200, ctx["teams_lu"](str(b.get("nom", ""))[:200]))
                 if p == "/api/teams-read":
                     return self._send(200, {"ok": True, "messages": ctx["teams_read"](str(b.get("nom", "")))})
                 if p == "/api/teams-send":

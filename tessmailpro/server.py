@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.22.9"
+VERSION = "0.23.0"
 
 
 def _options():
@@ -772,6 +772,24 @@ def set_masque(key, on=True):
         d["ev_masques"] = {k: v for k, v in d["ev_masques"].items() if (k.split("|")[0] if k[:4].isdigit() else k.split("|")[2] if k.startswith("mail|") else "9") >= lim}
         save(d)
     return {"ok": True}
+
+
+def teams_mark_read(nom):
+    """Thomas marque une conversation Teams comme lue : tout de suite dans MyStore, puis dans Teams (ouverture de la conversation)."""
+    with LOCK:
+        d = load()
+        for c in d.get("teams", {}).get("chats") or []:
+            if c.get("nom") == nom:
+                c["non_lu"] = False
+        save(d)
+
+    def bg():
+        try:
+            BROWSER.call(owa.teams_read, nom, timeout=180)
+        except Exception as e:
+            log("Teams : marquage lu impossible pour", nom, ":", e)
+    threading.Thread(target=bg, daemon=True).start()
+    return {"ok": True, "badge": badge_count()}
 
 
 def set_prevenu(key, who, on):
@@ -1528,7 +1546,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

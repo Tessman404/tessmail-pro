@@ -899,6 +899,13 @@ function tachesCard(){
 }
 async function tache(id, mois, fait){ await api('tache', {id, mois, fait}); const t = (W.taches || []).find(x => x.id === id); if (t) t.fait = fait ? new Date().toISOString().slice(0, 16).replace('T', ' ') : null; tachesCard(); }
 let teamsOpen = null, teamsTxt = {};
+async function teamsLu(nom, btn){
+  if (btn){ btn.disabled = true; btn.innerHTML = '…'; }
+  const c = ((W.teams || {}).chats || []).find(x => x.nom === nom); if (c) c.non_lu = false;
+  teamsCard(); kpis();
+  const r = await api('teams-lu', {nom});
+  if (r && r.badge != null && navigator.setAppBadge){ try { r.badge ? navigator.setAppBadge(r.badge) : navigator.clearAppBadge(); } catch (e) {} }
+}
 function teamsCard(){
   const T = W.teams || {chats: []}, el = document.getElementById('teams'), nl = T.chats.filter(c => c.non_lu).length;
   const nb = document.getElementById('nbteams'); nb.textContent = nl; nb.style.display = nl ? '' : 'none';
@@ -913,6 +920,7 @@ function teamsCard(){
       <div class="av" style="background:#7b83eb"><i class="mdi mdi-account-multiple" style="font-size:1.1rem"></i></div>
       <div class="body"><div class="l1"><span class="who">${esc(c.nom)}</span><span class="tm">${esc(c.heure)}</span></div>
       <div class="pre">${esc(c.apercu)}</div>
+      ${c.non_lu ? `<div style="margin-top:6px"><button class="btn alt" style="padding:3px 9px;font-size:.75rem" onclick="event.stopPropagation();teamsLu(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-check"></i>Marquer comme lu</button></div>` : ''}
       ${o ? `<div onclick="event.stopPropagation()" style="margin-top:8px">${teamsTxt[c.nom] ? teamsMsgs(teamsTxt[c.nom]) : `<button class="btn" onclick="teamsRead(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-message-text-outline"></i>Lire la conversation</button> <span class="muted" style="font-size:.75rem">(Teams la marquera comme lue)</span>`}</div>` : ''}
       </div></div>`;
   }
