@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.22.6"
+VERSION = "0.22.7"
 
 
 def _options():
@@ -244,6 +244,7 @@ def load():
     d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
     d.setdefault("vus", [])         # mails « lus » retirés du résumé
     d.setdefault("taches", {})      # tâches récurrentes faites : {"activite_mensuelle": {"2026-12": "2026-12-03 10:12"}}
+    d.setdefault("ev_masques", {})  # événements que Thomas a marqués « lu » : ne plus les afficher
     d.setdefault("prevenus", {})    # réunions : qui a été prévenu (Ludovic / organisateur), clé jour|heure|titre
     d.setdefault("dates", {})       # dates relevées dans les mails (communication interne, équipe…)   # contrôles planning ↔ bulletin faits par Claude
     return d
@@ -759,6 +760,20 @@ def set_ctl(mois, traite, resolu=None, note=""):
     return {"ok": True}
 
 
+def set_masque(key, on=True):
+    with LOCK:
+        d = load()
+        if on:
+            d["ev_masques"][key[:300]] = now_s()
+        else:
+            d["ev_masques"].pop(key[:300], None)
+        # on oublie les événements passés depuis plus d'un mois
+        lim = (dt.date.today() - dt.timedelta(days=31)).isoformat()
+        d["ev_masques"] = {k: v for k, v in d["ev_masques"].items() if (k.split("|")[0] if k[:4].isdigit() else k.split("|")[2] if k.startswith("mail|") else "9") >= lim}
+        save(d)
+    return {"ok": True}
+
+
 def set_prevenu(key, who, on):
     with LOCK:
         d = load()
@@ -911,13 +926,18 @@ def work_payload(public=False):
         link = next((m for m in mails if len(t) > 4 and t in (m.get("objet", "") + " " + m.get("objet_net", "")).lower()), None)
         chk = work.check_event(e, jours, ((plan or {}).get("adp") or {}).get("requests"))
         key = f'{e["jour"]}|{e["debut"]}|{e["titre"]}'
+        if key in d["ev_masques"]:
+            continue
         evs.append(dict(e, type="agenda", mail=link["id"] if link else None, planning=chk, cle=key,
                         prevenu=d["prevenus"].get(key, {})))
     for x in dates:
         if re.search(r"activit[ée]s?\s+mensuelles?", x["texte"], re.I):
             continue
+        cle = f'mail|{x["id"]}|{x["date"]}|{x["texte"][:80]}'
+        if cle in d["ev_masques"]:
+            continue
         evs.append({"jour": x["date"], "debut": "", "fin": "", "titre": x["texte"], "organisateur": x["qui"],
-                    "type": "mail", "mail": x["id"], "objet": x["objet"]})
+                    "type": "mail", "mail": x["id"], "objet": x["objet"], "cle": cle})
     evs.sort(key=lambda e: (e["jour"], e.get("debut") or "99"))
     mois = dt.date.today().strftime("%Y-%m")
     taches = [dict(t, mois=mois, fait=d["taches"].get(t["id"], {}).get(mois),
@@ -1508,7 +1528,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
