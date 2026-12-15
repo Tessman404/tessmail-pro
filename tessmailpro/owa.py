@@ -1678,7 +1678,7 @@ def teams_images(page, nom, contient, prefixe="0_7"):
     msg.scroll_into_view_if_needed()
     tp.wait_for_timeout(3000)
     os.makedirs(CAP_IMG_DIR, exist_ok=True)
-    out = []
+    out, info = [], []
     imgs = msg.locator("img")
     for i in range(imgs.count()):
         im = imgs.nth(i)
@@ -1691,7 +1691,16 @@ def teams_images(page, nom, contient, prefixe="0_7"):
             tp.wait_for_timeout(1200)
             name = "%s_%d.png" % (prefixe, len(out))
             # image en taille réelle si possible (sinon capture de l'élément)
-            data = im.evaluate("""e => new Promise(res => { try { const c = document.createElement('canvas'); c.width = e.naturalWidth; c.height = e.naturalHeight;
+            # Teams n'affiche qu'une vignette : on essaie d'abord l'original (/views/imgo)
+            data = im.evaluate("""async e => { try {
+                const u = e.currentSrc || e.src; if (!/\\/views\\//.test(u)) return null;
+                const o = u.replace(/\\/views\\/[^/?]+/, '/views/imgo');
+                const r = await fetch(o, {credentials: 'include'}); if (!r.ok) return null;
+                const b = await r.blob(); const bm = await createImageBitmap(b);
+                if (bm.width <= (e.naturalWidth || 0)) return null;
+                const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+                c.getContext('2d').drawImage(bm, 0, 0); return c.toDataURL('image/png');
+              } catch (x) { return null; } }""") or im.evaluate("""e => new Promise(res => { try { const c = document.createElement('canvas'); c.width = e.naturalWidth; c.height = e.naturalHeight;
                 c.getContext('2d').drawImage(e, 0, 0); res(c.toDataURL('image/png')); } catch (x) { res(null); } })""")
             path = os.path.join(CAP_IMG_DIR, name)
             if data and data.startswith("data:image/png;base64,"):
@@ -1701,10 +1710,11 @@ def teams_images(page, nom, contient, prefixe="0_7"):
             else:
                 im.screenshot(path=path)
             out.append(name)
+            info.append({"image": name, "src": re.sub(r"\?.*", "", src)[:90], "original": bool(data and len(data) > 0)})
         except Exception:
             continue
     _teams_neutral(tp)
-    return {"images": out}
+    return {"images": out, "infos": info}
 
 
 def wa_debug(page):

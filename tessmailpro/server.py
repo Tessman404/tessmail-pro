@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.21.4"
+VERSION = "0.21.5"
 
 
 def _options():
@@ -1177,7 +1177,7 @@ def tool_call(name, args):
             except Exception as e:
                 o = {"image": n, "texte": "", "erreur": str(e)}
             out.append(o)
-        return {"images": out}
+        return {"images": out, "infos": imgs.get("infos") if isinstance(imgs, dict) else None}
     if name == "lire_image":
         return ocr_capimg(args.get("nom"))
     if name == "teams_historique":
