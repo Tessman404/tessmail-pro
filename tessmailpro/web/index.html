@@ -770,6 +770,44 @@ function briefCard(force){
       <button class="btn" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
     ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
 }
+function joursRestants(){
+  // jours d'ouverture restants dans le mois (lundi → samedi, aujourd'hui compris, sans les jours fériés)
+  const F = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'];
+  const d = new Date(), m = d.getMonth(); let n = 0;
+  for (const x = new Date(d.getFullYear(), m, d.getDate()); x.getMonth() === m; x.setDate(x.getDate() + 1)){
+    const k = String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    if (x.getDay() !== 0 && !F.includes(k)) n++;
+  }
+  return Math.max(1, n);
+}
+function focusTuiles(D){
+  const R = D.resultats; if (!R || !R.tuiles) return D.resultats_erreur ? `<div class="muted" style="font-size:.75rem">Résultats : ${esc(D.resultats_erreur)}</div>` : '';
+  const T = R.tuiles, J = joursRestants();
+  const TELCO = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Total Pro', 'Pro BB', 'Pro Mobile'];
+  const MULTI = ['Terminaux', 'Commandes OMP', 'Cybersécurité', 'IA', 'Accessoires Mobiles', 'Accessoires Home', 'Assurances', 'Services Pro', 'Divertissement', 'Photo'];
+  const nb = v => Number(v).toLocaleString('fr-FR');
+  const tile = n => { const t = T[n]; if (!t) return ''; const ok = t.ro != null && t.ro >= 100, col = t.ro == null ? '#94a3b8' : ok ? '#4ade80' : '#f87171';
+    const raf = t.raf, rcol = raf == null ? '' : raf >= 0 ? '#4ade80' : '#f87171';
+    return `<div style="padding:12px 12px 10px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--line);display:flex;flex-direction:column;gap:2px">
+      <div class="muted" style="font-size:.78rem;text-align:center">${esc(n)}</div>
+      <div style="font-size:1.9rem;font-weight:800;text-align:center;color:${col};line-height:1.15">${t.ro == null ? '–' : t.ro.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '%'}</div>
+      <div class="muted" style="font-size:.66rem;text-align:center;margin-bottom:4px">R/O${/Photo/.test(n) ? ' CA' : ''}</div>
+      ${raf != null ? `<div style="display:flex;justify-content:space-between;font-size:.76rem"><span class="muted">RAF${/Photo/.test(n) ? ' CA' : ''}</span><b style="color:${rcol}">${nb(raf)}</b></div>` : ''}
+      ${t.reel != null ? `<div style="display:flex;justify-content:space-between;font-size:.76rem"><span class="muted">${/Photo/.test(n) ? 'CA' : 'Réel'}</span><b>${nb(t.reel)}</b></div>` : ''}
+      ${t.taux ? `<div style="display:flex;justify-content:space-between;font-size:.76rem"><span class="muted">${esc(t.taux[0])}</span><b>${esc(t.taux[1])}</b></div>` : ''}</div>`; };
+  const groupe = (titre, L) => { const h = L.map(tile).join(''); return h ? `<div style="margin-top:10px"><div style="text-align:center;font-size:.8rem;font-weight:700;padding:4px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px">${titre}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${h}</div></div>` : ''; };
+  const autres = Object.keys(T).filter(n => !TELCO.includes(n) && !MULTI.includes(n));
+  // à faire par jour pour fermer chaque objectif d'ici la fin du mois
+  const parJour = [...TELCO, ...MULTI, ...autres].filter(n => T[n] && T[n].raf != null && T[n].raf < 0)
+    .map(n => ({n, v: Math.ceil(-T[n].raf / J), euro: /Photo/.test(n)}));
+  const pj = parJour.length ? `<div style="margin-top:12px;padding:12px;border-radius:14px;background:rgba(251,146,60,.08);border:1px solid #fb923c55">
+      <div style="font-weight:700;margin-bottom:6px">🎯 Pour atteindre 100 % : à faire par jour <span class="muted" style="font-weight:400;font-size:.75rem">(${J} jour${J > 1 ? 's' : ''} d’ouverture restant${J > 1 ? 's' : ''} ce mois-ci)</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px;font-size:.86rem">${parJour.map(x => `<div style="display:flex;justify-content:space-between"><span>${esc(x.n)}</span><b>${nb(x.v)}${x.euro ? ' €' : ''} / jour</b></div>`).join('')}</div></div>` : '';
+  return `<div style="text-align:center;font-size:1.35rem;font-weight:800;margin:6px 0 2px;background:linear-gradient(90deg,#fb923c,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent">Objectif = clôture du mois</div>
+    <div class="muted" style="font-size:.72rem;text-align:center">Résultats de G587 · R/O = réalisé sur objectif · vert dès 100 %</div>
+    ${groupe('Telco', TELCO)}${groupe('Multiservice', MULTI)}${groupe('Autres', autres)}${pj}`;
+}
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
   const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus · Business Live du mois</h2>
@@ -778,15 +816,10 @@ function focusCard(){
   const pct = c => /^Tx/.test(c) && !/^Tx A\./.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');
   const M = D.magasin, n = D.nb_magasins, C = D.colonnes;
   const rk = r => r == null ? '' : `<span style="color:${r <= n / 4 ? '#4ade80' : r <= n / 2 ? '#fbbf24' : '#f87171'}">${r}<sup>e</sup>/${n}</span>`;
-  el.innerHTML = head + `<div class="muted" style="font-size:.75rem">${esc(M.nom)} · du 1er du mois à aujourd’hui · relevé ${esc(frDT(F.last_ok))}${F.error ? ' · ⚠️ ' + esc(F.error) : ''}</div>
+  el.innerHTML = head + focusTuiles(D) + `<div class="grp">Business Live · ${esc(M.nom)}</div><div class="muted" style="font-size:.75rem">du 1er du mois à aujourd’hui · relevé ${esc(frDT(F.last_ok))}${F.error ? ' · ⚠️ ' + esc(F.error) : ''}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px">${C.map((c, i) => `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04)">
       <div class="muted" style="font-size:.74rem">${esc(c)}</div><div style="font-size:1.25rem;font-weight:700">${f(c, M.valeurs[i])}</div>
       <div style="font-size:.74rem">${rk(M.rangs[i])}</div><div class="muted" style="font-size:.68rem">moy. magasin : ${D.total && D.total[i] != null ? (pct(c) || /Mobile du mois|Tx A/.test(c) ? f(c, D.total[i]) : f(c, D.total[i] / n)) : '–'}</div></div>`).join('')}</div>
-    ${D.resultats && D.resultats.ordre ? `<div class="grp">Résultats du mois de G587 (objectifs)</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">${D.resultats.ordre.map(n => { const t = D.resultats.tuiles[n], ro = t.ro;
-        return `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border-left:4px solid ${ro == null ? '#64748b' : ro >= 100 ? '#4ade80' : ro >= 80 ? '#fbbf24' : '#f87171'}">
-        <div class="muted" style="font-size:.74rem">${esc(n)}</div><div style="font-size:1.25rem;font-weight:700">${ro == null ? '–' : ro.toLocaleString('fr-FR') + ' %'}</div>
-        <div style="font-size:.74rem">${t.reel != null ? 'Réel ' + t.reel.toLocaleString('fr-FR') : ''}${t.raf != null ? ' · reste ' + Math.abs(t.raf).toLocaleString('fr-FR') : ''}</div>
-        ${t.taux ? `<div class="muted" style="font-size:.68rem">${esc(t.taux[0])} : ${esc(t.taux[1])}</div>` : ''}</div>`; }).join('')}</div>` : D.resultats_erreur ? `<div class="muted" style="font-size:.75rem;margin-top:8px">Résultats : ${esc(D.resultats_erreur)}</div>` : ''}
     ${(D.region || []).length ? `<div class="grp">Région de Sébastien Le Bris (${D.region.length} magasins) · du 1er du mois à aujourd’hui</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
       <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td>${[0, 6, 2, 5, 3, 1, 19, 7].map(i => `<td style="text-align:right;padding:4px">${esc(C[i])}</td>`).join('')}</tr>
       ${D.region.map((r, k) => `<tr style="${/^G587/.test(r.nom) ? 'background:#c084fc22;font-weight:700' : ''};border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(r.nom)}</td>${[0, 6, 2, 5, 3, 1, 19, 7].map(i => `<td style="text-align:right;padding:4px">${f(C[i], r.valeurs[i])}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}

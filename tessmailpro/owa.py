@@ -1349,7 +1349,7 @@ def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sa
 REGION_SEL = ["G100", "G413", "G417", "G450", "G451", "G531", "G532", "G533", "G555", "G587", "G771", "G819", "G592", "G746", "G850"]   # région de Sébastien Le Bris
 FOCUS_STORY = "https://generaledetelephone.eu10.hcs.cloud.sap/sap/fpa/ui/app.html?force=app#/story2&/s2/915892828C26BE32277A6FB4FD9F2EF8/?mode=view"
 FOCUS_TUILES = ["Acq BB", "Acq Mobile", "Toute MEV BB", "MEV Mobile", "Total Pro", "Pro BB", "Pro Mobile", "Terminaux", "Commandes OMP",
-                "Cybersécurité", "Accessoires Mobiles", "Accessoires Home", "Assurances", "Services Pro", "Divertissement", "Photo"]
+                "Cybersécurité", "IA", "Accessoires Mobiles", "Accessoires Home", "Assurances", "Services Pro", "Divertissement", "Photo"]
 FOCUS_BL = "https://generaledetelephone.eu10.hcs.cloud.sap/sap/fpa/ui/app.html?force=app#/story2&/s2/E5C811008F8677A1C68E07B74D9565DB/?mode=view"
 BL_COLS = ["Placements", "Acq BB", "Acq Mobile", "MEV BB", "Autres Mig", "MEV Mobile", "Terminaux", "Tx RE", "MP",
            "Tx Opportunité", "Cyber", "Pass Voyage", "Pro BB", "Voix Mobile", "Multiligne", "Services", "Tx Assurances",
