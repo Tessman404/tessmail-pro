@@ -1271,6 +1271,29 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
             elif st.startswith("touche:"):
                 wp.keyboard.press(st[7:])
                 wp.wait_for_timeout(3000)
+            elif st.startswith("excel:"):   # lecture seule d'un classeur partagé (téléchargé en mémoire, rien n'est modifié)
+                u = st[6:].strip()
+                b64 = wp.evaluate("""async u => { const r = await fetch(u, {credentials: 'include'});
+                    if (!r.ok) return 'ERR ' + r.status; const b = new Uint8Array(await r.arrayBuffer()); let s = '';
+                    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+                    return btoa(s); }""", u)
+                if b64.startswith("ERR"):
+                    raise RuntimeError("téléchargement refusé : " + b64)
+                import base64, io, openpyxl
+                wb = openpyxl.load_workbook(io.BytesIO(base64.b64decode(b64)), data_only=True, read_only=True)
+                feuilles = {}
+                for ws in wb.worksheets:
+                    lignes = []
+                    for row in ws.iter_rows(values_only=True):
+                        vals = ["" if v is None else (round(v, 4) if isinstance(v, float) else v) for v in row]
+                        while vals and vals[-1] == "":
+                            vals.pop()
+                        if any(str(v).strip() for v in vals):
+                            lignes.append(" | ".join(str(v) for v in vals))
+                        if len(lignes) >= 400:
+                            break
+                    feuilles[ws.title] = lignes
+                out.append({"url": u[:120], "classeur": feuilles})
             elif st.startswith("saisir:"):
                 wp.keyboard.type(st[7:], delay=40)
             elif st == "texte":
