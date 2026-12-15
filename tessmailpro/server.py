@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.23.1"
+VERSION = "0.23.2"
 
 
 def _options():
@@ -284,8 +284,14 @@ def refresh(reason="programmé"):
         for m in items:
             m["vu_le"] = old.get(m["id"], {}).get("vu_le", stamp)
         ids = {m["id"] for m in items}
+        anciens = [m for m in d["mails"] if m["id"] not in ids]
+        if len(items) < 55:
+            # le relevé a vu toute la boîte : un mail qui n'y est plus a été lu, rangé ou supprimé
+            # → il ne doit plus compter comme non lu
+            for m in anciens:
+                m["non_lu"] = False
         # garde aussi les anciens mails déjà relevés (jusqu'à 400)
-        merged = items + [m for m in d["mails"] if m["id"] not in ids]
+        merged = items + anciens
         d["mails"] = merged[:400]
         keep = {m["id"] for m in d["mails"]}
         d["bodies"] = {k: v for k, v in d["bodies"].items() if k in keep}
