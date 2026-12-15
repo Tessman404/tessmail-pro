@@ -405,7 +405,7 @@ function renderList(){
   document.getElementById('list').innerHTML = html || '<div class="empty">Aucun mail.</div>';
 }
 function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
-async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m) m.non_lu = false; } renderList(); kpis(); }
+async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m){ m.non_lu = false; m.vu = true; } } renderList(); kpis(); digestCard(); }
 async function ctlResolu(mois, on = true){
   const note = on ? (prompt('Réponse de la paie (facultatif) :', '') || '') : '';
   await api('ctl', {mois, resolu: on, note}); const c = (W.salaire.controles || []).find(x => x.mois === mois);

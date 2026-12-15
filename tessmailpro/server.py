@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.23.0"
+VERSION = "0.23.1"
 
 
 def _options():
@@ -113,7 +113,7 @@ def badge_count(d=None):
             d = load()
     n = 0
     try:
-        n += sum(1 for m in d.get("mails", []) if m.get("non_lu") and m.get("id") not in d.get("vus", []) and not work.ignored(m))
+        n += sum(1 for m in d.get("mails", []) if m.get("non_lu") and not is_vu(d, m) and not work.ignored(m))
     except Exception:
         pass
     n += sum(1 for c in (d.get("teams", {}).get("chats") or []) if c.get("non_lu"))
@@ -176,7 +176,7 @@ def push_after_refresh():
         d["badge_last"] = n
         save(d)
     if n > last:
-        mails = sum(1 for m in d.get("mails", []) if m.get("non_lu") and m.get("id") not in d.get("vus", []) and not work.ignored(m))
+        mails = sum(1 for m in d.get("mails", []) if m.get("non_lu") and not is_vu(d, m) and not work.ignored(m))
         tm = sum(1 for c in (d.get("teams", {}).get("chats") or []) if c.get("non_lu"))
         wa = sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
         parts = [x for x in ("%d mail%s" % (mails, "s" if mails > 1 else "") if mails else "",
@@ -243,6 +243,12 @@ def load():
     d.setdefault("capinfo", {"editions": [], "textes": {}, "resumes": {}, "periodes": [], "last_ok": "", "error": ""})
     d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
     d.setdefault("vus", [])         # mails « lus » retirés du résumé
+    d.setdefault("vus_sig", [])     # mêmes mails, par expéditeur + objet + date (l'id Outlook peut changer)
+    vs = set(d["vus_sig"])
+    for m in d.get("mails", []):
+        if m.get("id") in d["vus"] and mail_sig(m) not in vs:
+            vs.add(mail_sig(m))
+            d["vus_sig"].append(mail_sig(m))
     d.setdefault("taches", {})      # tâches récurrentes faites : {"activite_mensuelle": {"2026-12": "2026-12-03 10:12"}}
     d.setdefault("ev_masques", {})  # événements que Thomas a marqués « lu » : ne plus les afficher
     d.setdefault("prevenus", {})    # réunions : qui a été prévenu (Ludovic / organisateur), clé jour|heure|titre
@@ -667,12 +673,25 @@ def brief_save(texte):
     return {"ok": True}
 
 
+def mail_sig(m):
+    return "|".join([(m.get("expediteur") or m.get("de") or m.get("nom") or "").lower().strip(),
+                     re.sub(r"\s+", " ", (m.get("objet") or "")).strip().lower(), (m.get("date") or "")[:16]])
+
+
+def is_vu(d, m):
+    return m.get("id") in d.get("vus", []) or mail_sig(m) in d.get("vus_sig", [])
+
+
 def set_vu(mid):
     with LOCK:
         d = load()
         if mid not in d["vus"]:
             d["vus"] = (d["vus"] + [mid])[-500:]
         m = next((x for x in d["mails"] if x["id"] == mid), None)
+        if m:
+            sg = mail_sig(m)
+            if sg not in d["vus_sig"]:
+                d["vus_sig"] = (d["vus_sig"] + [sg])[-800:]
         save(d)
     if m and m.get("non_lu"):
         try:
@@ -739,6 +758,11 @@ def mark_read(mid):
         for x in d["mails"]:
             if x["id"] == mid:
                 x["non_lu"] = False
+        if mid not in d["vus"]:
+            d["vus"] = (d["vus"] + [mid])[-500:]
+        sg = mail_sig(m)
+        if sg not in d["vus_sig"]:
+            d["vus_sig"] = (d["vus_sig"] + [sg])[-800:]
         save(d)
     return {"ok": True}
 
@@ -917,7 +941,7 @@ def work_payload(public=False):
             c["avis"] = d["avis"][m["id"]]
         if m["id"] in d["lancements"]:
             c["lancement"] = d["lancements"][m["id"]]
-        if m["id"] in d["vus"]:
+        if is_vu(d, m):
             c["vu"] = True
         if m["id"] in d["plus_tard"]:
             c["plus_tard"] = d["plus_tard"][m["id"]]["depuis"]
