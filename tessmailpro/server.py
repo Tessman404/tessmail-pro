@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.28.2"
+VERSION = "0.28.3"
 
 
 def _options():
@@ -598,6 +598,87 @@ def focus_periode(debut, fin):
                     pass
             if r and nom not in out:
                 out[nom] = r
+    return out
+
+
+def focus_par_cc(debut, fin, hier=False, essai=False):
+    """Résultats Focus par conseiller (niveau CC sous G587) : {kpi: {conseiller: {compte: valeur}}}."""
+    body = _focus_modele()
+    body.pop("AsyncResponseRequest", None)
+    dim = {"Name": "HIER", "Axis": "Rows", "Attributes": [{"Name": "[HIER].key", "Obtainability": "Always"}, {"Name": "[HIER].description", "Obtainability": "Always"}],
+           "ReadMode": "BookedAndSpaceAndState"}
+    if hier:
+        dim["Hierarchy"] = {"Name": "HIER_OS"}
+    if essai:
+        body["Batch"] = body["Batch"][:1]
+    noms = []
+    for it in body.get("Batch", []):
+        kpi = ""
+        for o in _walk(it):
+            if o.get("Comparison") == "BETWEEN" and "High" in o and re.match(r"\d{4}-\d{2}-\d{2}$", str(o.get("Low", ""))):
+                o["Low"], o["High"] = debut, fin
+            if o.get("FieldName") == "[SousKPI_LBH].key" and not kpi:
+                for e in o.get("Elements") or []:
+                    m = re.findall(r"\[([^\]]+)\]", str(e.get("Low", "")))
+                    if m:
+                        kpi = m[-1]
+                        break
+            if o.get("FieldName") == "[Account].key" and isinstance(o.get("Elements"), list):
+                els = o["Elements"]
+                lows = [str(e.get("Low")) for e in els]
+                if "[Account].[parentId].&[VolReel]" in lows:
+                    ref = els[lows.index("[Account].[parentId].&[VolReel]")]
+                    for acc in ("CAReel",):
+                        u = "[Account].[parentId].&[%s]" % acc
+                        if u not in lows:
+                            e2 = dict(ref)
+                            e2["Low"] = u
+                            els.append(e2)
+        a = (it.get("Analytics") or {}).get("Definition") or {}
+        if isinstance(a.get("Dimensions"), list):
+            a["Dimensions"].append(json.loads(json.dumps(dim)))
+        noms.append(_kpi_nom(kpi))
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    st, _, txt = t.partition(" ")
+    if st != "200":
+        return {"erreur": st, "texte": txt[:1500]}
+    rep = json.loads(txt)
+    out = {}
+    for nom, b in zip(noms, rep.get("Batch", [])):
+        if "Messages" in b and not b.get("Grids"):
+            out[nom] = {"messages": b.get("Messages")}
+            continue
+        for g in b.get("Grids") or []:
+            vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+            ax = {a.get("Name"): a for a in g.get("Axes", [])}
+            cols, rows = ax.get("COLUMNS", {}), ax.get("ROWS", {})
+            cd = [x.get("Name") for x in cols.get("Dimensions", [])]
+            if "Account" not in cd:
+                continue
+            ids = cols["Tuples"][cd.index("Account")]["TupleElementIds"]["Values"]
+            accs = [re.sub(r".*&\[(.*)\]$", r"\1", i) for i in ids]
+            rd = rows.get("Dimensions") or []
+            lib = []
+            if rd:
+                at = {x.get("Name"): x.get("Values") for x in rd[0].get("Attributes", [])}
+                keys = at.get("[HIER].key") or []
+                desc = at.get("[HIER].description") or keys
+                idx = rows["Tuples"][0]["MemberIndexes"]["Values"] if rows.get("Tuples") else []
+                lib = [(desc[i] if i < len(desc) else "?") + " | " + (keys[i] if i < len(keys) else "") for i in idx]
+            nc = len(accs)
+            r = {}
+            for ri, l in enumerate(lib or ["total"]):
+                row = {}
+                for ci, acc in enumerate(accs):
+                    k = ri * nc + ci
+                    if k < len(vals):
+                        try:
+                            row[acc] = round(float(vals[k]), 2)
+                        except (TypeError, ValueError):
+                            pass
+                r[l] = row
+            out[nom] = r
+            break
     return out
 
 
@@ -1496,6 +1577,12 @@ def tool_call(name, args):
             refresh_focus(force=True)
         with LOCK:
             return load()["focus"]
+    if name == "lire_capture" and str(args.get("fichier", "")).startswith("focus_cc"):
+        j = dt.date.today()
+        r = focus_par_cc(j.replace(day=1).isoformat(), j.isoformat(), hier="hier" in args["fichier"], essai="essai" in args["fichier"])
+        t = json.dumps(r, ensure_ascii=False)
+        a = int(args.get("debut") or 0)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "lire_capture" and args.get("fichier") == "focus_modele":
         b = _focus_modele()
         it = json.loads(json.dumps(b["Batch"][0]))
