@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.4"
+VERSION = "0.30.5"
 
 
 def _options():
@@ -708,6 +708,10 @@ def bl_par_collab(mag="G587 Guérande"):
     """Business Live du jour, une ligne par collaborateur du magasin : {nom: {colonne: valeur}}."""
     body = _bl_modele()
     body.pop("AsyncResponseRequest", None)
+    libs = {}      # identifiant de colonne → libellé (« Acq BB », « Terminaux »…)
+    for o in _walk(body):
+        if isinstance(o.get("Name"), str) and o["Name"].startswith("[Account].[parentId].&[") and o.get("Description"):
+            libs[re.sub(r".*&\[(.*)\]$", r"\1", o["Name"])] = o["Description"]
     for it in body.get("Batch", []):
         a = (it.get("Analytics") or {}).get("Definition") or {}
         dims = a.get("Dimensions")
@@ -754,18 +758,18 @@ def bl_par_collab(mag="G587 Guérande"):
             if ci is None:
                 continue
             cat = {x.get("Name"): x.get("Values") for x in cd[ci].get("Attributes", [])}
-            cdesc = cat.get("[Account].description") or cat.get("[Account].name") or []
+            cdesc = [libs.get(x, "") for x in (cat.get("[Account].name") or [])]
             cidx = cols["Tuples"][ci]["MemberIndexes"]["Values"]
             vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
             nc = len(cidx)
             for r, mi in enumerate(ridx):
-                nom = (desc[mi] if mi < len(desc) else "?") + " | " + (ids[mi] if mi < len(ids) else "")
+                nom = (desc[mi] if mi < len(desc) and desc[mi] else (ids[mi] if mi < len(ids) else "?")).strip()
                 row = {}
                 for c, cj in enumerate(cidx):
                     k = r * nc + c
-                    if k < len(vals):
+                    if k < len(vals) and cj < len(cdesc) and cdesc[cj]:
                         try:
-                            row[cdesc[cj] if cj < len(cdesc) else str(cj)] = round(float(vals[k]), 4)
+                            row[cdesc[cj]] = round(float(vals[k]), 4)
                         except (TypeError, ValueError):
                             pass
                 out[nom] = row
