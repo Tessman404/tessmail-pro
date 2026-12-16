@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.28.1"
+VERSION = "0.28.2"
 
 
 def _options():
@@ -1496,6 +1496,12 @@ def tool_call(name, args):
             refresh_focus(force=True)
         with LOCK:
             return load()["focus"]
+    if name == "lire_capture" and args.get("fichier") == "focus_modele":
+        b = _focus_modele()
+        it = json.loads(json.dumps(b["Batch"][0]))
+        a = int(args.get("debut") or 0)
+        t = json.dumps(it, ensure_ascii=False)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "lire_capture" and args.get("fichier") == "heures_equipe":
         with LOCK:
             return {k: v for k, v in (load().get("heures_equipe") or {}).items() if k != "jours"}
