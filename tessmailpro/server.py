@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.1"
+VERSION = "0.30.2"
 
 
 def _options():
@@ -679,6 +679,91 @@ def focus_par_cc(debut, fin, hier=False, essai=False):
                 r[l] = row
             out[nom] = r
             break
+    return out
+
+
+def _bl_modele():
+    """Requête du tableau Business Live (une ligne par magasin), copiée à part."""
+    m = os.path.join(DATA, "bl_modele.json")
+    if not os.path.exists(m):
+        for f in sorted(os.listdir(os.path.join(DATA, "explore"))):
+            if not f.startswith("ina_"):
+                continue
+            try:
+                with open(os.path.join(DATA, "explore", f), encoding="utf-8") as fh:
+                    req = json.load(fh).get("requete") or ""
+            except Exception:
+                continue
+            if "C62LRHLGMPTO48723PB8W51JWG" in req and '"Name":"Magasin"' in req and '"Axis":"Rows"' in req and len(req) > 50000:
+                with open(m, "w", encoding="utf-8") as fh:
+                    fh.write(req)
+                break
+        else:
+            raise RuntimeError("modèle Business Live introuvable : ouvre Business Live avec explorer_page")
+    with open(m, encoding="utf-8") as fh:
+        return json.loads(fh.read())
+
+
+def bl_par_collab(mag="G587"):
+    """Business Live du jour, une ligne par collaborateur du magasin : {nom: {colonne: valeur}}."""
+    body = _bl_modele()
+    body.pop("AsyncResponseRequest", None)
+    for it in body.get("Batch", []):
+        a = (it.get("Analytics") or {}).get("Definition") or {}
+        dims = a.get("Dimensions")
+        if not isinstance(dims, list) or not any(d.get("Name") == "Magasin" and d.get("Axis") == "Rows" for d in dims):
+            continue
+        for i, d in enumerate(dims):
+            if d.get("Name") == "Magasin":
+                dims[i] = {"Name": "Collaborateur", "Axis": "Rows", "ReadMode": "Booked",
+                           "Attributes": [{"Name": "Collaborateur.ID", "Obtainability": "Always"}, {"Name": "Collaborateur.Description", "Obtainability": "Always"}],
+                           "ResultStructure": [{"Result": "Members", "Visibility": "Visible"}]}
+        filt = {"SetOperand": {"Elements": [{"Comparison": "=", "Low": mag}], "FieldName": "Magasin.ID"}}
+        df = a.setdefault("DynamicFilter", {})
+        if df.get("Selection"):
+            df["Selection"] = {"Operator": {"Code": "And", "SubSelections": [df["Selection"], filt]}}
+        else:
+            df["Selection"] = filt
+        a.pop("Sort", None)
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    st, _, txt = t.partition(" ")
+    if st != "200":
+        return {"erreur": st, "texte": txt[:1500]}
+    rep = json.loads(txt)
+    out = {}
+    for b in rep.get("Batch", []):
+        if b.get("Messages") and not b.get("Grids"):
+            out["_messages"] = b.get("Messages")
+        for g in b.get("Grids") or []:
+            ax = {x.get("Name"): x for x in g.get("Axes", [])}
+            rows, cols = ax.get("ROWS", {}), ax.get("COLUMNS", {})
+            rd = rows.get("Dimensions") or []
+            if not rd or rd[0].get("Name") != "Collaborateur":
+                continue
+            at = {x.get("Name"): x.get("Values") for x in rd[0].get("Attributes", [])}
+            desc = at.get("Collaborateur.Description") or at.get("Collaborateur.ID") or []
+            ids = at.get("Collaborateur.ID") or desc
+            ridx = rows["Tuples"][0]["MemberIndexes"]["Values"]
+            cd = cols.get("Dimensions") or []
+            ci = next((k for k, x in enumerate(cd) if x.get("Name") == "Account"), None)
+            if ci is None:
+                continue
+            cat = {x.get("Name"): x.get("Values") for x in cd[ci].get("Attributes", [])}
+            cdesc = cat.get("[Account].description") or cat.get("[Account].name") or []
+            cidx = cols["Tuples"][ci]["MemberIndexes"]["Values"]
+            vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+            nc = len(cidx)
+            for r, mi in enumerate(ridx):
+                nom = (desc[mi] if mi < len(desc) else "?") + " | " + (ids[mi] if mi < len(ids) else "")
+                row = {}
+                for c, cj in enumerate(cidx):
+                    k = r * nc + c
+                    if k < len(vals):
+                        try:
+                            row[cdesc[cj] if cj < len(cdesc) else str(cj)] = round(float(vals[k]), 4)
+                        except (TypeError, ValueError):
+                            pass
+                out[nom] = row
     return out
 
 
@@ -1626,6 +1711,10 @@ def tool_call(name, args):
         j = dt.date.today()
         r = focus_par_cc(j.replace(day=1).isoformat(), j.isoformat(), hier="hier" in args["fichier"], essai="essai" in args["fichier"])
         t = json.dumps(r, ensure_ascii=False)
+        a = int(args.get("debut") or 0)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "bl_collab":
+        t = json.dumps(bl_par_collab(), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "lire_capture" and args.get("fichier") == "focus_modele":
