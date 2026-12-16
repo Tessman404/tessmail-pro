@@ -1006,6 +1006,26 @@ function objSel(n, on){ on ? objExclus.delete(n) : objExclus.add(n); try { local
 const EMO_OBJ = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄', 'MEV Mobile': '📲', 'Total Pro': '💼', 'Pro BB': '🏢', 'Pro Mobile': '☎️',
   'Terminaux': '📱', 'Commandes OMP': '🔐', 'Cybersécurité': '🔒', 'IA': '🤖', 'Assurances': '☂️', 'Services Pro': '🧰', 'Divertissement': '🎬',
   'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
+// tableau des objectifs individuels en PDF : fenêtre d'impression (« Enregistrer en PDF »), format paysage
+function objPdf(){
+  const t = document.querySelector('#objindiv table'); if (!t) return;
+  const H = W.heures_equipe || {}, mois = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
+  const now = new Date(), quand = now.toLocaleDateString('fr-FR') + ' à ' + now.getHours() + 'h' + String(now.getMinutes()).padStart(2, '0');
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Objectifs individuels ${esc(mois)}</title><style>
+    @page{size:A4 landscape;margin:8mm} *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+    body{margin:0;background:#160f26;color:#f3f0ff;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
+    h1{font-size:15px;margin:0 0 2px} .sous{font-size:9px;color:#b9b0d0;margin-bottom:6px}
+    table{border-collapse:collapse;width:100%;font-size:8.5px} td{padding:4px 5px!important;position:static!important}
+    .muted{color:#b9b0d0} .wrap{padding:6px}</style></head><body><div class="wrap">
+    <h1>🎯 Objectifs individuels · G587 Guérande · ${esc(mois)}</h1>
+    <div class="sous">Objectif du mois réparti selon le temps de présence · relevé du ${esc(quand)} · vert = en avance sur le rythme du mois, orange = proche, rouge = en retard</div>
+    ${t.outerHTML.replace(/<input[^>]*>/g, '')}</div></body></html>`;
+  let f = document.getElementById('pdfFrame'); if (f) f.remove();
+  f = document.createElement('iframe'); f.id = 'pdfFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const d = f.contentWindow.document; d.open(); d.write(html); d.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { const w = window.open(''); if (w){ w.document.write(html); w.document.close(); w.print(); } } }, 400);
+}
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
   const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, EX = F.extra || {}, M = EX.mois || {};
@@ -1013,6 +1033,7 @@ function objIndivCard(){
   const moisLib = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Focus en cours de relevé, reviens dans 3 minutes')"><i class="mdi mdi-chart-box-outline"></i>Mettre à jour Focus</button>
+    <button class="btn" onclick="objPdf()"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
   const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
