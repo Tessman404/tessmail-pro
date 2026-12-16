@@ -1087,7 +1087,10 @@ function objIndivCard(){
   const cell = (x, n) => { const p = part(x, n); if (p == null) return `<td style="${th}" class="muted">—</td>`;
     const o = x.obj * p, r = fait(x, n), u = x.euro ? ' €' : '';
     if (r == null) return `<td style="${th}"><b class="muted">– / ${nb(o)}${u}</b></td>`;
-    const c = coul(r, o), ok = r >= o - 1e-9, w = Math.min(100, 100 * r / o);
+    const ok = r >= o - 1e-9, c = ok ? '#22c55e' : coul(r, o), w = Math.min(100, 100 * r / o);
+    // objectif du mois complètement atteint : vert franc, bien plus marqué que « en avance »
+    if (ok) return `<td style="${th};background:#16a34a59;box-shadow:inset 0 0 0 2px #22c55e"><div style="font-weight:900;color:#bbf7d0">${nb0(r)}<span style="font-weight:500;color:#86efac"> / ${nb(o)}${u}</span></div>
+      <div style="height:4px;border-radius:2px;background:#22c55e;margin:3px 0"></div><div style="font-size:.72rem;font-weight:800;color:#bbf7d0">✅ atteint</div></td>`;
     return `<td style="${th};background:${c}14"><div style="font-weight:800;color:${c}">${nb0(r)}<span class="muted" style="font-weight:500"> / ${nb(o)}${u}</span></div>
       <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin:3px 0;position:relative"><div style="height:4px;border-radius:2px;width:${w}%;background:${c}"></div><div style="position:absolute;top:-2px;bottom:-2px;left:${RY * 100}%;width:1px;background:#e5e7eb88"></div></div>
       <div style="font-size:.7rem;color:${ok ? '#4ade80' : c}">${ok ? '✓ atteint' : 'reste ' + nb(o - r) + u}</div></td>`; };
