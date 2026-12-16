@@ -799,7 +799,7 @@ function focusCopier(btn){
   const u = x => x.euro ? ' €' : '', nm = x => x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n;
   const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n));
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
-  const t = [`📊 Point ${P.auj ? 'de la journée' : 'du jour'} · ${P.jour}`, ''];
+  const t = [P.auj ? `📊 Point de la journée · relevé de ${P.heure || 'maintenant'}` : `📊 Point du jour · ${P.jour}${P.heure ? ' (relevé de ' + P.heure + ')' : ''}`, ''];
   if (fait.length) t.push('✅ Déjà fait' + (P.auj ? ' aujourd’hui' : '') + ' :', ...fait.map(x => `• ${nm(x)} : ${P.fmtF(x.fait)}${x.obj > 0 ? '/' + P.fmt(x.obj, false) : ''}${u(x)}`), '');
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
   if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => `• ${nm(x)} : encore ${P.fmt(x.reste, false)}${u(x)}${x.fait != null ? ` (${P.fmtF(x.fait)}/${P.fmt(x.obj, false)})` : ''}`), '');
@@ -893,7 +893,11 @@ function focusTuiles(D){
       <button class="btn alt" style="padding:2px 10px" ${focusJour <= 0 ? 'disabled' : ''} onclick="focusJour--;focusCard()">‹</button>
       <input type="range" min="0" max="${JOURS.length - 1}" value="${focusJour}" oninput="focusJour=+this.value;focusCard()" style="flex:1;accent-color:#fb923c">
       <button class="btn alt" style="padding:2px 10px" ${focusJour >= JOURS.length - 1 ? 'disabled' : ''} onclick="focusJour++;focusCard()">›</button></div>` : '';
-  window._focusPoint = {jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+  // heure du relevé utilisé pour le « fait » : Business Live du jour, sinon relevé Focus du jour affiché
+  const hBL = blAuj ? (/(\d{1,2}):(\d{2})/.exec((D.maj || '').replace(/^.*?\d{4},?/, '')) || []) : [];
+  const hS = /(\d{1,2}):(\d{2})/.exec(((S || {}).releve || '').slice(11)) || [];
+  const heureReleve = estAuj && !veilleOK && hBL[1] ? hBL[1] + 'h' + hBL[2] : hS[1] ? hS[1] + 'h' + hS[2] : (hBL[1] ? hBL[1] + 'h' + hBL[2] : '');
+  window._focusPoint = {heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
