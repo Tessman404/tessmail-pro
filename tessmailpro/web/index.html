@@ -791,17 +791,21 @@ function joursOuvres(){
   return {tot, rest: Math.max(1, rest), rythme: Math.round(100 * (tot - rest) / tot)};
 }
 let focusJour = null;
+let focusExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('focusExclus') || '[]')); } catch (e) { return new Set(); } })();
+function focusSel(n, on){ on ? focusExclus.delete(n) : focusExclus.add(n); try { localStorage.setItem('focusExclus', JSON.stringify([...focusExclus])); } catch (e) {} }
+function focusTout(on){ (window._focusPoint ? window._focusPoint.lignes : []).forEach(x => focusSel(x.n, on)); focusCard(); }
 function focusCopier(btn){
   const P = window._focusPoint; if (!P) return;
   const u = x => x.euro ? ' €' : '', nm = x => x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n;
-  const L = P.lignes.filter(x => x.obj > 0);
+  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n));
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [`📊 Point ${P.auj ? 'de la journée' : 'du jour'} · ${P.jour}`, ''];
   if (fait.length) t.push('✅ Déjà fait' + (P.auj ? ' aujourd’hui' : '') + ' :', ...fait.map(x => `• ${nm(x)} : ${P.fmtF(x.fait)}${x.obj > 0 ? '/' + P.fmt(x.obj, false) : ''}${u(x)}`), '');
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
   if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => `• ${nm(x)} : encore ${P.fmt(x.reste, false)}${u(x)}${x.fait != null ? ` (${P.fmtF(x.fait)}/${P.fmt(x.obj, false)})` : ''}`), '');
-  if (P.txAss) t.push('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', ''), '');
-  if (P.atteints.length) t.push('🏆 Déjà à 100 % sur le mois : ' + P.atteints.map(n => n === 'Commandes OMP' ? 'Maison Protégée' : n).join(', '), '');
+  if (P.txAss && !focusExclus.has('Assurances')) t.push('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', ''), '');
+  const att = P.atteints.filter(n => !focusExclus.has(n));
+  if (att.length) t.push('🏆 Déjà à 100 % sur le mois : ' + att.map(n => n === 'Commandes OMP' ? 'Maison Protégée' : n).join(', '), '');
   t.push(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
   navigator.clipboard.writeText(t.join('\n')).then(() => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; });
 }
@@ -866,13 +870,14 @@ function focusTuiles(D){
   const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
   const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
-    return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}">
+    return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'};${focusExclus.has(x.n) ? 'opacity:.45' : ''}">
+      <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
       <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}</td>
       <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.fait > 0 ? '#4ade80' : 'inherit'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
       <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? '✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
       <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${x.ro == null ? 'var(--mut)' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171'}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${x.ro != null && x.ro >= 100 ? ' <span title="Objectif du mois atteint" style="color:#4ade80">▲</span>' : ''}</td></tr>`; };
-  const blocT = (titre, L) => L.length ? `<tr><td colspan="5" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
+  const blocT = (titre, L) => L.length ? `<tr><td colspan="6" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
   const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
   let txAss = fA && fT && fA.fait != null && fT.fait ? Math.round(100 * fA.fait / fT.fait) + ' %' : null;
   // aujourd'hui : taux d'assurance du Business Live (en direct)
@@ -892,11 +897,14 @@ function focusTuiles(D){
       <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${veilleOK ? 'fait = résultats de la journée (relevé du soir de la veille → relevé du ' + esc(frDT(S.releve)) + ')' : estAuj ? 'fait = ventes du jour du Business Live' + (blAuj ? ' (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : ' (pas encore relevé aujourd’hui)') + ' · « – » : pas encore disponible pour cet objectif' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
       ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
-        <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td></tr>
+        <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td></tr>
         ${blocT('Telco', lignes.filter(x => TELCO.includes(x.n)))}${blocT('Multiservice', lignes.filter(x => MULTI.includes(x.n)))}${blocT('Autres', lignes.filter(x => !TELCO.includes(x.n) && !MULTI.includes(x.n)))}
       </table></div>
       ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
-      <div style="padding:10px 14px 0"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button></div>
+      <div style="padding:10px 14px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button>
+        <button class="btn alt" onclick="focusTout(true)"><i class="mdi mdi-checkbox-multiple-marked-outline"></i>Tout sélectionner</button>
+        <button class="btn alt" onclick="focusTout(false)"><i class="mdi mdi-checkbox-multiple-blank-outline"></i>Tout désélectionner</button>
+        <span class="muted" style="font-size:.72rem">Seules les lignes cochées vont dans le texte Teams.</span></div>
       <div class="muted" style="padding:6px 14px 10px;font-size:.7rem">Objectif du jour = reste à faire du mois la veille au soir ÷ jours d’ouverture restants. Pour avoir le « fait » du jour en cours, utilise « Relever maintenant » en bas.</div></div>` : '';
   const chip = (c, t) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);font-size:.78rem"><span style="width:9px;height:9px;border-radius:50%;background:${c}"></span>${t}</span>`;
   return `<div style="text-align:center;font-size:1.35rem;font-weight:800;margin:6px 0 2px;background:linear-gradient(90deg,#fb923c,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent">Objectif = clôture du mois</div>
