@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.29.13"
+VERSION = "0.29.14"
 
 
 def _options():
@@ -673,7 +673,7 @@ def focus_par_cc(debut, fin, hier=False, essai=False):
                     k = ri * nc + ci
                     if k < len(vals):
                         try:
-                            row[acc] = round(float(vals[k]), 2)
+                            row[acc] = round(float(vals[k]), 4)
                         except (TypeError, ValueError):
                             pass
                 r[l] = row

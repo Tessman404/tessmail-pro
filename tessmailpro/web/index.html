@@ -975,7 +975,7 @@ function focusTuiles(D){
   const reMois = ((ST.Terminaux || T.Terminaux || {}).taux_liste || []).find(x => /RE/.test(x[0]));
   let txRE = null;
   if (jourSel === isoAuj && blJour){ const i = (D.colonnes || []).indexOf('Tx RE'), v = ((D.magasin || {}).valeurs || [])[i], it = (D.colonnes || []).indexOf('Terminaux'), nt = ((D.magasin || {}).valeurs || [])[it];
-    if (i >= 0 && v != null) txRE = Math.round(v * 100) + ' %' + (nt ? ` (${Math.round(v * nt)}/${nt} téléphones)` : ''); }
+    if (i >= 0 && v != null) txRE = (v * 100).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %' + (nt ? ` (${Math.round(v * nt)}/${nt} téléphones)` : ''); }
   const reTxt = (txRE ? 'du jour : ' + txRE : '') + (reMois ? (txRE ? ' · ' : '') + 'mois : ' + reMois[1] : '');
   const assMois = (((ST.Assurances || T.Assurances || {}).taux_liste) || []).map(x => x[1])[0] || null;
   window._focusPoint = {assMois, reTxt, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
@@ -1106,7 +1106,8 @@ function objIndivCard(){
       <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin:3px 0;position:relative"><div style="height:4px;border-radius:2px;width:${w}%;background:${c}"></div><div style="position:absolute;top:-2px;bottom:-2px;left:${RY * 100}%;width:1px;background:#e5e7eb88"></div></div>
       <div style="font-size:.7rem;color:${ok ? '#4ade80' : c}">${ok ? '✓ atteint' : 'reste ' + nb(o - r) + u}</div></td>`; };
   // taux d'assurance (assurances / téléphones) et taux de RE (objectif 9 %) de chacun
-  const tauxCell = (v, cible, txt) => v == null ? `<td style="${th}" class="muted">–</td>` : `<td style="${th};background:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}14"><b style="color:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}">${Math.round(v * 100)} %</b>${txt ? `<div class="muted" style="font-size:.7rem">${txt}</div>` : ''}</td>`;
+  // taux avec une décimale (8,7 % n'est pas 9 %) ; atteint seulement si le taux exact est ≥ la cible
+  const tauxCell = (v, cible, txt) => v == null ? `<td style="${th}" class="muted">–</td>` : `<td style="${th};background:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}14"><b style="color:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}">${(v * 100).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1})} %</b>${txt ? `<div class="muted" style="font-size:.7rem">${txt}</div>` : ''}</td>`;
   const assMag = (M.Assurances && M.Terminaux && M.Terminaux.VolReel) ? M.Assurances.VolReel / M.Terminaux.VolReel : null;
   const taux = n => { const I = indivDe(n) || {}, te = (I.Terminaux || {}).VolReel, as = (I.Assurances || {}).VolReel, re = (I.Terminaux || {})['C4A#CALC0'];
     return {ass: te ? (as || 0) / te : null, re: te ? (re || 0) : null, te: te || 0, as: as || 0}; };
