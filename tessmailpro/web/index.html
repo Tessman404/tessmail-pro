@@ -1008,6 +1008,14 @@ const EMO_OBJ = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄',
   'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
 // tableau des objectifs individuels en vrai fichier PDF paysage (pas d'impression) : partage direct (iPhone) ou téléchargement
 function chargerJs(u){ return new Promise((ok, ko) => { if (document.querySelector(`script[src="${u}"]`)) return ok(); const x = document.createElement('script'); x.src = u; x.onload = ok; x.onerror = ko; document.head.appendChild(x); }); }
+// version claire du tableau pour le PDF (fond blanc, couleurs foncées lisibles, moins d'encre)
+function pdfClair(h){
+  const C = {'#bbf7d0': '#166534', '#86efac': '#15803d', '#4ade80': '#16a34a', '#22c55e': '#16a34a', '#fbbf24': '#b45309', '#f87171': '#dc2626',
+    '#fdba74': '#c2410c', '#fde68a': '#92400e', '#93c5fd': '#1d4ed8', '#c4b5fd': '#6d28d9', '#e5e7eb88': '#9ca3af'};
+  return h.replace(/#1b1530|#211a33|#2a2140/g, '#ffffff').replace(/rgba\(255,\s*255,\s*255,\s*\.0?\d+\)/g, '#f9fafb')
+    .replace(/color:\s*(#[0-9a-f]{6,8})/gi, (m, c) => 'color:' + (C[c.toLowerCase()] || c))
+    .replace(/var\(--line\)/g, '#d1d5db');
+}
 async function objPdf(btn){
   const t = document.querySelector('#objindiv table'); if (!t) return;
   const b0 = btn ? btn.innerHTML : ''; if (btn){ btn.disabled = true; btn.innerHTML = '⏳ Création du PDF…'; }
@@ -1018,12 +1026,12 @@ async function objPdf(btn){
     // le PDF est fabriqué par le mini PC (vrai PDF A4 paysage), puis téléchargé comme un fichier normal
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
       *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
-      html,body{margin:0;background:#160f26;color:#f3f0ff;font-family:'Liberation Sans',Arial,sans-serif}
-      .wrap{padding:14px;width:max-content} h1{font-size:20px;margin:0 0 3px} .sous{font-size:12px;color:#b9b0d0;margin-bottom:10px}
-      table{border-collapse:collapse;font-size:12px} td{position:static!important} .muted{color:#b9b0d0}</style></head><body><div class="wrap">
+      html,body{margin:0;background:#fff;color:#1f2937;font-family:'Liberation Sans',Arial,sans-serif}
+      .wrap{padding:14px;width:max-content} h1{font-size:20px;margin:0 0 3px;color:#111} .sous{font-size:12px;color:#555;margin-bottom:10px}
+      table{border-collapse:collapse;font-size:12px} td{position:static!important;border-color:#d1d5db!important} tr{border-color:#d1d5db!important} .muted{color:#6b7280!important}</style></head><body><div class="wrap">
       <h1>🎯 Objectifs individuels · G587 Guérande · ${esc(mois)}</h1>
       <div class="sous">Objectif du mois réparti selon le temps de présence · résultats mis à jour le ${esc(window._objMaj || quand)} · vert = en avance sur le rythme du mois, orange = proche, rouge = en retard</div>
-      ${t.outerHTML.replace(/<input[^>]*>/g, '')}</div></body></html>`;
+      ${pdfClair(t.outerHTML.replace(/<input[^>]*>/g, ''))}</div></body></html>`;
     const r = await api('pdf', {html});
     if (!r || !r.ok) throw new Error((r && r.error) || 'le mini PC n’a pas répondu');
     const nom = 'Objectifs individuels ' + (H.mois || '') + '.pdf';
