@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.5"
+VERSION = "0.30.6"
 
 
 def _options():
@@ -708,10 +708,15 @@ def bl_par_collab(mag="G587 Guérande"):
     """Business Live du jour, une ligne par collaborateur du magasin : {nom: {colonne: valeur}}."""
     body = _bl_modele()
     body.pop("AsyncResponseRequest", None)
-    libs = {}      # identifiant de colonne → libellé (« Acq BB », « Terminaux »…)
-    for o in _walk(body):
-        if isinstance(o.get("Name"), str) and o["Name"].startswith("[Account].[parentId].&[") and o.get("Description"):
-            libs[re.sub(r".*&\[(.*)\]$", r"\1", o["Name"])] = o["Description"]
+    libs = {}      # identifiant de colonne → libellé (« Acq BB », « Terminaux »…) : membres de la dimension Account seulement
+    for it in body.get("Batch", []):
+        for d in ((it.get("Analytics") or {}).get("Definition") or {}).get("Dimensions") or []:
+            if d.get("Name") != "Account":
+                continue
+            for m in d.get("Members") or []:
+                n = m.get("Name") or ""
+                if n.startswith("[Account].[parentId].&[") and m.get("Description"):
+                    libs.setdefault(re.sub(r".*&\[(.*)\]$", r"\1", n), m["Description"])
     for it in body.get("Batch", []):
         a = (it.get("Analytics") or {}).get("Definition") or {}
         dims = a.get("Dimensions")
