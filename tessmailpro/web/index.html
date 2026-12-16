@@ -1030,12 +1030,18 @@ async function objPdf(btn){
     pdf.setFillColor(22, 15, 38); pdf.rect(0, 0, pw, ph, 'F');
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - c.width * r) / 2, m, c.width * r, c.height * r);
     const nom = 'Objectifs individuels ' + (H.mois || '') + '.pdf', blob = pdf.output('blob'), f = new File([blob], nom, {type: 'application/pdf'});
-    const telecharger = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); };
-    if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: nom}); } catch (e) { if (e && e.name !== 'AbortError') telecharger(); } }
-    else telecharger();
-    if (btn) btn.innerHTML = '✅ PDF prêt';
-  } catch (e) { alert('PDF impossible : ' + e); if (btn) btn.innerHTML = b0; }
-  if (btn) setTimeout(() => { btn.disabled = false; btn.innerHTML = b0; }, 4000);
+    window._objPdf = {blob, f, nom, url: URL.createObjectURL(blob)};
+    // 2e geste : l'iPhone n'autorise le partage que juste après un appui, d'où un bouton « Partager » une fois le PDF prêt
+    const zone = document.getElementById('pdfZone');
+    if (zone) zone.innerHTML = `<button class="btn" style="background:#22c55e;border-color:#22c55e" onclick="objPdfPartager()"><i class="mdi mdi-share-variant"></i>Partager / enregistrer le PDF</button>
+      <a class="btn alt" href="${window._objPdf.url}" target="_blank" download="${esc(nom)}"><i class="mdi mdi-file-pdf-box"></i>Ouvrir le PDF</a>`;
+    if (btn){ btn.disabled = false; btn.innerHTML = b0; }
+  } catch (e) { alert('PDF impossible : ' + e); if (btn){ btn.disabled = false; btn.innerHTML = b0; } }
+}
+async function objPdfPartager(){
+  const P = window._objPdf; if (!P) return;
+  if (navigator.canShare && navigator.canShare({files: [P.f]})) { try { await navigator.share({files: [P.f], title: P.nom}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  window.open(P.url, '_blank') || (location.href = P.url);
 }
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
@@ -1046,7 +1052,7 @@ function objIndivCard(){
   const moisLib = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Focus en cours de relevé, reviens dans 3 minutes')"><i class="mdi mdi-chart-box-outline"></i>Mettre à jour Focus</button>
-    <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button>
+    <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button><span id="pdfZone" style="display:contents"></span>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
   const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
