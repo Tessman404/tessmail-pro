@@ -866,7 +866,7 @@ function focusTuiles(D){
     const base = p0 ? p0.raf : s0.raf, obj = base != null && base < 0 ? -base / Jd : 0;
     let fait = veilleOK && p0 && s0.reel != null && p0.reel != null ? Math.max(0, s0.reel - p0.reel) : null;
     if (fait == null && estAuj && blAuj && BL[n]) fait = BL[n]();
-    return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo/.test(n), ro: s0.ro}; });
+    return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo/.test(n), ro: s0.ro, reelM: s0.reel, rafM: s0.raf}; });
   const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
   const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
@@ -876,11 +876,12 @@ function focusTuiles(D){
       <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.fait > 0 ? '#4ade80' : 'inherit'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
       <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
-      <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${x.ro == null ? 'var(--mut)' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171'}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${x.ro != null && x.ro >= 100 ? ' <span title="Objectif du mois atteint" style="color:#4ade80">▲</span>' : ''}</td></tr>`; };
+      <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${x.ro == null ? 'var(--mut)' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171'}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${x.ro != null && x.ro >= 100 ? ' <span title="Objectif du mois atteint" style="color:#4ade80">▲</span>' : ''}</td>
+      <td style="padding:9px 12px;text-align:center;white-space:nowrap;color:var(--mut)">${x.reelM != null && x.rafM != null ? `<b style="color:var(--txt,inherit)">${nb(x.reelM)}</b>/${nb(x.reelM - x.rafM)}${x.euro ? ' €' : ''}` : '–'}</td></tr>`; };
   // objectif du jour atteint (ou rien à faire aujourd'hui) : en bas, dans « Validés pour la journée »
   const valide = x => x.obj <= 0 || (x.fait != null && x.reste <= 0.05);
   const aFaire = lignes.filter(x => !valide(x)), valides = lignes.filter(valide);
-  const blocT = (titre, L) => L.length ? `<tr><td colspan="6" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
+  const blocT = (titre, L) => L.length ? `<tr><td colspan="7" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
   const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
   let txAss = fA && fT && fA.fait != null && fT.fait ? Math.round(100 * fA.fait / fT.fait) + ' %' : null;
   // aujourd'hui : taux d'assurance du Business Live (en direct)
@@ -904,7 +905,7 @@ function focusTuiles(D){
       <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${veilleOK ? 'fait = résultats de la journée (relevé du soir de la veille → relevé du ' + esc(frDT(S.releve)) + ')' : estAuj ? 'fait = ventes du jour du Business Live' + (blAuj ? ' (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : ' (pas encore relevé aujourd’hui)') + ' · « – » : pas encore disponible pour cet objectif' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
       ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
-        <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td></tr>
+        <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td><td style="padding:4px 12px;text-align:center">Mois : fait / objectif</td></tr>
         ${blocT('Telco', aFaire.filter(x => TELCO.includes(x.n)))}${blocT('Multiservice', aFaire.filter(x => MULTI.includes(x.n)))}${blocT('Autres', aFaire.filter(x => !TELCO.includes(x.n) && !MULTI.includes(x.n)))}${blocT('✅ Validés pour la journée', valides)}
       </table></div>
       ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
