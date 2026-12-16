@@ -791,6 +791,20 @@ function joursOuvres(){
   return {tot, rest: Math.max(1, rest), rythme: Math.round(100 * (tot - rest) / tot)};
 }
 let focusJour = null;
+function focusCopier(btn){
+  const P = window._focusPoint; if (!P) return;
+  const u = x => x.euro ? ' €' : '';
+  const L = P.lignes.filter(x => x.obj > 0);
+  const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
+  const t = [`📊 Point ${P.auj ? 'de la journée' : 'du jour'} · ${P.jour}`, ''];
+  if (fait.length) t.push('✅ Déjà fait' + (P.auj ? ' aujourd’hui' : '') + ' :', ...fait.map(x => `• ${x.n} : ${P.fmtF(x.fait)}${u(x)}`), '');
+  if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(x => x.n).join(', '), '');
+  if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => `• ${x.n} : ${P.fmt(x.reste, x.dec)}${u(x)}${x.fait != null ? ` (objectif du jour ${P.fmt(x.obj, x.dec)}${u(x)})` : ''}`), '');
+  if (P.txAss) t.push('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', ''), '');
+  if (P.atteints.length) t.push('🏆 Déjà à 100 % sur le mois : ' + P.atteints.join(', '), '');
+  t.push(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
+  navigator.clipboard.writeText(t.join('\n')).then(() => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; });
+}
 function focusTuiles(D){
   const R = D.resultats; if (!R || !R.tuiles) return D.resultats_erreur ? `<div class="muted" style="font-size:.75rem">Résultats : ${esc(D.resultats_erreur)}</div>` : '';
   const T = R.tuiles, O = joursOuvres(), J = O.rest, P = O.rythme;
@@ -855,6 +869,8 @@ function focusTuiles(D){
       <button class="btn alt" style="padding:2px 10px" ${focusJour <= 0 ? 'disabled' : ''} onclick="focusJour--;focusCard()">‹</button>
       <input type="range" min="0" max="${JOURS.length - 1}" value="${focusJour}" oninput="focusJour=+this.value;focusCard()" style="flex:1;accent-color:#fb923c">
       <button class="btn alt" style="padding:2px 10px" ${focusJour >= JOURS.length - 1 ? 'disabled' : ''} onclick="focusJour++;focusCard()">›</button></div>` : '';
+  window._focusPoint = {jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+    atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
       <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${Pv ? 'fait = progression depuis le relevé du ' + esc(frDT(Pv.releve)) + (Pv.partiel ? ' (relevé de mi-journée)' : '') + ' jusqu’à celui du ' + esc(frDT(S.releve)) : 'pas de relevé la veille : le « fait » n’est pas encore calculable'}</div>
@@ -864,6 +880,7 @@ function focusTuiles(D){
         ${blocT('Telco', lignes.filter(x => TELCO.includes(x.n)))}${blocT('Multiservice', lignes.filter(x => MULTI.includes(x.n)))}${blocT('Autres', lignes.filter(x => !TELCO.includes(x.n) && !MULTI.includes(x.n)))}
       </table></div>
       ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
+      <div style="padding:10px 14px 0"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button></div>
       <div class="muted" style="padding:6px 14px 10px;font-size:.7rem">Objectif du jour = reste à faire du mois la veille au soir ÷ jours d’ouverture restants. Pour avoir le « fait » du jour en cours, utilise « Relever maintenant » en bas.</div></div>` : '';
   const chip = (c, t) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);font-size:.78rem"><span style="width:9px;height:9px;border-radius:50%;background:${c}"></span>${t}</span>`;
   return `<div style="text-align:center;font-size:1.35rem;font-weight:800;margin:6px 0 2px;background:linear-gradient(90deg,#fb923c,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent">Objectif = clôture du mois</div>
