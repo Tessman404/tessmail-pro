@@ -1011,7 +1011,8 @@ function objIndivCard(){
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Focus en cours de relevé, reviens dans 3 minutes')"><i class="mdi mdi-chart-box-outline"></i>Mettre à jour Focus</button>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
-  const DIRECTION = /ludovic/i, SANS_PRO = /jeanne/i;   // Ludovic : directeur, pas d'objectif · Jeanne : pas de pro
+  // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
+  const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
   const P = Object.fromEntries(Object.entries(P0).filter(([n]) => !DIRECTION.test(n)));
   const noms = Object.keys(P).sort((a, b) => P[b].minutes - P[a].minutes);
   if (!noms.length){ el.innerHTML = head + '<div class="muted">Heures de l’équipe pas encore lues : clique sur « Relire les plannings ».</div>'; return; }
@@ -1048,7 +1049,7 @@ function objIndivCard(){
   const taux = n => { const I = indivDe(n) || {}, te = (I.Terminaux || {}).VolReel, as = (I.Assurances || {}).VolReel, re = (I.Terminaux || {})['C4A#CALC0'];
     return {ass: te ? (as || 0) / te : null, re: te ? (re || 0) : null, te: te || 0, as: as || 0}; };
   const nbInd = Object.keys(IND).length;
-  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
+  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Chloé (apprentie) est en stand-by · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
     Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
     <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:.82rem;min-width:100%">
     <tr style="background:rgba(255,255,255,.05)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}">Heures</td>${L.map(x => `<td style="${th};font-weight:700">${esc(x.n)}</td>`).join('')}<td style="${th};font-weight:700">Taux assurance</td><td style="${th};font-weight:700">Taux RE<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div></td></tr>
