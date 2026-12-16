@@ -800,7 +800,6 @@ function focusCopier(btn){
   const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n));
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
-  if (fait.length) t.push('✅ Déjà fait' + (P.auj ? ' aujourd’hui' : '') + ' :', ...fait.map(x => `• ${nm(x)} : ${P.fmtF(x.fait)}${x.obj > 0 ? '/' + P.fmt(x.obj, false) : ''}${u(x)}`), '');
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
   if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => x.fait != null ? `• ${nm(x)} : ${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)} ➜ ${P.fmt(x.reste, false)}${u(x)} à faire` : `• ${nm(x)} : ${P.fmt(x.reste, false)}${u(x)} à faire`), '');
   if (P.txAss && !focusExclus.has('Assurances')) t.push('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', ''), '');
