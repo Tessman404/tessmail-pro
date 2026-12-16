@@ -859,7 +859,7 @@ function focusTuiles(D){
     for (const x = new Date(d0); x.getMonth() === d0.getMonth(); x.setDate(x.getDate() + 1)){ const k = String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); if (x.getDay() !== 0 && !F.includes(k)) n++; }
     return Math.max(1, n); };
   const Jd = jourSel ? restants(jourSel) : J;
-  const ST = S ? S.tuiles : T;
+  const ST = Object.assign({}, S ? S.tuiles : T);
   // ventes du jour en direct (Business Live) : seulement pour aujourd'hui
   const MOIS0 = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
   const mj0 = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), a0 = new Date();
@@ -880,6 +880,13 @@ function focusTuiles(D){
   const EX = (S && S.extra) || (estAujX(jourSel) ? D.extra : null) || null, EXp = Pv && Pv.extra ? Pv.extra : null;
   const finTrim = jourSel ? (+jourSel.slice(5, 7)) % 3 === 0 : (new Date().getMonth() + 1) % 3 === 0;
   const rafDe = g => { if (!g) return null; const k = Object.keys(g).find(k => /^RAF/.test(k)); return k ? g[k] : null; };
+  // CA des accessoires : objectif de CA du mois (Focus) traité comme un objectif à part
+  const caTuile = E => { const o = {}; if (!E || !E.mois) return o;
+    for (const a of ['Accessoires Mobiles', 'Accessoires Home']) { const m = E.mois[a];
+      if (m && m.CAObj > 0 && m.CAReel != null) o['CA ' + a] = {ro: 100 * m.CAReel / m.CAObj, raf: m.CAReel - m.CAObj, reel: m.CAReel}; }
+    return o; };
+  const CAT = caTuile(EX), CATp = veilleOK ? caTuile(EXp) : {};
+  for (const k in CAT) { ST[k] = CAT[k]; if (Pv && CATp[k]) Pv.tuiles[k] = CATp[k]; const i = noms.indexOf(k.slice(3)); if (!noms.includes(k)) noms.splice(i < 0 ? noms.length : i + 1, 0, k); }
   const lignes = noms.map(n => { const s0 = ST[n], p0 = Pv ? Pv.tuiles[n] : null;
     let base = p0 ? p0.raf : s0.raf, trim = false;
     // dernier mois du trimestre : Photo rattrape le retard du trimestre (pas seulement celui du mois)
@@ -891,7 +898,7 @@ function focusTuiles(D){
     if (/^Accessoires/.test(n) && EX && EX.mois && EX.mois[n]) { const m = EX.mois[n], mp = EXp && EXp.mois ? EXp.mois[n] : null;
       ca = {mois: m.CAReel, panier: m.CAReel != null && m.VolReel ? m.CAReel / m.VolReel : null,
             jour: veilleOK && mp && m.CAReel != null && mp.CAReel != null ? Math.max(0, m.CAReel - mp.CAReel) : null}; }
-    return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo/.test(n), ro: s0.ro, reelM: s0.reel, rafM: s0.raf, trim, trimRaf: trim ? -base : null, ca}; });
+    return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo|^CA /.test(n), ro: s0.ro, reelM: s0.reel, rafM: s0.raf, trim, trimRaf: trim ? -base : null, ca}; });
   const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
   const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
