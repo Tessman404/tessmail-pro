@@ -1003,6 +1003,9 @@ function focusTuiles(D){
 }
 let objExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('objExclus') || '[]')); } catch (e) { return new Set(); } })();
 function objSel(n, on){ on ? objExclus.delete(n) : objExclus.add(n); try { localStorage.setItem('objExclus', JSON.stringify([...objExclus])); } catch (e) {} objIndivCard(); }
+const EMO_OBJ = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄', 'MEV Mobile': '📲', 'Total Pro': '💼', 'Pro BB': '🏢', 'Pro Mobile': '☎️',
+  'Terminaux': '📱', 'Commandes OMP': '🔐', 'Cybersécurité': '🔒', 'IA': '🤖', 'Assurances': '☂️', 'Services Pro': '🧰', 'Divertissement': '🎬',
+  'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
   const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, EX = F.extra || {}, M = EX.mois || {};
@@ -1052,8 +1055,8 @@ function objIndivCard(){
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Chloé (apprentie) est en stand-by · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
     Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
     <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:.82rem;min-width:100%">
-    <tr style="background:rgba(255,255,255,.05)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}">Heures</td>${L.map(x => `<td style="${th};font-weight:700">${esc(x.n)}</td>`).join('')}<td style="${th};font-weight:700">Taux assurance</td><td style="${th};font-weight:700">Taux RE<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div></td></tr>
-    ${noms.map((n, i) => { const tx = taux(n); return `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 9px;font-weight:700;${stick}">${esc(prenom(n))}</td>
+    <tr style="background:rgba(255,255,255,.06)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}"><div style="font-size:1.2rem">⏱️</div>Heures</td>${L.map(x => `<td style="${th};font-weight:700"><div style="font-size:1.2rem;line-height:1.3">${EMO_OBJ[x.k] || '🎯'}</div>${esc(x.n)}</td>`).join('')}<td style="${th};font-weight:700"><div style="font-size:1.2rem">☂️</div>Taux assurance</td><td style="${th};font-weight:700"><div style="font-size:1.2rem">♻️</div>Taux RE<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div></td></tr>
+    ${noms.map((n, i) => { const tx = taux(n); return `<tr style="border-top:3px solid #2a2140;background:${i % 2 ? 'rgba(255,255,255,.025)' : 'transparent'}"><td style="padding:10px 9px;font-weight:800;font-size:.9rem;${stick};background:${i % 2 ? '#211a33' : '#1b1530'};border-right:2px solid #fb923c66">${esc(prenom(n))}</td>
       <td style="${th}" class="muted">${hh(P[n].minutes)}</td>${L.map(x => cell(x, n)).join('')}
       ${tauxCell(tx.ass, assMag || 0.45, tx.te ? tx.as + '/' + tx.te + ' tél.' : '')}${tauxCell(tx.re, 0.09, '')}</tr>`; }).join('')}
     <tr style="border-top:2px solid var(--line)"><td style="padding:7px 9px;${stick}" class="muted"><b>Magasin</b></td><td style="${th}" class="muted">${hh(noms.reduce((a, n) => a + P[n].minutes, 0))}</td>${L.map(x => { const r = x.src === x.k || x.champ === 'VolReel' ? (T[x.src] || {}).reel : (M[x.src] || {}).CAReel; const rr = x.k === 'Photo' ? (T.Photo || {}).reel : r;
