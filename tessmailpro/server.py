@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.3"
+VERSION = "0.30.4"
 
 
 def _options():
@@ -704,7 +704,7 @@ def _bl_modele():
         return json.loads(fh.read())
 
 
-def bl_par_collab(mag="G587"):
+def bl_par_collab(mag="G587 Guérande"):
     """Business Live du jour, une ligne par collaborateur du magasin : {nom: {colonne: valeur}}."""
     body = _bl_modele()
     body.pop("AsyncResponseRequest", None)
