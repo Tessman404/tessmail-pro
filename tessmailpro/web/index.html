@@ -875,7 +875,10 @@ function focusTuiles(D){
     'Toute MEV BB': () => bl('MEV BB') == null ? null : (bl('MEV BB') || 0) + (bl('Autres Mig') || 0), 'Terminaux': () => term0,
     'Commandes OMP': () => bl('MP'), 'Cybersécurité': () => bl('Cyber'), 'Services Pro': () => bl('Services'),
     'Assurances': () => term0 == null || bl('Tx Assurances') == null ? null : Math.round(term0 * bl('Tx Assurances')),
-    'Accessoires Mobiles': () => term0 == null || bl('Tx A. Mobile') == null ? null : Math.round(term0 * bl('Tx A. Mobile'))};
+    'Accessoires Mobiles': () => term0 == null || bl('Tx A. Mobile') == null ? null : Math.round(term0 * bl('Tx A. Mobile')),
+    // CA du jour estimé : accessoires vendus (Business Live) × panier moyen du mois
+    'CA Accessoires Mobiles': () => { const m = D.extra && D.extra.mois ? D.extra.mois['Accessoires Mobiles'] : null;
+      return term0 == null || bl('Tx A. Mobile') == null || !m || !m.VolReel ? null : Math.round(term0 * bl('Tx A. Mobile')) * m.CAReel / m.VolReel; }};
   const estAuj = !jourSel || jourSel === isoAuj;
   function estAujX(j){ return !j || j === isoAuj; }
   // le relevé de la veille ne sert de point de départ que s'il a été fait en fin de journée (≥ 20 h)
@@ -892,7 +895,10 @@ function focusTuiles(D){
     return o; };
   const CAT = caTuile(EX), CATp = veilleOK ? caTuile(EXp) : {};
   for (const k in CAT) { ST[k] = CAT[k]; if (Pv && CATp[k]) Pv.tuiles[k] = CATp[k]; const i = noms.indexOf(k.slice(3)); if (!noms.includes(k)) noms.splice(i < 0 ? noms.length : i + 1, 0, k); }
-  const JR = EX && EX.jour && EX.jour_date === (jourSel || isoAuj) ? EX.jour : null;
+  // ventes exactes d'un jour passé : relues dans Focus le lendemain (Focus est mis à jour la nuit)
+  const JR = (() => { const cible = jourSel || isoAuj, src = [D.extra, ...Object.values(H).map(x => x.extra)];
+    for (const e of src) if (e && e.jour && e.jour_date === cible && Object.values(e.jour).some(g => g.VolReel || g.CAReel)) return e.jour;
+    return null; })();
   const lignes = noms.map(n => { const s0 = ST[n], p0 = Pv ? Pv.tuiles[n] : null;
     let base = p0 ? p0.raf : s0.raf, trim = false;
     // dernier mois du trimestre : Photo rattrape le retard du trimestre (pas seulement celui du mois)

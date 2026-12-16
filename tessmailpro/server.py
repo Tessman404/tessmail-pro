@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.26.2"
+VERSION = "0.26.3"
 
 
 def _options():
@@ -605,8 +605,12 @@ def focus_extra():
     res = {"mois": focus_periode(j.replace(day=1).isoformat(), fm.isoformat()), "trim_debut": q0.isoformat(), "trim_fin": fm.isoformat() if j.month % 3 == 0 else None}
     res["trim"] = focus_periode(q0.isoformat(), fm.isoformat()) if q0.month != j.month else res["mois"]
     try:
-        res["jour"] = focus_periode(j.isoformat(), j.isoformat())   # ventes du jour (volumes et CA)
-        res["jour_date"] = j.isoformat()
+        # Focus est mis à jour la nuit : on lit les ventes exactes de la veille (dernier jour d'ouverture)
+        v = j - dt.timedelta(days=1)
+        while v.weekday() == 6:
+            v -= dt.timedelta(days=1)
+        res["jour"] = focus_periode(v.isoformat(), v.isoformat())
+        res["jour_date"] = v.isoformat()
     except Exception as e:
         log("Focus jour :", e)
     return res
