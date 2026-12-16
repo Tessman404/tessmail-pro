@@ -1339,7 +1339,13 @@ def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sa
     """Rejoue une requête InA (SAP Analytics Cloud) depuis l'onglet Focus connecté."""
     wp = _WEB["page"]
     if wp is None or wp.is_closed():
-        raise RuntimeError("Onglet Focus fermé : ouvre d'abord Focus avec explorer_page")
+        # onglet Focus rouvert automatiquement (la session SAP reste ouverte dans le profil du navigateur)
+        wp = page.context.new_page()
+        _WEB["page"] = wp
+        wp.goto(FOCUS_BL, wait_until="domcontentloaded", timeout=120000)
+        wp.wait_for_timeout(12000)
+        if "hcs.cloud.sap" not in wp.url:
+            raise RuntimeError("Focus : session SAP à reconnecter")
     return wp.evaluate("""async ([u, b]) => { const h = {'Content-Type': 'application/json'};
         const tok = await fetch('/sap/fpa/services/rest/epm/session?action=logon', {method: 'GET', headers: {'X-CSRF-Token': 'Fetch'}}).then(r => r.headers.get('x-csrf-token')).catch(() => null);
         if (tok) h['X-CSRF-Token'] = tok;

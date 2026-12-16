@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.8"
+VERSION = "0.31.0"
 
 
 def _options():
@@ -484,6 +484,10 @@ def refresh_focus(force=False):
             res["extra"] = focus_extra()
         except Exception as e:
             log("Focus extra :", e)
+        try:
+            refresh_bl_collab(force=True)
+        except Exception as e:
+            log("BL conseillers :", e)
     except Exception as e:
         log("Focus :", e)
         res, err = None, str(e)[:300]
@@ -920,6 +924,30 @@ def pdf_get(pid):
         return None
     with open(f, "rb") as fh:
         return fh.read()
+
+
+def refresh_bl_collab(force=False):
+    """Ventes du jour de chaque conseiller (Business Live) : toutes les 30 min pendant l'ouverture du magasin."""
+    t = dt.datetime.now()
+    with LOCK:
+        c = load().get("bl_collab") or {}
+    if not force:
+        if t.weekday() == 6 or not (dt.time(9, 40) <= t.time() <= dt.time(19, 45)):
+            return
+        if c.get("maj", "") > (t - dt.timedelta(minutes=29)).strftime("%Y-%m-%d %H:%M"):
+            return
+    try:
+        r = bl_par_collab()
+    except Exception as e:
+        log("Business Live par conseiller :", e)
+        return
+    vend = {k: v for k, v in r.items() if isinstance(v, dict) and k != "Objectif" and not k.startswith("_")}
+    if not vend:
+        return
+    with LOCK:
+        d = load()
+        d["bl_collab"] = {"maj": now_s(), "jour": t.date().isoformat(), "vendeurs": vend}
+        save(d)
 
 
 def focus_refresh_bg():
@@ -1434,7 +1462,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -1461,6 +1489,10 @@ def loop():
                 refresh_capinfo()
                 refresh_vg()
                 refresh_focus()
+                try:
+                    refresh_bl_collab()
+                except Exception as e:
+                    log("BL conseillers :", e)
                 try:
                     refresh_heures()
                 except Exception as e:
@@ -1764,7 +1796,9 @@ def tool_call(name, args):
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
-        t = json.dumps(bl_par_collab(), ensure_ascii=False)
+        refresh_bl_collab(force=True)
+        with LOCK:
+            t = json.dumps(load().get("bl_collab") or {}, ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "lire_capture" and args.get("fichier") == "focus_modele":

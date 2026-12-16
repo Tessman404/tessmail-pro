@@ -822,10 +822,11 @@ function focusCopier(btn){
     reste.forEach(x => {
       const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x);
       const ratio = x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)}` : '';
-      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r);
+      const qui = x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
+      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r + qui);
       const c = x.fait == null ? null : coul(x);
       h.push(esc(`${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
-        (c ? `<b><span style="color:${c}">${esc(r)}</span></b>` : esc(r)));
+        (c ? `<b><span style="color:${c}">${esc(r)}</span></b>` : esc(r)) + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
     });
     t.push(''); h.push('');
   }
@@ -911,6 +912,16 @@ function focusTuiles(D){
   // accessoires : seulement le chiffre d'affaires (pas le nombre d'articles)
   for (const a of ['Accessoires Mobiles', 'Accessoires Home']) { const i = noms.indexOf(a); if (i >= 0 && noms.includes('CA ' + a)) noms.splice(i, 1); }
   // ventes exactes d'un jour passé : relues dans Focus le lendemain (Focus est mis à jour la nuit)
+  // qui a fait quoi aujourd'hui (Business Live par conseiller, relevé toutes les 30 min)
+  const BC = W.bl_collab && W.bl_collab.jour === isoAuj && (!jourSel || jourSel === isoAuj) ? W.bl_collab.vendeurs || {} : null;
+  const pmAcc = (() => { const m = D.extra && D.extra.mois ? D.extra.mois['Accessoires Mobiles'] : null; return m && m.VolReel ? m.CAReel / m.VolReel : null; })();
+  const VQ = {'Acq BB': v => v['Acq BB'], 'Acq Mobile': v => v['Acq Mobile'], 'MEV Mobile': v => v['MEV Mobile'], 'Pro BB': v => v['Pro BB'], 'Pro Mobile': v => v['Voix Mobile'],
+    'Toute MEV BB': v => (v['MEV BB'] || 0) + (v['Autres Mig'] || 0), 'Terminaux': v => v['Terminaux'], 'Commandes OMP': v => v['MP'], 'Cybersécurité': v => v['Cyber'], 'Services Pro': v => v['Services'],
+    'Assurances': v => Math.round((v['Terminaux'] || 0) * (v['Tx Assurances'] || 0)),
+    'CA Accessoires Mobiles': v => pmAcc ? Math.round((v['Terminaux'] || 0) * (v['Tx A. Mobile'] || 0)) * pmAcc : null};
+  const quiFait = n => { if (!BC || !VQ[n]) return []; const L = [];
+    for (const [nom, v] of Object.entries(BC)){ const q = VQ[n](v); if (q > 0){ const w = nom.trim().split(/\s+/).slice(-1)[0] || nom; L.push({p: w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(), q}); } }
+    return L.sort((a, b) => b.q - a.q); };
   const JR = (() => { const cible = jourSel || isoAuj, src = [D.extra, ...Object.values(H).map(x => x.extra)];
     for (const e of src) if (e && e.jour && e.jour_date === cible && Object.values(e.jour).some(g => g.VolReel || g.CAReel)) return e.jour;
     return null; })();
@@ -930,7 +941,7 @@ function focusTuiles(D){
     if (/^Accessoires/.test(n) && EX && EX.mois && EX.mois[n]) { const m = EX.mois[n], mp = EXp && EXp.mois ? EXp.mois[n] : null;
       ca = {mois: m.CAReel, panier: m.CAReel != null && m.VolReel ? m.CAReel / m.VolReel : null,
             jour: veilleOK && mp && m.CAReel != null && mp.CAReel != null ? Math.max(0, m.CAReel - mp.CAReel) : null}; }
-    return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo|^CA /.test(n), ro: s0.ro, reelM: s0.reel, rafM: s0.raf, trim, trimRaf: trim ? -base : null, ca}; });
+    return {n, obj, fait, qui: quiFait(n), reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo|^CA /.test(n), ro: s0.ro, reelM: s0.reel, rafM: s0.raf, trim, trimRaf: trim ? -base : null, ca}; });
   const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
   const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
@@ -938,7 +949,7 @@ function focusTuiles(D){
       <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
       <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}${x.trim ? `<div class="muted" style="font-size:.7rem;font-weight:500">retard du trimestre : ${nb(x.trimRaf)} € à rattraper</div>` : ''}</td>
       <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
-      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.obj <= 0 ? '#4ade80' : !x.fait ? '#f87171' : x.fait / x.obj >= prog ? '#4ade80' : x.fait / x.obj >= 0.7 * prog ? '#fbbf24' : '#f87171'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
+      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.obj <= 0 ? '#4ade80' : !x.fait ? '#f87171' : x.fait / x.obj >= prog ? '#4ade80' : x.fait / x.obj >= 0.7 * prog ? '#fbbf24' : '#f87171'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}${x.qui && x.qui.length ? `<div style="font-size:.68rem;font-weight:500;color:#c4b5fd;white-space:normal;line-height:1.3">${x.qui.map(y => esc(y.p) + ' ' + fmtF(y.q) + (x.euro ? ' €' : '')).join(' · ')}</div>` : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? `<span title="Objectif du jour" style="display:inline-block;min-width:54px;padding:2px 9px;border:2px solid #60a5fa;border-radius:8px;color:#93c5fd;font-weight:800;background:#60a5fa14">🎯 ${fmt(x.obj, x.dec)}${x.euro ? ' €' : ''}</span>` : '✓ atteint'}</td>
       <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${x.ro == null ? 'var(--mut)' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171'}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${x.ro != null && x.ro >= 100 ? ' <span title="Objectif du mois atteint" style="color:#4ade80">▲</span>' : ''}</td>
       <td style="padding:9px 12px;text-align:center;white-space:nowrap">${x.reelM != null && x.rafM != null ? (() => { const c = x.ro == null ? '#94a3b8' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171', w = Math.min(100, Math.max(0, x.ro || 0));
