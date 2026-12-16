@@ -905,6 +905,9 @@ function focusTuiles(D){
       if (m && m.CAObj > 0 && m.CAReel != null) o['CA ' + a] = {ro: 100 * m.CAReel / m.CAObj, raf: m.CAReel - m.CAObj, reel: m.CAReel}; }
     return o; };
   const CAT = caTuile(EX), CATp = veilleOK ? caTuile(EXp) : {};
+  // IA : objectif global du magasin = 8 par mois ; réalisé = nombre de ventes IA lu dans Focus
+  const IA_OBJ = 8, iaTuile = E => { const g = E && E.mois ? E.mois.IA : null; return g && g.VolReel != null ? {ro: 100 * g.VolReel / IA_OBJ, raf: g.VolReel - IA_OBJ, reel: g.VolReel} : null; };
+  { const a = iaTuile(EX), b = veilleOK ? iaTuile(EXp) : null; if (a) ST.IA = a; if (Pv && Pv.tuiles){ if (b) Pv.tuiles.IA = b; else if (a) delete Pv.tuiles.IA; } }
   for (const k in CAT) { ST[k] = CAT[k]; if (Pv && CATp[k]) Pv.tuiles[k] = CATp[k]; const i = noms.indexOf(k.slice(3)); if (!noms.includes(k)) noms.splice(i < 0 ? noms.length : i + 1, 0, k); }
   // accessoires : seulement le chiffre d'affaires (pas le nombre d'articles)
   for (const a of ['Accessoires Mobiles', 'Accessoires Home']) { const i = noms.indexOf(a); if (i >= 0 && noms.includes('CA ' + a)) noms.splice(i, 1); }

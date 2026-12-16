@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.31.6"
+VERSION = "0.32.0"
 
 
 def _options():
@@ -821,6 +821,51 @@ def bl_par_collab(mag="G587 Guérande"):
     return out
 
 
+def focus_id(kid, debut, fin):
+    """Un objectif Focus par son identifiant (ex. IA) : {VolReel, VolObj, CAReel, …} pour G587 entre deux dates."""
+    body = _focus_modele()
+    body.pop("AsyncResponseRequest", None)
+    it = body["Batch"][3]
+    for o in _walk(it):
+        if o.get("Comparison") == "BETWEEN" and "High" in o:
+            o["Low"], o["High"] = debut, fin
+        if o.get("FieldName") == "[SousKPI_LBH].key":
+            o.clear()
+            o.update({"Elements": [{"Comparison": "=", "Low": kid}], "FieldName": "SousKPI_LBH.ID"})
+        if o.get("FieldName") == "[Account].key" and isinstance(o.get("Elements"), list):
+            ref = o["Elements"][0]
+            lows = [e.get("Low") for e in o["Elements"]]
+            for acc in ("VolReel", "VolObj", "CAReel", "CAObj", "RAF"):
+                u = "[Account].[parentId].&[%s]" % acc
+                if u not in lows:
+                    e2 = dict(ref)
+                    e2["Low"] = u
+                    o["Elements"].append(e2)
+    body["Batch"] = [it]
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=200)
+    st, _, txt = t.partition(" ")
+    if st != "200":
+        return {}
+    for g in (json.loads(txt).get("Batch") or [{}])[0].get("Grids") or []:
+        vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+        cols = next((a for a in g.get("Axes", []) if a.get("Name") == "COLUMNS"), {})
+        dims = [x.get("Name") for x in cols.get("Dimensions", [])]
+        if "Account" not in dims:
+            continue
+        ids = cols["Tuples"][dims.index("Account")]["TupleElementIds"]["Values"]
+        r = {}
+        for i, v in zip(ids, vals):
+            try:
+                r[re.sub(r".*&\[(.*)\]$", r"\1", i)] = round(float(v), 4)
+            except (TypeError, ValueError):
+                pass
+        return r
+    return {}
+
+
+FOCUS_IA = "Focus-2025 Protection et Sécurité-IA-IA"
+
+
 def focus_extra():
     """Mois en cours + trimestre en cours (CA accessoires, retard trimestriel Photo…)."""
     j = dt.date.today()
@@ -828,6 +873,10 @@ def focus_extra():
     q0 = j.replace(month=3 * ((j.month - 1) // 3) + 1, day=1)
     res = {"mois": focus_periode(j.replace(day=1).isoformat(), fm.isoformat()), "trim_debut": q0.isoformat(), "trim_fin": fm.isoformat() if j.month % 3 == 0 else None}
     res["trim"] = focus_periode(q0.isoformat(), fm.isoformat()) if q0.month != j.month else res["mois"]
+    try:   # IA : pas dans la requête des tuiles, lu à part
+        res["mois"]["IA"] = focus_id(FOCUS_IA, j.replace(day=1).isoformat(), fm.isoformat())
+    except Exception as e:
+        log("Focus IA :", e)
     try:
         # résultats de chaque conseiller sur le mois (niveau CC de Focus)
         brut = focus_par_cc(j.replace(day=1).isoformat(), fm.isoformat())
@@ -851,6 +900,10 @@ def focus_extra():
             v -= dt.timedelta(days=1)
         res["jour"] = focus_periode(v.isoformat(), v.isoformat())
         res["jour_date"] = v.isoformat()
+        try:
+            res["jour"]["IA"] = focus_id(FOCUS_IA, v.isoformat(), v.isoformat())
+        except Exception as e:
+            log("Focus IA jour :", e)
     except Exception as e:
         log("Focus jour :", e)
     return res
