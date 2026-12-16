@@ -828,6 +828,7 @@ function focusCopier(btn){
   }
   const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
   if (P.txAss && !focusExclus.has('Assurances')) { add('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', '')); add(''); }
+  if (P.reTxt && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE (reconditionnés) ' + P.reTxt); add(''); }
   add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
   const plain = t.join('\n'), html = '<div>' + h.join('<br>') + '</div>';
   const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
@@ -964,7 +965,13 @@ function focusTuiles(D){
   // avancement de la journée (9h30 → 19h = 100 %) à l'heure du relevé
   const hm = /(\d+)h(\d+)/.exec(heureReleve || ''), minR = hm ? +hm[1] * 60 + +hm[2] : 19 * 60;
   const prog = estAuj ? Math.min(1, Math.max(0.05, (minR - 570) / 570)) : 1;
-  window._focusPoint = {prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+  // taux de RE (téléphones reconditionnés / téléphones vendus) : jour (Business Live) et mois (Focus)
+  const reMois = ((ST.Terminaux || T.Terminaux || {}).taux_liste || []).find(x => /RE/.test(x[0]));
+  let txRE = null;
+  if (jourSel === isoAuj && blJour){ const i = (D.colonnes || []).indexOf('Tx RE'), v = ((D.magasin || {}).valeurs || [])[i], it = (D.colonnes || []).indexOf('Terminaux'), nt = ((D.magasin || {}).valeurs || [])[it];
+    if (i >= 0 && v != null) txRE = Math.round(v * 100) + ' %' + (nt ? ` (${Math.round(v * nt)}/${nt} téléphones)` : ''); }
+  const reTxt = (txRE ? 'du jour : ' + txRE : '') + (reMois ? (txRE ? ' · ' : '') + 'mois : ' + reMois[1] : '');
+  window._focusPoint = {reTxt, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
@@ -975,6 +982,7 @@ function focusTuiles(D){
         ${blocT('Telco', aFaire.filter(x => TELCO.includes(base(x))))}${blocT('Multiservice', aFaire.filter(x => MULTI.includes(base(x))))}${blocT('Autres', aFaire.filter(x => !TELCO.includes(base(x)) && !MULTI.includes(base(x))))}${blocT('✅ Validés pour la journée', valides)}
       </table></div>
       ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
+      ${reTxt ? `<div style="padding:4px 14px 0;font-size:.85rem">♻️ Taux de RE (reconditionnés) ${reTxt.replace(/(\d+(,\d+)? ?%)/g, '<b>$1</b>')}</div>` : ''}
       <div style="padding:10px 14px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button>
         <button class="btn alt" onclick="focusTout(true)"><i class="mdi mdi-checkbox-multiple-marked-outline"></i>Tout sélectionner</button>
         <button class="btn alt" onclick="focusTout(false)"><i class="mdi mdi-checkbox-multiple-blank-outline"></i>Tout désélectionner</button>
