@@ -919,7 +919,7 @@ function focusTuiles(D){
   return `<div style="text-align:center;font-size:1.35rem;font-weight:800;margin:6px 0 2px;background:linear-gradient(90deg,#fb923c,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent">Objectif = clôture du mois</div>
     <div class="muted" style="font-size:.74rem;text-align:center">G587 · résultats du mois · relevé ${esc(frDT(D._releve || ''))}</div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px">${chip('#4ade80', ok + ' atteint' + (ok > 1 ? 's' : ''))}${chip('#fbbf24', rythme + ' dans le rythme')}${chip('#f87171', (tous.length - ok - rythme) + ' en retard')}${chip('#e5e7eb', 'rythme attendu : ' + P + ' % (' + (O.tot - O.rest) + '/' + O.tot + ' jours)')}</div>
-    ${pj}${groupe('Telco', TELCO)}${groupe('Multiservice', MULTI)}${groupe('Autres', autres)}`;
+    ${pj}`;
 }
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
