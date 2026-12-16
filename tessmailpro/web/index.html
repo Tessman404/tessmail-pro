@@ -1017,7 +1017,8 @@ function objIndivCard(){
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
   const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
   const P = Object.fromEntries(Object.entries(P0).filter(([n]) => !DIRECTION.test(n)));
-  const noms = Object.keys(P).sort((a, b) => P[b].minutes - P[a].minutes);
+  // Thomas en premier, puis les autres par temps de présence
+  const noms = Object.keys(P).sort((a, b) => (/tesson/i.test(b) - /tesson/i.test(a)) || P[b].minutes - P[a].minutes);
   if (!noms.length){ el.innerHTML = head + '<div class="muted">Heures de l’équipe pas encore lues : clique sur « Relire les plannings ».</div>'; return; }
   if (!Object.keys(T).length){ el.innerHTML = head + '<div class="muted">Pas encore de résultats Focus pour ce mois.</div>'; return; }
   const prenom = n => { const m = n.split(' '), p = m.filter(x => !(x === x.toUpperCase() && x.length > 1)); return (p.length ? p : m.slice(-1)).join(' '); };
