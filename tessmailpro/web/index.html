@@ -801,12 +801,26 @@ function focusCopier(btn){
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
-  if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => x.fait != null ? `• ${nm(x)} : ${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)} ➜ ${P.fmt(x.reste, false)}${u(x)} à faire` : `• ${nm(x)} : ${P.fmt(x.reste, false)}${u(x)} à faire`), '');
-  if (P.txAss && !focusExclus.has('Assurances')) t.push('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', ''), '');
-  const att = P.atteints.filter(n => !focusExclus.has(n));
-  if (att.length) t.push('🏆 Déjà à 100 % sur le mois : ' + att.map(n => n === 'Commandes OMP' ? 'Maison Protégée' : n).join(', '), '');
-  t.push(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
-  navigator.clipboard.writeText(t.join('\n')).then(() => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; });
+  const h = t.map(l => l ? esc(l) : '');
+  if (reste.length) {
+    const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :';
+    t.push(tit); h.push(esc(tit));
+    reste.forEach(x => {
+      const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x) + ' à faire';
+      const deb = `• ${zero ? '❌ ' : ''}${nm(x)} : ` + (x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)} ➜ ` : '');
+      t.push(deb + r);
+      h.push(esc(deb) + (zero ? `<b><span style="color:#d40000">${esc(r)}</span></b>` : esc(r)));
+    });
+    t.push(''); h.push('');
+  }
+  const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
+  if (P.txAss && !focusExclus.has('Assurances')) { add('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', '')); add(''); }
+  add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
+  const plain = t.join('\n'), html = '<div>' + h.map(l => l || '<br>').join('<br>') + '</div>';
+  const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
+  try {
+    navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]).then(fin, () => navigator.clipboard.writeText(plain).then(fin));
+  } catch (e) { navigator.clipboard.writeText(plain).then(fin); }
 }
 function focusTuiles(D){
   const R = D.resultats; if (!R || !R.tuiles) return D.resultats_erreur ? `<div class="muted" style="font-size:.75rem">Résultats : ${esc(D.resultats_erreur)}</div>` : '';
@@ -872,7 +886,7 @@ function focusTuiles(D){
     return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'};${focusExclus.has(x.n) ? 'opacity:.45' : ''}">
       <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
       <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}</td>
-      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
+      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : x.fait === 0 ? '#ef444433' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : x.fait === 0 ? '#f87171' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : (x.fait === 0 ? '❌ ' : '') + fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
       <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.fait > 0 ? '#4ade80' : 'inherit'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
       <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${x.ro == null ? 'var(--mut)' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171'}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${x.ro != null && x.ro >= 100 ? ' <span title="Objectif du mois atteint" style="color:#4ade80">▲</span>' : ''}</td>
