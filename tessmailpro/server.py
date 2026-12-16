@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.27.1"
+VERSION = "0.28.0"
 
 
 def _options():
@@ -626,13 +626,11 @@ def refresh_heures(force=False):
     with LOCK:
         h = load().get("heures_equipe") or {}
     mois = t.strftime("%Y-%m")
-    if not force and h.get("mois") == mois and h.get("maj", "")[:13] >= t.strftime("%Y-%m-%d %H")[:13] and h.get("maj", "")[:10] == t.date().isoformat():
-        return h
-    if not force and h.get("mois") == mois and h.get("maj", "")[:10] == t.date().isoformat():
+    if not force and h.get("v") == 2 and h.get("mois") == mois and h.get("maj", "")[:10] == t.date().isoformat():
         return h        # une fois par jour suffit
     j0 = t.date().replace(day=1)
     fin = (j0.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
-    jours = dict(h.get("jours") or {}) if h.get("mois") == mois else {}
+    jours = dict(h.get("jours") or {}) if h.get("mois") == mois and h.get("v") == 2 else {}
     j = j0
     while j < fin:
         k = j.isoformat()
@@ -650,7 +648,7 @@ def refresh_heures(force=False):
             p["jours"] += 1
             if k < t.date().isoformat():
                 p["fait"] += mn
-    h = {"mois": mois, "maj": now_s(), "jours": jours, "personnes": pers, "jours_lus": len(jours)}
+    h = {"v": 2, "mois": mois, "maj": now_s(), "jours": jours, "personnes": pers, "jours_lus": len(jours)}
     with LOCK:
         d = load()
         d["heures_equipe"] = h
@@ -1498,6 +1496,9 @@ def tool_call(name, args):
             refresh_focus(force=True)
         with LOCK:
             return load()["focus"]
+    if name == "lire_capture" and args.get("fichier") == "heures_equipe":
+        with LOCK:
+            return {k: v for k, v in (load().get("heures_equipe") or {}).items() if k != "jours"}
     if name == "lire_capture":
         f = os.path.basename(str(args.get("fichier") or ""))
         with open(os.path.join(DATA, "explore", f), encoding="utf-8") as fh:

@@ -469,7 +469,7 @@ function teamGrid(){
   const A = 8, Z = 20, pct = m => (m - A * 60) / ((Z - A) * 60) * 100, hide = document.getElementById('abs').checked;
   const b = binomeOf(T);
   let h = `<div class="muted" style="font-size:.8rem;margin:4px 0 8px">${esc(T.mag || '')}${b ? ' · ' + b : ''}</div><div style="overflow-x:auto"><div style="min-width:560px">
-    <div style="display:grid;grid-template-columns:150px 1fr;gap:6px;align-items:center"><div></div><div style="position:relative;height:16px">${[...Array(Z - A + 1)].map((_, i) => `<span class="muted" style="position:absolute;left:${i / (Z - A) * 100}%;font-size:.65rem;transform:translateX(-50%)">${A + i}h</span>`).join('')}</div>`;
+    <div style="display:grid;grid-template-columns:150px 1fr;gap:6px;align-items:center;position:relative"><div></div><div style="position:relative;height:16px">${[...Array(Z - A + 1)].map((_, i) => `<span class="muted" style="position:absolute;left:${i / (Z - A) * 100}%;font-size:.65rem;transform:translateX(-50%)">${A + i}h</span>`).join('')}</div>`;
   const rows = T.resources.map(r => ({r, ev: T.events.filter(e => e.resourceId === r.id && e.start)})).filter(x => !hide || x.ev.some(e => !/repos|absen|cong|maladie/i.test(e.label)));
   rows.sort((x, y) => (Math.min(...x.ev.map(e => mn(e.start)), 9999)) - (Math.min(...y.ev.map(e => mn(e.start)), 9999)));
   for (const {r, ev} of rows){
@@ -479,8 +479,13 @@ function teamGrid(){
       ev.map(e => { const a = Math.max(A * 60, mn(e.start)), z = Math.min(Z * 60, mn(e.end || e.start)); const bg = e.color || colorOf(e.label);
         return `<div title="${esc(e.start + '–' + e.end + ' ' + e.label)}" style="position:absolute;left:${pct(a)}%;width:calc(${Math.max(0.5, pct(z) - pct(a))}% - 1px);top:2px;bottom:2px;border-radius:5px;background:${bg};color:#0d0a17;font-size:.66rem;font-weight:600;padding:3px 4px;white-space:nowrap;overflow:hidden">${esc(e.label)}</div>`; }).join('') + '</div>';
   }
+  // trait rouge à l'heure actuelle (aujourd'hui seulement)
+  const now = new Date(), nm0 = now.getHours() * 60 + now.getMinutes();
+  if (dOff === 0 && nm0 >= A * 60 && nm0 <= Z * 60)
+    h += `<div title="Il est ${now.getHours()}h${String(now.getMinutes()).padStart(2, '0')}" style="position:absolute;top:0;bottom:0;left:calc(156px + (100% - 156px) * ${pct(nm0) / 100});width:2px;background:#ef4444;box-shadow:0 0 6px #ef4444;z-index:3;pointer-events:none"><span style="position:absolute;top:-2px;left:-4px;width:10px;height:10px;border-radius:50%;background:#ef4444"></span></div>`;
   el.innerHTML = h + '</div></div></div>';
 }
+setInterval(() => { try { if (pv === 'team' && dOff === 0 && document.getElementById('s-planning').classList.contains('on')) teamGrid(); } catch (e) {} }, 60000);
 function binomeOf(T){
   const P = {}; (T.events || []).forEach(e => { if (/pause|d[ée]jeuner|repos|absen|cong|maladie|rtt|r[ée]cup/i.test(e.label) || !e.start) return; const a = mn(e.start), z = mn(e.end || e.start); const p = P[e.resourceId] = P[e.resourceId] || [a, z]; p[0] = Math.min(p[0], a); p[1] = Math.max(p[1], z); });
   const me = (T.resources || []).find(r => /tesson/i.test(r.title)); if (!me || !P[me.id]) return '';
@@ -799,7 +804,8 @@ function focusTout(on){ (window._focusPoint ? window._focusPoint.lignes : []).fo
 function focusCopier(btn){
   const P = window._focusPoint; if (!P) return;
   const u = x => x.euro ? ' €' : '', nm = x => (x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n) + (x.trim ? ' (rattrapage du trimestre)' : '');
-  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n));
+  // accessoires : seulement le chiffre d'affaires dans le point Teams (pas les quantités)
+  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n));
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
@@ -923,7 +929,7 @@ function focusTuiles(D){
   const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
     return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'};${focusExclus.has(x.n) ? 'opacity:.45' : ''}">
       <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
-      <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}${x.trim ? `<div class="muted" style="font-size:.7rem;font-weight:500">retard du trimestre : ${nb(x.trimRaf)} € à rattraper</div>` : ''}${x.ca ? `<div class="muted" style="font-size:.7rem;font-weight:500">CA mois ${x.ca.mois != null ? nb(x.ca.mois) + ' €' : '–'}${x.ca.jour != null ? ' · jour ' + nb(x.ca.jour) + ' €' : ''}${x.ca.panier != null ? ' · panier moyen ' + x.ca.panier.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' €' : ''}</div>` : ''}</td>
+      <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}${x.trim ? `<div class="muted" style="font-size:.7rem;font-weight:500">retard du trimestre : ${nb(x.trimRaf)} € à rattraper</div>` : ''}</td>
       <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
       <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.obj <= 0 ? '#4ade80' : !x.fait ? '#f87171' : x.fait / x.obj >= prog ? '#4ade80' : x.fait / x.obj >= 0.7 * prog ? '#fbbf24' : '#f87171'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
@@ -933,7 +939,11 @@ function focusTuiles(D){
           <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:4px;min-width:70px"><div style="height:4px;border-radius:2px;width:${w}%;background:${c}"></div></div>`; })() : '–'}</td></tr>`; };
   // objectif du jour atteint (ou rien à faire aujourd'hui) : en bas, dans « Validés pour la journée »
   const valide = x => x.obj <= 0 || (x.fait != null && x.reste <= 0.05);
-  const aFaire = lignes.filter(x => !valide(x)), valides = lignes.filter(valide);
+  // les lignes CA restent juste sous leur ligne de quantité (Accessoires Mobiles / Home)
+  const estCA = x => /^CA /.test(x.n);
+  const avecCA = L => L.flatMap(x => estCA(x) ? [] : [x, ...lignes.filter(y => estCA(y) && y.n === 'CA ' + x.n)]);
+  const aFaire = avecCA(lignes.filter(x => !estCA(x) && !valide(x))), valides = avecCA(lignes.filter(x => !estCA(x) && valide(x)));
+  const base = x => x.n.replace(/^CA /, '');
   const blocT = (titre, L) => L.length ? `<tr><td colspan="7" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
   const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
   let txAss = fA && fT && fA.fait != null && fT.fait ? Math.round(100 * fA.fait / fT.fait) + ' %' : null;
@@ -962,7 +972,7 @@ function focusTuiles(D){
       ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
         <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td><td style="padding:4px 12px;text-align:center">Mois : fait / objectif</td></tr>
-        ${blocT('Telco', aFaire.filter(x => TELCO.includes(x.n)))}${blocT('Multiservice', aFaire.filter(x => MULTI.includes(x.n)))}${blocT('Autres', aFaire.filter(x => !TELCO.includes(x.n) && !MULTI.includes(x.n)))}${blocT('✅ Validés pour la journée', valides)}
+        ${blocT('Telco', aFaire.filter(x => TELCO.includes(base(x))))}${blocT('Multiservice', aFaire.filter(x => MULTI.includes(base(x))))}${blocT('Autres', aFaire.filter(x => !TELCO.includes(base(x)) && !MULTI.includes(base(x))))}${blocT('✅ Validés pour la journée', valides)}
       </table></div>
       ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
       <div style="padding:10px 14px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button>
@@ -980,30 +990,42 @@ let objExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('o
 function objSel(n, on){ on ? objExclus.delete(n) : objExclus.add(n); try { localStorage.setItem('objExclus', JSON.stringify([...objExclus])); } catch (e) {} objIndivCard(); }
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
-  const H = W.heures_equipe || {}, P = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, M = (F.extra || {}).mois || {};
+  const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, M = (F.extra || {}).mois || {};
+  const R = (F.indiv || {});   // résultats par conseiller, si Focus les donne
   const moisLib = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
   const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-refresh"></i>Relire les plannings</button></div>`;
+  // Ludovic est le directeur : pas d'objectif individuel
+  const DIRECTION = /ludovic/i, SANS_PRO = /jeanne/i;
+  const P = Object.fromEntries(Object.entries(P0).filter(([n]) => !DIRECTION.test(n)));
   const noms = Object.keys(P).sort((a, b) => P[b].minutes - P[a].minutes);
   if (!noms.length){ el.innerHTML = head + '<div class="muted">Heures de l’équipe pas encore lues : clique sur « Relire les plannings ».</div>'; return; }
   if (!Object.keys(T).length){ el.innerHTML = head + '<div class="muted">Pas encore de résultats Focus pour ce mois.</div>'; return; }
   const prenom = n => { const m = n.split(' '), p = m.filter(x => !(x === x.toUpperCase() && x.length > 1)); return (p.length ? p : m.slice(-1)).join(' '); };
-  const actifs = noms.filter(n => !objExclus.has(n)), tot = actifs.reduce((a, n) => a + P[n].minutes, 0) || 1;
   const hh = m => Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0');
-  // objectif du mois du magasin pour chaque ligne
+  const PRO = ['Total Pro', 'Pro BB', 'Pro Mobile', 'Services Pro'];
   const ORDRE = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Total Pro', 'Pro BB', 'Pro Mobile', 'Terminaux', 'Commandes OMP', 'Cybersécurité', 'IA', 'Accessoires Mobiles', 'Accessoires Home', 'Assurances', 'Services Pro', 'Divertissement', 'Photo'];
   const L = [];
   for (const n of ORDRE){ const t = T[n]; if (!t || t.reel == null || t.raf == null) continue;
-    const obj = t.reel - t.raf; if (obj > 0) L.push({n: n === 'Commandes OMP' ? 'Maison Protégée' : n, obj, euro: n === 'Photo', reel: t.reel});
-    if (/^Accessoires/.test(n) && M[n] && M[n].CAObj > 0) L.push({n: 'CA ' + n, obj: M[n].CAObj, euro: true, reel: M[n].CAReel}); }
+    const obj = t.reel - t.raf; if (obj > 0) L.push({k: n, n: n === 'Commandes OMP' ? 'Maison Protégée' : n, obj, euro: n === 'Photo', pro: PRO.includes(n)});
+    if (/^Accessoires/.test(n) && M[n] && M[n].CAObj > 0) L.push({k: 'CA ' + n, n: 'CA ' + n.replace('Accessoires', 'Acc.'), obj: M[n].CAObj, euro: true}); }
+  // part de chacun : temps de présence, parmi les conseillers concernés par l'objectif (pas de pro pour Jeanne)
+  const eligible = (x, n) => !(x.pro && SANS_PRO.test(n));
+  const part = (x, n) => { if (!eligible(x, n)) return null; const tot = noms.filter(m => eligible(x, m)).reduce((a, m) => a + P[m].minutes, 0) || 1; return P[n].minutes / tot; };
   const nb = v => Math.ceil(v - 1e-9).toLocaleString('fr-FR');
-  const th = 'padding:8px 10px;text-align:center;white-space:nowrap';
-  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence de chacun ce mois-ci (planning de l’équipe, pauses et absences retirées). Décoche quelqu’un pour le sortir du calcul. Plannings lus le ${esc(frDT(H.maj))}.</div>
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.84rem">
-    <tr style="background:rgba(255,255,255,.05)"><td style="${th};text-align:left">Conseiller</td>${noms.map(n => `<td style="${th};${objExclus.has(n) ? 'opacity:.45' : ''}"><label style="cursor:pointer"><input type="checkbox" ${objExclus.has(n) ? '' : 'checked'} onchange='objSel(${JSON.stringify(n)}, this.checked)' style="accent-color:#fb923c"> <b>${esc(prenom(n))}</b></label></td>`).join('')}<td style="${th}">Magasin</td></tr>
-    <tr class="muted"><td style="${th};text-align:left">Heures sur le mois</td>${noms.map(n => `<td style="${th}">${hh(P[n].minutes)}</td>`).join('')}<td style="${th}">${hh(actifs.reduce((a, n) => a + P[n].minutes, 0))}</td></tr>
-    <tr class="muted"><td style="${th};text-align:left">Part de l’objectif</td>${noms.map(n => `<td style="${th};font-weight:700;color:#fdba74">${objExclus.has(n) ? '–' : Math.round(100 * P[n].minutes / tot) + ' %'}</td>`).join('')}<td style="${th}">100 %</td></tr>
-    ${L.map((x, i) => `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}"><td style="padding:8px 10px;font-weight:600">${esc(x.n)}</td>${noms.map(n => `<td style="${th};font-weight:700">${objExclus.has(n) ? '–' : nb(x.obj * P[n].minutes / tot) + (x.euro ? ' €' : '')}</td>`).join('')}<td style="${th}" class="muted">${nb(x.obj)}${x.euro ? ' €' : ''}</td></tr>`).join('')}
+  const th = 'padding:7px 9px;text-align:center;white-space:nowrap;border-left:1px solid var(--line)';
+  const stick = 'position:sticky;left:0;background:var(--card,#1b1530);z-index:1';
+  const cell = (x, n) => { const p = part(x, n); if (p == null) return `<td style="${th}" class="muted">—</td>`;
+    const o = x.obj * p, r = R[n] && R[n][x.k] != null ? R[n][x.k] : null, u = x.euro ? ' €' : '';
+    const reste = r == null ? null : Math.max(0, o - r), ok = r != null && r >= o - 1e-9;
+    return `<td style="${th}"><div style="font-weight:700${r == null ? '' : ';color:' + (ok ? '#4ade80' : '#fdba74')}">${r == null ? '–' : nb(r)} <span class="muted" style="font-weight:500">/ ${nb(o)}${u}</span></div>
+      <div style="font-size:.72rem;${ok ? 'color:#4ade80' : ''}" class="${ok ? '' : 'muted'}">${r == null ? 'reste –' : ok ? '✓ atteint' : 'reste ' + nb(reste) + u}</div></td>`; };
+  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence de chacun ce mois-ci (planning de l’équipe, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif ; Jeanne n’est pas comptée sur le pro. Dans chaque case : fait / objectif, puis le reste à faire. Plannings lus le ${esc(frDT(H.maj))}.</div>
+    <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:.82rem;min-width:100%">
+    <tr style="background:rgba(255,255,255,.05)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}">Heures</td>${L.map(x => `<td style="${th};font-weight:700">${esc(x.n)}</td>`).join('')}</tr>
+    ${noms.map((n, i) => `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}"><td style="padding:7px 9px;font-weight:700;${stick}">${esc(prenom(n))}</td>
+      <td style="${th}" class="muted">${hh(P[n].minutes)}</td>${L.map(x => cell(x, n)).join('')}</tr>`).join('')}
+    <tr style="border-top:2px solid var(--line)"><td style="padding:7px 9px;${stick}" class="muted">Magasin</td><td style="${th}" class="muted">${hh(noms.reduce((a, n) => a + P[n].minutes, 0))}</td>${L.map(x => `<td style="${th}" class="muted">${nb(x.obj)}${x.euro ? ' €' : ''}</td>`).join('')}</tr>
     </table></div>`;
 }
 function focusCard(){

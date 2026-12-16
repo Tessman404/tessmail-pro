@@ -394,7 +394,7 @@ def pdf_points(text, n=18):
 
 # ---------- planning de l'équipe ----------
 _TEAM = {}
-OFF_RX = re.compile(r"pause|d[ée]jeuner|repos|absen|cong[ée]|maladie|\bcp\b|rtt|r[ée]cup|f[ée]ri[ée]", re.I)
+OFF_RX = re.compile(r"pause|d[ée]jeuner|\bd[ée]j\b|repos|absen|cong[ée]|maladie|\bcp\b|rtt|r[ée]cup|f[ée]ri[ée]", re.I)
 
 
 def fetch_team(key, day, max_age=1800):
