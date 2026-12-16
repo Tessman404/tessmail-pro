@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.26.3"
+VERSION = "0.27.0"
 
 
 def _options():
@@ -616,6 +616,49 @@ def focus_extra():
     return res
 
 
+def refresh_heures(force=False):
+    """Heures de présence de chaque conseiller sur le mois (planning équipe Flexiplanning), pour les objectifs individuels."""
+    t = dt.datetime.now()
+    with LOCK:
+        h = load().get("heures_equipe") or {}
+    mois = t.strftime("%Y-%m")
+    if not force and h.get("mois") == mois and h.get("maj", "")[:13] >= t.strftime("%Y-%m-%d %H")[:13] and h.get("maj", "")[:10] == t.date().isoformat():
+        return h
+    if not force and h.get("mois") == mois and h.get("maj", "")[:10] == t.date().isoformat():
+        return h        # une fois par jour suffit
+    j0 = t.date().replace(day=1)
+    fin = (j0.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    jours = dict(h.get("jours") or {}) if h.get("mois") == mois else {}
+    j = j0
+    while j < fin:
+        k = j.isoformat()
+        # les jours passés (avant hier) ne changent plus : on garde le cache
+        if j.weekday() != 6 and (k not in jours or j >= t.date() - dt.timedelta(days=1)):
+            m = work.minutes_jour(work.fetch_team(PLAN_KEY, k, max_age=3600))
+            if m is not None:
+                jours[k] = m
+        j += dt.timedelta(days=1)
+    pers = {}
+    for k, m in jours.items():
+        for nom, mn in m.items():
+            p = pers.setdefault(nom, {"minutes": 0, "jours": 0, "fait": 0})
+            p["minutes"] += mn
+            p["jours"] += 1
+            if k < t.date().isoformat():
+                p["fait"] += mn
+    h = {"mois": mois, "maj": now_s(), "jours": jours, "personnes": pers, "jours_lus": len(jours)}
+    with LOCK:
+        d = load()
+        d["heures_equipe"] = h
+        save(d)
+    return h
+
+
+def heures_refresh_bg():
+    threading.Thread(target=refresh_heures, kwargs={"force": True}, daemon=True).start()
+    return {"ok": True, "message": "Lecture des plannings de l'équipe lancée (1 à 2 minutes)"}
+
+
 def focus_refresh_bg():
     threading.Thread(target=refresh_focus, kwargs={"force": True}, daemon=True).start()
     return {"ok": True, "message": "Relevé Focus lancé (2-3 minutes)"}
@@ -1128,7 +1171,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -1155,6 +1198,7 @@ def loop():
                 refresh_capinfo()
                 refresh_vg()
                 refresh_focus()
+                refresh_heures()
         except Exception as e:
             log("boucle :", e)
         time.sleep(300)
@@ -1249,6 +1293,8 @@ TOOLS = [
     {"name": "lire_capture",
      "description": "Lit un morceau d'une requête/réponse InA capturée par explorer_page (fichier ina_N.json).",
      "inputSchema": {"type": "object", "properties": {"fichier": {"type": "string"}, "partie": {"type": "string", "description": "requete ou reponse"}, "debut": {"type": "integer"}, "longueur": {"type": "integer"}}}},
+    {"name": "heures_equipe", "description": "Heures de présence de chaque conseiller du magasin ce mois-ci (planning équipe). rafraichir: true pour relire.",
+     "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
     {"name": "focus_periode", "description": "Chiffres Focus de Guérande (volume, CA, RAF, R/O par objectif) entre deux dates AAAA-MM-JJ.",
      "inputSchema": {"type": "object", "properties": {"debut": {"type": "string"}, "fin": {"type": "string"}}, "required": ["debut", "fin"]}},
     {"name": "requete_focus",
@@ -1467,6 +1513,9 @@ def tool_call(name, args):
             return {"taille": len(t), "trouves": out}
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "heures_equipe":
+        h = refresh_heures(force=bool(args.get("rafraichir")))
+        return {k: v for k, v in h.items() if k != "jours"}
     if name == "focus_periode":
         return focus_periode(str(args["debut"]), str(args["fin"]))
     if name == "requete_focus":
@@ -1727,7 +1776,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

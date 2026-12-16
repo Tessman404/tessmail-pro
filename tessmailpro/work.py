@@ -457,3 +457,36 @@ def binomes(team):
     if z >= last - 30:
         out["ferme"] = sorted(nom(r) for r, p in pers.items() if r != me and p[1] >= z)
     return out
+
+
+def _union(iv):
+    out = []
+    for a, z in sorted(iv):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], z)
+        else:
+            out.append([a, z])
+    return out
+
+
+def minutes_jour(team):
+    """Minutes travaillées par personne un jour donné (créneaux de travail, pauses et absences retirées)."""
+    if not team or not team.get("ok"):
+        return None
+    names = {r["id"]: re.sub(r"\s+", " ", r.get("title") or "").strip() for r in team.get("resources") or []}
+    trav, off = {}, {}
+    for e in team.get("events") or []:
+        a, z = _hm(e.get("start")), _hm(e.get("end") or "")
+        if a is None or z is None or z <= a:
+            continue
+        (off if OFF_RX.search(e.get("label") or "") else trav).setdefault(e.get("resourceId"), []).append((a, z))
+    out = {}
+    for rid, iv in trav.items():
+        w = _union(iv)
+        tot = sum(z - a for a, z in w)
+        for a, z in _union(off.get(rid, [])):
+            for x, y in w:
+                tot -= max(0, min(z, y) - max(a, x))
+        if tot > 0 and names.get(rid):
+            out[names[rid]] = tot
+    return out

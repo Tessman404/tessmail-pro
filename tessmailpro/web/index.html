@@ -181,6 +181,7 @@ input,select,textarea{font-size:16px!important}
     <a data-s="capinfo" class="sec2"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
     <a data-s="brief" class="sec2"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
+    <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
     <a id="more" onclick="moreOpen()"><i class="mdi mdi-dots-grid"></i>Plus<b id="nbmore" style="display:none"></b></a>
   </nav>
@@ -228,6 +229,7 @@ input,select,textarea{font-size:16px!important}
 
   <section class="sec" id="s-brief"><div class="card" id="brief"></div></section>
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
+  <section class="sec" id="s-objindiv"><div class="card" id="objindiv"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
   <section class="sec" id="s-wa"><div class="card" id="wa"></div></section>
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
@@ -973,6 +975,36 @@ function focusTuiles(D){
     <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px">${chip('#4ade80', ok + ' atteint' + (ok > 1 ? 's' : ''))}${chip('#fbbf24', rythme + ' dans le rythme')}${chip('#f87171', (tous.length - ok - rythme) + ' en retard')}${chip('#e5e7eb', 'rythme attendu : ' + P + ' % (' + (O.tot - O.rest) + '/' + O.tot + ' jours)')}</div>
     ${pj}`;
 }
+let objExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('objExclus') || '[]')); } catch (e) { return new Set(); } })();
+function objSel(n, on){ on ? objExclus.delete(n) : objExclus.add(n); try { localStorage.setItem('objExclus', JSON.stringify([...objExclus])); } catch (e) {} objIndivCard(); }
+function objIndivCard(){
+  const el = document.getElementById('objindiv'); if (!el) return;
+  const H = W.heures_equipe || {}, P = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, M = (F.extra || {}).mois || {};
+  const moisLib = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
+  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
+    <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-refresh"></i>Relire les plannings</button></div>`;
+  const noms = Object.keys(P).sort((a, b) => P[b].minutes - P[a].minutes);
+  if (!noms.length){ el.innerHTML = head + '<div class="muted">Heures de l’équipe pas encore lues : clique sur « Relire les plannings ».</div>'; return; }
+  if (!Object.keys(T).length){ el.innerHTML = head + '<div class="muted">Pas encore de résultats Focus pour ce mois.</div>'; return; }
+  const prenom = n => { const m = n.split(' '), p = m.filter(x => !(x === x.toUpperCase() && x.length > 1)); return (p.length ? p : m.slice(-1)).join(' '); };
+  const actifs = noms.filter(n => !objExclus.has(n)), tot = actifs.reduce((a, n) => a + P[n].minutes, 0) || 1;
+  const hh = m => Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0');
+  // objectif du mois du magasin pour chaque ligne
+  const ORDRE = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Total Pro', 'Pro BB', 'Pro Mobile', 'Terminaux', 'Commandes OMP', 'Cybersécurité', 'IA', 'Accessoires Mobiles', 'Accessoires Home', 'Assurances', 'Services Pro', 'Divertissement', 'Photo'];
+  const L = [];
+  for (const n of ORDRE){ const t = T[n]; if (!t || t.reel == null || t.raf == null) continue;
+    const obj = t.reel - t.raf; if (obj > 0) L.push({n: n === 'Commandes OMP' ? 'Maison Protégée' : n, obj, euro: n === 'Photo', reel: t.reel});
+    if (/^Accessoires/.test(n) && M[n] && M[n].CAObj > 0) L.push({n: 'CA ' + n, obj: M[n].CAObj, euro: true, reel: M[n].CAReel}); }
+  const nb = v => Math.ceil(v - 1e-9).toLocaleString('fr-FR');
+  const th = 'padding:8px 10px;text-align:center;white-space:nowrap';
+  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence de chacun ce mois-ci (planning de l’équipe, pauses et absences retirées). Décoche quelqu’un pour le sortir du calcul. Plannings lus le ${esc(frDT(H.maj))}.</div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.84rem">
+    <tr style="background:rgba(255,255,255,.05)"><td style="${th};text-align:left">Conseiller</td>${noms.map(n => `<td style="${th};${objExclus.has(n) ? 'opacity:.45' : ''}"><label style="cursor:pointer"><input type="checkbox" ${objExclus.has(n) ? '' : 'checked'} onchange='objSel(${JSON.stringify(n)}, this.checked)' style="accent-color:#fb923c"> <b>${esc(prenom(n))}</b></label></td>`).join('')}<td style="${th}">Magasin</td></tr>
+    <tr class="muted"><td style="${th};text-align:left">Heures sur le mois</td>${noms.map(n => `<td style="${th}">${hh(P[n].minutes)}</td>`).join('')}<td style="${th}">${hh(actifs.reduce((a, n) => a + P[n].minutes, 0))}</td></tr>
+    <tr class="muted"><td style="${th};text-align:left">Part de l’objectif</td>${noms.map(n => `<td style="${th};font-weight:700;color:#fdba74">${objExclus.has(n) ? '–' : Math.round(100 * P[n].minutes / tot) + ' %'}</td>`).join('')}<td style="${th}">100 %</td></tr>
+    ${L.map((x, i) => `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}"><td style="padding:8px 10px;font-weight:600">${esc(x.n)}</td>${noms.map(n => `<td style="${th};font-weight:700">${objExclus.has(n) ? '–' : nb(x.obj * P[n].minutes / tot) + (x.euro ? ' €' : '')}</td>`).join('')}<td style="${th}" class="muted">${nb(x.obj)}${x.euro ? ' €' : ''}</td></tr>`).join('')}
+    </table></div>`;
+}
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
   const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus · Business Live du mois</h2>
@@ -1148,7 +1180,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); briefCard(); waCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); waCard();
   pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
