@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.27.0"
+VERSION = "0.27.1"
 
 
 def _options():
@@ -317,6 +317,10 @@ def refresh(reason="programmé"):
     refresh_capinfo()
     refresh_vg()
     refresh_focus()
+    try:
+        refresh_heures()
+    except Exception as e:
+        log("heures équipe :", e)
     return {"ok": True, "mails": len(items), "nouveaux": new}
 
 
@@ -1198,7 +1202,10 @@ def loop():
                 refresh_capinfo()
                 refresh_vg()
                 refresh_focus()
-                refresh_heures()
+                try:
+                    refresh_heures()
+                except Exception as e:
+                    log("heures équipe :", e)
         except Exception as e:
             log("boucle :", e)
         time.sleep(300)
