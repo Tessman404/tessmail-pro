@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.31.4"
+VERSION = "0.31.5"
 
 
 def _options():
@@ -1795,6 +1795,29 @@ def tool_call(name, args):
         t = json.dumps(r, ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "focus_kpi_liste":
+        # liste des objectifs (membres SousKPI) qui ont des ventes ce mois-ci à G587
+        body = _focus_modele()
+        body.pop("AsyncResponseRequest", None)
+        it = body["Batch"][3]
+        j = dt.date.today()
+        a = it["Analytics"]["Definition"]
+        a["Dimensions"].append({"Name": "SousKPI_LBH", "Axis": "Rows", "ReadMode": "Booked",
+                                "Attributes": [{"Name": "SousKPI_LBH.ID", "Obtainability": "Always"}, {"Name": "SousKPI_LBH.Description", "Obtainability": "Always"}],
+                                "ResultStructure": [{"Result": "Members", "Visibility": "Visible"}]})
+        for o in _walk(it):
+            if o.get("Comparison") == "BETWEEN" and "High" in o:
+                o["Low"], o["High"] = j.replace(day=1).isoformat(), j.isoformat()
+            if o.get("FieldName") == "[SousKPI_LBH].key":
+                o["Elements"] = [{"Comparison": "=", "Hierarchy": {"Name": "Hier_KPI"}, "Low": "[SousKPI_LBH].[Hier_KPI].[(all)].[Focus]"}]
+            if o.get("FieldName") == "[Account].key" and isinstance(o.get("Elements"), list):
+                ref = o["Elements"][0]
+                e2 = dict(ref); e2["Low"] = "[Account].[parentId].&[VolReel]"
+                o["Elements"] = [e2]
+        body["Batch"] = [it]
+        t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=200)
+        n = re.search(r'"Name":"SousKPI_LBH\.Description"[^\]]*"Values":\[([^\]]*)\]', t) or re.search(r'"Name":"SousKPI_LBH\.ID"[^\]]*"Values":\[([^\]]*)\]', t)
+        return {"statut": t[:3], "membres": n.group(1)[:4000] if n else None, "debut": "" if n else t[:1500]}
     if name == "lire_capture" and str(args.get("fichier", "")).startswith("focus_kpi:"):
         # essai : un objectif Focus par son nom de membre (ex. focus_kpi:IA)
         membre = args["fichier"].split(":", 1)[1]
