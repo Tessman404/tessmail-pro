@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.25.3"
+VERSION = "0.26.0"
 
 
 def _options():
@@ -476,6 +476,10 @@ def refresh_focus(force=False):
         except Exception as e:
             log("Focus résultats :", e)
             res["resultats_erreur"] = str(e)[:200]
+        try:
+            res["extra"] = focus_extra()
+        except Exception as e:
+            log("Focus extra :", e)
     except Exception as e:
         log("Focus :", e)
         res, err = None, str(e)[:300]
@@ -489,12 +493,108 @@ def refresh_focus(force=False):
             if tu:
                 h = d.setdefault("focus_hist", {})
                 h[t.date().isoformat()] = {"releve": now_s(), "tuiles": {n: {k: v.get(k) for k in ("ro", "raf", "reel")} for n, v in tu.items()},
-                                           "bl": {"maj": res.get("maj"), "colonnes": res.get("colonnes"), "valeurs": (res.get("magasin") or {}).get("valeurs")}}
+                                           "bl": {"maj": res.get("maj"), "colonnes": res.get("colonnes"), "valeurs": (res.get("magasin") or {}).get("valeurs")},
+                                           "extra": res.get("extra")}
                 for k in sorted(h)[:-16]:
                     h.pop(k)
         d["focus"]["error"] = err
         save(d)
     return {"ok": not err, "error": err}
+
+
+FOCUS_KPI_NOMS = {"Accessoires Mobiles": "Accessoires Mobiles", "2025 Voix Mobile": "Pro Mobile", "2025 Services Pro": "Services Pro",
+                  "Studio": "Photo", "2025 Acquisition Mobile": "Acq Mobile", "2025 Assurances": "Assurances", "2025 MEV Mobile": "MEV Mobile",
+                  "Accessoires Home": "Accessoires Home", "2025 Pro Acq BB": "Pro BB", "2025 Broadband": "Acq BB",
+                  "Maison Protégée": "Commandes OMP", "Terminaux hors Prepaid hors Pro": "Terminaux", "2025 Divertissement": "Divertissement"}
+
+
+def _focus_modele():
+    """Requête « tuiles » de Focus capturée (copiée à part pour ne pas être écrasée par d'autres captures)."""
+    m = os.path.join(DATA, "focus_modele.json")
+    if not os.path.exists(m):
+        src = os.path.join(DATA, "explore", "ina_14.json")
+        with open(src, encoding="utf-8") as fh:
+            req = json.load(fh)["requete"]
+        if "Studio" not in req:
+            raise RuntimeError("modèle de requête Focus introuvable")
+        with open(m, "w", encoding="utf-8") as fh:
+            fh.write(req)
+    with open(m, encoding="utf-8") as fh:
+        return json.loads(fh.read())
+
+
+def _walk(o):
+    if isinstance(o, dict):
+        yield o
+        for v in o.values():
+            yield from _walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _walk(v)
+
+
+def focus_periode(debut, fin):
+    """Chiffres Focus de G587 entre deux dates (volume, CA, RAF, R/O) par objectif : {nom: {compte: valeur}}."""
+    body = _focus_modele()
+    body.pop("AsyncResponseRequest", None)
+    noms = []
+    for it in body.get("Batch", []):
+        kpi = ""
+        for o in _walk(it):
+            if o.get("Comparison") == "BETWEEN" and "High" in o and re.match(r"\d{4}-\d{2}-\d{2}$", str(o.get("Low", ""))):
+                o["Low"], o["High"] = debut, fin
+            if o.get("FieldName") == "[SousKPI_LBH].key" and not kpi:
+                for e in o.get("Elements") or []:
+                    m = re.findall(r"\[([^\]]+)\]", str(e.get("Low", "")))
+                    if m:
+                        kpi = m[-1]
+                        break
+            if o.get("FieldName") == "[Account].key" and isinstance(o.get("Elements"), list):
+                els = o["Elements"]
+                lows = [str(e.get("Low")) for e in els]
+                if "[Account].[parentId].&[VolReel]" in lows:
+                    ref = els[lows.index("[Account].[parentId].&[VolReel]")]
+                    for acc in ("CAReel", "CAObj", "VolObj"):
+                        u = "[Account].[parentId].&[%s]" % acc
+                        if u not in lows:
+                            e2 = dict(ref)
+                            e2["Low"] = u
+                            els.append(e2)
+        noms.append(FOCUS_KPI_NOMS.get(kpi, kpi))
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    st, _, txt = t.partition(" ")
+    if st != "200":
+        raise RuntimeError("Focus a répondu " + st)
+    rep = json.loads(txt)
+    out = {}
+    for nom, b in zip(noms, rep.get("Batch", [])):
+        for g in b.get("Grids") or []:
+            vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+            cols = next((a for a in g.get("Axes", []) if a.get("Name") == "COLUMNS"), {})
+            dims = [x.get("Name") for x in cols.get("Dimensions", [])]
+            if "Account" not in dims or not vals:
+                continue
+            ids = cols["Tuples"][dims.index("Account")]["TupleElementIds"]["Values"]
+            r = {}
+            for i, v in zip(ids, vals):
+                k = re.sub(r".*&\[(.*)\]$", r"\1", i)
+                try:
+                    r[k] = round(float(v), 4)
+                except (TypeError, ValueError):
+                    pass
+            if r and nom not in out:
+                out[nom] = r
+    return out
+
+
+def focus_extra():
+    """Mois en cours + trimestre en cours (CA accessoires, retard trimestriel Photo…)."""
+    j = dt.date.today()
+    fm = (j.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    q0 = j.replace(month=3 * ((j.month - 1) // 3) + 1, day=1)
+    res = {"mois": focus_periode(j.replace(day=1).isoformat(), fm.isoformat()), "trim_debut": q0.isoformat(), "trim_fin": fm.isoformat() if j.month % 3 == 0 else None}
+    res["trim"] = focus_periode(q0.isoformat(), fm.isoformat()) if q0.month != j.month else res["mois"]
+    return res
 
 
 def focus_refresh_bg():
@@ -1130,6 +1230,8 @@ TOOLS = [
     {"name": "lire_capture",
      "description": "Lit un morceau d'une requête/réponse InA capturée par explorer_page (fichier ina_N.json).",
      "inputSchema": {"type": "object", "properties": {"fichier": {"type": "string"}, "partie": {"type": "string", "description": "requete ou reponse"}, "debut": {"type": "integer"}, "longueur": {"type": "integer"}}}},
+    {"name": "focus_periode", "description": "Chiffres Focus de Guérande (volume, CA, RAF, R/O par objectif) entre deux dates AAAA-MM-JJ.",
+     "inputSchema": {"type": "object", "properties": {"debut": {"type": "string"}, "fin": {"type": "string"}}, "required": ["debut", "fin"]}},
     {"name": "requete_focus",
      "description": "Rejoue une requête InA (JSON) sur Focus depuis l'onglet connecté du mini PC.",
      "inputSchema": {"type": "object", "properties": {"corps": {"type": "string"}, "fichier_modele": {"type": "string"}, "remplacer": {"type": "object"}, "debut": {"type": "integer"}, "longueur": {"type": "integer"}}}},
@@ -1346,6 +1448,8 @@ def tool_call(name, args):
             return {"taille": len(t), "trouves": out}
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "focus_periode":
+        return focus_periode(str(args["debut"]), str(args["fin"]))
     if name == "requete_focus":
         body = str(args.get("corps") or "")
         if args.get("fichier_modele"):
