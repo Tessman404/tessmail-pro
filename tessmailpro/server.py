@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.25.1"
+VERSION = "0.25.2"
 
 
 def _options():
@@ -1327,8 +1327,23 @@ def tool_call(name, args):
     if name == "lire_capture":
         f = os.path.basename(str(args.get("fichier") or ""))
         with open(os.path.join(DATA, "explore", f), encoding="utf-8") as fh:
-            c = json.load(fh)
-        t = c.get(str(args.get("partie") or "reponse")) or ""
+            raw = fh.read()
+        c, _ = json.JSONDecoder().raw_decode(raw)   # tolère deux captures collées dans le même fichier
+        partie = str(args.get("partie") or "reponse")
+        cherche = ""
+        if "?" in partie:                            # « reponse?mot » : extraits autour de chaque occurrence
+            partie, cherche = partie.split("?", 1)
+        t = c.get(partie) or ""
+        if cherche:
+            L = int(args.get("longueur") or 300)
+            pos, out, i = int(args.get("debut") or 0), [], 0
+            while len(out) < 15:
+                i = t.find(cherche, pos)
+                if i < 0:
+                    break
+                out.append({"pos": i, "extrait": t[max(0, i - L // 2): i + L]})
+                pos = i + len(cherche)
+            return {"taille": len(t), "trouves": out}
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "requete_focus":
