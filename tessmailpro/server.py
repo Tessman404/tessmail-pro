@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.7"
+VERSION = "0.30.8"
 
 
 def _options():
@@ -704,8 +704,41 @@ def _bl_modele():
         return json.loads(fh.read())
 
 
+def _bl_colonnes():
+    """Nom technique de chaque colonne du Business Live → libellé affiché (Placements, Acq BB…), d'après le tableau des magasins."""
+    f = os.path.join(DATA, "bl_colonnes.json")
+    if os.path.exists(f):
+        with open(f, encoding="utf-8") as fh:
+            return json.load(fh)
+    body = _bl_modele()
+    body.pop("AsyncResponseRequest", None)
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    st, _, txt = t.partition(" ")
+    rep = json.loads(txt) if st == "200" else {}
+    m = {}
+    for b in rep.get("Batch", []):
+        for g in b.get("Grids") or []:
+            ax = {x.get("Name"): x for x in g.get("Axes", [])}
+            rd = (ax.get("ROWS") or {}).get("Dimensions") or []
+            if not rd or rd[0].get("Name") != "Magasin":
+                continue
+            cd = (ax.get("COLUMNS") or {}).get("Dimensions") or []
+            ci = next((k for k, x in enumerate(cd) if x.get("Name") == "Account"), None)
+            if ci is None:
+                continue
+            names = {x.get("Name"): x.get("Values") for x in cd[ci].get("Attributes", [])}.get("[Account].name") or []
+            idx = ax["COLUMNS"]["Tuples"][ci]["MemberIndexes"]["Values"]
+            if len(idx) == len(owa.BL_COLS):
+                m = {names[j]: owa.BL_COLS[c] for c, j in enumerate(idx) if j < len(names)}
+    if m:
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(m, fh, ensure_ascii=False)
+    return m
+
+
 def bl_par_collab(mag="G587 Guérande"):
     """Business Live du jour, une ligne par collaborateur du magasin : {nom: {colonne: valeur}}."""
+    colmap = _bl_colonnes()
     body = _bl_modele()
     body.pop("AsyncResponseRequest", None)
     libs = {}      # identifiant de colonne → libellé (« Acq BB », « Terminaux »…) : membres de la dimension Account seulement
@@ -771,7 +804,8 @@ def bl_par_collab(mag="G587 Guérande"):
                 nom = (desc[mi] if mi < len(desc) and desc[mi] else (ids[mi] if mi < len(ids) else "?")).strip()
                 row = {}
                 # même ordre de colonnes que le tableau Business Live affiché (Placements, Acq BB, …)
-                noms_col = owa.BL_COLS if nc == len(owa.BL_COLS) else [cdesc[cj] if cj < len(cdesc) else str(cj) for cj in cidx]
+                anames = cat.get("[Account].name") or []
+                noms_col = [colmap.get(anames[cj], "") if cj < len(anames) else "" for cj in cidx]
                 for c, cj in enumerate(cidx):
                     k = r * nc + c
                     if k < len(vals) and noms_col[c]:
