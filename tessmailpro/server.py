@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.6"
+VERSION = "0.30.7"
 
 
 def _options():
@@ -770,11 +770,13 @@ def bl_par_collab(mag="G587 Guérande"):
             for r, mi in enumerate(ridx):
                 nom = (desc[mi] if mi < len(desc) and desc[mi] else (ids[mi] if mi < len(ids) else "?")).strip()
                 row = {}
+                # même ordre de colonnes que le tableau Business Live affiché (Placements, Acq BB, …)
+                noms_col = owa.BL_COLS if nc == len(owa.BL_COLS) else [cdesc[cj] if cj < len(cdesc) else str(cj) for cj in cidx]
                 for c, cj in enumerate(cidx):
                     k = r * nc + c
-                    if k < len(vals) and cj < len(cdesc) and cdesc[cj]:
+                    if k < len(vals) and noms_col[c]:
                         try:
-                            row[cdesc[cj]] = round(float(vals[k]), 4)
+                            row[noms_col[c]] = round(float(vals[k]), 4)
                         except (TypeError, ValueError):
                             pass
                 out[nom] = row
