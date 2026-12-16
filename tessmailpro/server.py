@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.28.3"
+VERSION = "0.29.0"
 
 
 def _options():
@@ -689,6 +689,22 @@ def focus_extra():
     q0 = j.replace(month=3 * ((j.month - 1) // 3) + 1, day=1)
     res = {"mois": focus_periode(j.replace(day=1).isoformat(), fm.isoformat()), "trim_debut": q0.isoformat(), "trim_fin": fm.isoformat() if j.month % 3 == 0 else None}
     res["trim"] = focus_periode(q0.isoformat(), fm.isoformat()) if q0.month != j.month else res["mois"]
+    try:
+        # résultats de chaque conseiller sur le mois (niveau CC de Focus)
+        brut = focus_par_cc(j.replace(day=1).isoformat(), fm.isoformat())
+        ind = {}
+        for kpi, rows in brut.items():
+            if not isinstance(rows, dict):
+                continue
+            for lib, v in rows.items():
+                nom = lib.split(" | ")[0].strip()
+                if not isinstance(v, dict) or not re.search(r"\| G\d+-\d+", lib):
+                    continue
+                g = {k: v[k] for k in ("VolReel", "CAReel", "C4A#CALC0") if k in v}
+                ind.setdefault(nom, {})[kpi] = g
+        res["indiv"] = ind
+    except Exception as e:
+        log("Focus par conseiller :", e)
     try:
         # Focus est mis à jour la nuit : on lit les ventes exactes de la veille (dernier jour d'ouverture)
         v = j - dt.timedelta(days=1)

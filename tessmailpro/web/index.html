@@ -803,7 +803,10 @@ function focusSel(n, on){ on ? focusExclus.delete(n) : focusExclus.add(n); try {
 function focusTout(on){ (window._focusPoint ? window._focusPoint.lignes : []).forEach(x => focusSel(x.n, on)); focusCard(); }
 function focusCopier(btn){
   const P = window._focusPoint; if (!P) return;
-  const u = x => x.euro ? ' €' : '', nm = x => (x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n) + (x.trim ? ' (rattrapage du trimestre)' : '');
+  const EMO = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄', 'MEV Mobile': '📲', 'Total Pro': '💼', 'Pro BB': '🏢', 'Pro Mobile': '☎️',
+    'Terminaux': '📱', 'Commandes OMP': '🔐', 'Cybersécurité': '🔒', 'IA': '🤖', 'Assurances': '☂️', 'Services Pro': '🧰', 'Divertissement': '🎬',
+    'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
+  const u = x => x.euro ? ' €' : '', nm = x => (EMO[x.n] ? EMO[x.n] + ' ' : '') + (x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n) + (x.trim ? ' (rattrapage du trimestre)' : '');
   // accessoires : seulement le chiffre d'affaires dans le point Teams (pas les quantités)
   const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n));
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
@@ -819,16 +822,17 @@ function focusCopier(btn){
     reste.forEach(x => {
       const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x);
       const ratio = x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)}` : '';
-      t.push(`• ${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r);
+      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r);
       const c = x.fait == null ? null : coul(x);
-      h.push(esc(`• ${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
+      h.push(esc(`${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
         (c ? `<b><span style="color:${c}">${esc(r)}</span></b>` : esc(r)));
     });
     t.push(''); h.push('');
   }
   const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
-  if (P.txAss && !focusExclus.has('Assurances')) { add('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', '')); add(''); }
-  if (P.reTxt && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE (reconditionnés) ' + P.reTxt); add(''); }
+  if ((P.txAss || P.assMois) && !focusExclus.has('Assurances')) { add('☂️ Taux d’assurance' + (P.txAss ? ' du jour : ' + P.txAss.replace(' (Business Live)', '') : '') + (P.assMois ? (P.txAss ? ' · ' : ' ') + 'mois : ' + P.assMois : '')); }
+  if (P.reTxt && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE ' + P.reTxt + ' · objectif 9 %'); }
+  if (P.txAss || P.assMois || P.reTxt) add('');
   add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
   const plain = t.join('\n'), html = '<div>' + h.join('<br>') + '</div>';
   const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
@@ -904,6 +908,8 @@ function focusTuiles(D){
     return o; };
   const CAT = caTuile(EX), CATp = veilleOK ? caTuile(EXp) : {};
   for (const k in CAT) { ST[k] = CAT[k]; if (Pv && CATp[k]) Pv.tuiles[k] = CATp[k]; const i = noms.indexOf(k.slice(3)); if (!noms.includes(k)) noms.splice(i < 0 ? noms.length : i + 1, 0, k); }
+  // accessoires : seulement le chiffre d'affaires (pas le nombre d'articles)
+  for (const a of ['Accessoires Mobiles', 'Accessoires Home']) { const i = noms.indexOf(a); if (i >= 0 && noms.includes('CA ' + a)) noms.splice(i, 1); }
   // ventes exactes d'un jour passé : relues dans Focus le lendemain (Focus est mis à jour la nuit)
   const JR = (() => { const cible = jourSel || isoAuj, src = [D.extra, ...Object.values(H).map(x => x.extra)];
     for (const e of src) if (e && e.jour && e.jour_date === cible && Object.values(e.jour).some(g => g.VolReel || g.CAReel)) return e.jour;
@@ -943,7 +949,7 @@ function focusTuiles(D){
   // les lignes CA restent juste sous leur ligne de quantité (Accessoires Mobiles / Home)
   const estCA = x => /^CA /.test(x.n);
   const avecCA = L => L.flatMap(x => estCA(x) ? [] : [x, ...lignes.filter(y => estCA(y) && y.n === 'CA ' + x.n)]);
-  const aFaire = avecCA(lignes.filter(x => !estCA(x) && !valide(x))), valides = avecCA(lignes.filter(x => !estCA(x) && valide(x)));
+  const aFaire = lignes.filter(x => !valide(x)), valides = lignes.filter(valide);
   const base = x => x.n.replace(/^CA /, '');
   const blocT = (titre, L) => L.length ? `<tr><td colspan="7" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
   const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
@@ -971,7 +977,8 @@ function focusTuiles(D){
   if (jourSel === isoAuj && blJour){ const i = (D.colonnes || []).indexOf('Tx RE'), v = ((D.magasin || {}).valeurs || [])[i], it = (D.colonnes || []).indexOf('Terminaux'), nt = ((D.magasin || {}).valeurs || [])[it];
     if (i >= 0 && v != null) txRE = Math.round(v * 100) + ' %' + (nt ? ` (${Math.round(v * nt)}/${nt} téléphones)` : ''); }
   const reTxt = (txRE ? 'du jour : ' + txRE : '') + (reMois ? (txRE ? ' · ' : '') + 'mois : ' + reMois[1] : '');
-  window._focusPoint = {reTxt, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+  const assMois = (((ST.Assurances || T.Assurances || {}).taux_liste) || []).map(x => x[1])[0] || null;
+  window._focusPoint = {assMois, reTxt, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
@@ -981,8 +988,8 @@ function focusTuiles(D){
         <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td><td style="padding:4px 12px;text-align:center">Mois : fait / objectif</td></tr>
         ${blocT('Telco', aFaire.filter(x => TELCO.includes(base(x))))}${blocT('Multiservice', aFaire.filter(x => MULTI.includes(base(x))))}${blocT('Autres', aFaire.filter(x => !TELCO.includes(base(x)) && !MULTI.includes(base(x))))}${blocT('✅ Validés pour la journée', valides)}
       </table></div>
-      ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
-      ${reTxt ? `<div style="padding:4px 14px 0;font-size:.85rem">♻️ Taux de RE (reconditionnés) ${reTxt.replace(/(\d+(,\d+)? ?%)/g, '<b>$1</b>')}</div>` : ''}
+      ${txAss || assMois ? `<div style="padding:8px 14px 0;font-size:.85rem">☂️ Taux d’assurance${txAss ? ' du jour : <b>' + txAss + '</b>' : ''}${assMois ? (txAss ? ' · ' : ' ') + 'global du mois : <b>' + esc(assMois) + '</b>' : ''}</div>` : ''}
+      ${reTxt ? `<div style="padding:4px 14px 0;font-size:.85rem">♻️ Taux de RE (reconditionnés) ${reTxt.replace(/(\d+(,\d+)? ?%)/g, '<b>$1</b>')} · objectif <b>9 %</b></div>` : ''}
       <div style="padding:10px 14px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button>
         <button class="btn alt" onclick="focusTout(true)"><i class="mdi mdi-checkbox-multiple-marked-outline"></i>Tout sélectionner</button>
         <button class="btn alt" onclick="focusTout(false)"><i class="mdi mdi-checkbox-multiple-blank-outline"></i>Tout désélectionner</button>
@@ -998,42 +1005,59 @@ let objExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('o
 function objSel(n, on){ on ? objExclus.delete(n) : objExclus.add(n); try { localStorage.setItem('objExclus', JSON.stringify([...objExclus])); } catch (e) {} objIndivCard(); }
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
-  const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, M = (F.extra || {}).mois || {};
-  const R = (F.indiv || {});   // résultats par conseiller, si Focus les donne
+  const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, EX = F.extra || {}, M = EX.mois || {};
+  const IND = EX.indiv || {}, indivDe = n => IND[n.toUpperCase()] || IND[Object.keys(IND).find(k => k.toUpperCase() === n.toUpperCase())] || null;
   const moisLib = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
-  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
-    <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-refresh"></i>Relire les plannings</button></div>`;
-  // Ludovic est le directeur : pas d'objectif individuel
-  const DIRECTION = /ludovic/i, SANS_PRO = /jeanne/i;
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Focus en cours de relevé, reviens dans 3 minutes')"><i class="mdi mdi-chart-box-outline"></i>Mettre à jour Focus</button>
+    <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
+  const DIRECTION = /ludovic/i, SANS_PRO = /jeanne/i;   // Ludovic : directeur, pas d'objectif · Jeanne : pas de pro
   const P = Object.fromEntries(Object.entries(P0).filter(([n]) => !DIRECTION.test(n)));
   const noms = Object.keys(P).sort((a, b) => P[b].minutes - P[a].minutes);
   if (!noms.length){ el.innerHTML = head + '<div class="muted">Heures de l’équipe pas encore lues : clique sur « Relire les plannings ».</div>'; return; }
   if (!Object.keys(T).length){ el.innerHTML = head + '<div class="muted">Pas encore de résultats Focus pour ce mois.</div>'; return; }
   const prenom = n => { const m = n.split(' '), p = m.filter(x => !(x === x.toUpperCase() && x.length > 1)); return (p.length ? p : m.slice(-1)).join(' '); };
   const hh = m => Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0');
+  const RY = joursOuvres().rythme / 100;   // part du mois écoulée (jours d'ouverture)
   const PRO = ['Total Pro', 'Pro BB', 'Pro Mobile', 'Services Pro'];
-  const ORDRE = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Total Pro', 'Pro BB', 'Pro Mobile', 'Terminaux', 'Commandes OMP', 'Cybersécurité', 'IA', 'Accessoires Mobiles', 'Accessoires Home', 'Assurances', 'Services Pro', 'Divertissement', 'Photo'];
+  // IA : objectif global du magasin, pas d'objectif individuel · accessoires : seulement le CA
+  const ORDRE = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Total Pro', 'Pro BB', 'Pro Mobile', 'Terminaux', 'Commandes OMP', 'Cybersécurité', 'CA Accessoires Mobiles', 'CA Accessoires Home', 'Assurances', 'Services Pro', 'Divertissement', 'Photo'];
   const L = [];
-  for (const n of ORDRE){ const t = T[n]; if (!t || t.reel == null || t.raf == null) continue;
-    const obj = t.reel - t.raf; if (obj > 0) L.push({k: n, n: n === 'Commandes OMP' ? 'Maison Protégée' : n, obj, euro: n === 'Photo', pro: PRO.includes(n)});
-    if (/^Accessoires/.test(n) && M[n] && M[n].CAObj > 0) L.push({k: 'CA ' + n, n: 'CA ' + n.replace('Accessoires', 'Acc.'), obj: M[n].CAObj, euro: true}); }
-  // part de chacun : temps de présence, parmi les conseillers concernés par l'objectif (pas de pro pour Jeanne)
+  for (const n of ORDRE){
+    if (/^CA /.test(n)){ const a = n.slice(3), m = M[a]; if (m && m.CAObj > 0) L.push({k: n, src: a, champ: 'CAReel', n: n.replace('Accessoires', 'Acc.'), obj: m.CAObj, euro: true}); continue; }
+    const t = T[n]; if (!t || t.reel == null || t.raf == null) continue;
+    const obj = t.reel - t.raf; if (obj > 0) L.push({k: n, src: n, champ: n === 'Photo' ? 'CAReel' : 'VolReel', n: n === 'Commandes OMP' ? 'Maison Protégée' : n, obj, euro: n === 'Photo', pro: PRO.includes(n)}); }
   const eligible = (x, n) => !(x.pro && SANS_PRO.test(n));
   const part = (x, n) => { if (!eligible(x, n)) return null; const tot = noms.filter(m => eligible(x, m)).reduce((a, m) => a + P[m].minutes, 0) || 1; return P[n].minutes / tot; };
-  const nb = v => Math.ceil(v - 1e-9).toLocaleString('fr-FR');
+  const fait = (x, n) => { const g = (indivDe(n) || {})[x.src]; return g && g[x.champ] != null ? g[x.champ] : (indivDe(n) ? 0 : null); };
+  const nb = v => Math.ceil(v - 1e-9).toLocaleString('fr-FR'), nb0 = v => Math.round(v).toLocaleString('fr-FR');
+  // couleur selon l'avancement du mois : vert = en avance sur le rythme, orange = proche, rouge = en retard
+  const coul = (r, o) => r >= o - 1e-9 ? '#4ade80' : r / o >= RY ? '#4ade80' : r / o >= 0.8 * RY ? '#fbbf24' : '#f87171';
   const th = 'padding:7px 9px;text-align:center;white-space:nowrap;border-left:1px solid var(--line)';
-  const stick = 'position:sticky;left:0;background:var(--card,#1b1530);z-index:1';
+  const stick = 'position:sticky;left:0;background:#1b1530;z-index:1';
   const cell = (x, n) => { const p = part(x, n); if (p == null) return `<td style="${th}" class="muted">—</td>`;
-    const o = x.obj * p, r = R[n] && R[n][x.k] != null ? R[n][x.k] : null, u = x.euro ? ' €' : '';
-    const reste = r == null ? null : Math.max(0, o - r), ok = r != null && r >= o - 1e-9;
-    return `<td style="${th}"><div style="font-weight:700${r == null ? '' : ';color:' + (ok ? '#4ade80' : '#fdba74')}">${r == null ? '–' : nb(r)} <span class="muted" style="font-weight:500">/ ${nb(o)}${u}</span></div>
-      <div style="font-size:.72rem;${ok ? 'color:#4ade80' : ''}" class="${ok ? '' : 'muted'}">${r == null ? 'reste –' : ok ? '✓ atteint' : 'reste ' + nb(reste) + u}</div></td>`; };
-  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence de chacun ce mois-ci (planning de l’équipe, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif ; Jeanne n’est pas comptée sur le pro. Dans chaque case : fait / objectif, puis le reste à faire. Plannings lus le ${esc(frDT(H.maj))}.</div>
+    const o = x.obj * p, r = fait(x, n), u = x.euro ? ' €' : '';
+    if (r == null) return `<td style="${th}"><b class="muted">– / ${nb(o)}${u}</b></td>`;
+    const c = coul(r, o), ok = r >= o - 1e-9, w = Math.min(100, 100 * r / o);
+    return `<td style="${th};background:${c}14"><div style="font-weight:800;color:${c}">${nb0(r)}<span class="muted" style="font-weight:500"> / ${nb(o)}${u}</span></div>
+      <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin:3px 0;position:relative"><div style="height:4px;border-radius:2px;width:${w}%;background:${c}"></div><div style="position:absolute;top:-2px;bottom:-2px;left:${RY * 100}%;width:1px;background:#e5e7eb88"></div></div>
+      <div style="font-size:.7rem;color:${ok ? '#4ade80' : c}">${ok ? '✓ atteint' : 'reste ' + nb(o - r) + u}</div></td>`; };
+  // taux d'assurance (assurances / téléphones) et taux de RE (objectif 9 %) de chacun
+  const tauxCell = (v, cible, txt) => v == null ? `<td style="${th}" class="muted">–</td>` : `<td style="${th};background:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}14"><b style="color:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}">${Math.round(v * 100)} %</b>${txt ? `<div class="muted" style="font-size:.7rem">${txt}</div>` : ''}</td>`;
+  const assMag = (M.Assurances && M.Terminaux && M.Terminaux.VolReel) ? M.Assurances.VolReel / M.Terminaux.VolReel : null;
+  const taux = n => { const I = indivDe(n) || {}, te = (I.Terminaux || {}).VolReel, as = (I.Assurances || {}).VolReel, re = (I.Terminaux || {})['C4A#CALC0'];
+    return {ass: te ? (as || 0) / te : null, re: te ? (re || 0) : null, te: te || 0, as: as || 0}; };
+  const nbInd = Object.keys(IND).length;
+  el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
+    Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
     <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:.82rem;min-width:100%">
-    <tr style="background:rgba(255,255,255,.05)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}">Heures</td>${L.map(x => `<td style="${th};font-weight:700">${esc(x.n)}</td>`).join('')}</tr>
-    ${noms.map((n, i) => `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}"><td style="padding:7px 9px;font-weight:700;${stick}">${esc(prenom(n))}</td>
-      <td style="${th}" class="muted">${hh(P[n].minutes)}</td>${L.map(x => cell(x, n)).join('')}</tr>`).join('')}
-    <tr style="border-top:2px solid var(--line)"><td style="padding:7px 9px;${stick}" class="muted">Magasin</td><td style="${th}" class="muted">${hh(noms.reduce((a, n) => a + P[n].minutes, 0))}</td>${L.map(x => `<td style="${th}" class="muted">${nb(x.obj)}${x.euro ? ' €' : ''}</td>`).join('')}</tr>
+    <tr style="background:rgba(255,255,255,.05)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}">Heures</td>${L.map(x => `<td style="${th};font-weight:700">${esc(x.n)}</td>`).join('')}<td style="${th};font-weight:700">Taux assurance</td><td style="${th};font-weight:700">Taux RE<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div></td></tr>
+    ${noms.map((n, i) => { const tx = taux(n); return `<tr style="border-top:1px solid var(--line)"><td style="padding:7px 9px;font-weight:700;${stick}">${esc(prenom(n))}</td>
+      <td style="${th}" class="muted">${hh(P[n].minutes)}</td>${L.map(x => cell(x, n)).join('')}
+      ${tauxCell(tx.ass, assMag || 0.45, tx.te ? tx.as + '/' + tx.te + ' tél.' : '')}${tauxCell(tx.re, 0.09, '')}</tr>`; }).join('')}
+    <tr style="border-top:2px solid var(--line)"><td style="padding:7px 9px;${stick}" class="muted"><b>Magasin</b></td><td style="${th}" class="muted">${hh(noms.reduce((a, n) => a + P[n].minutes, 0))}</td>${L.map(x => { const r = x.src === x.k || x.champ === 'VolReel' ? (T[x.src] || {}).reel : (M[x.src] || {}).CAReel; const rr = x.k === 'Photo' ? (T.Photo || {}).reel : r;
+      return `<td style="${th}" class="muted">${rr != null ? nb0(rr) + ' / ' : ''}${nb(x.obj)}${x.euro ? ' €' : ''}</td>`; }).join('')}
+      ${tauxCell(assMag, assMag || 0.45, '')}${tauxCell(M.Terminaux ? M.Terminaux['C4A#CALC0'] : null, 0.09, '')}</tr>
     </table></div>`;
 }
 function focusCard(){
