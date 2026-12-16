@@ -958,7 +958,8 @@ function focusTuiles(D){
   // les lignes CA restent juste sous leur ligne de quantité (Accessoires Mobiles / Home)
   const estCA = x => /^CA /.test(x.n);
   const avecCA = L => L.flatMap(x => estCA(x) ? [] : [x, ...lignes.filter(y => estCA(y) && y.n === 'CA ' + x.n)]);
-  const aFaire = lignes.filter(x => !valide(x)), valides = lignes.filter(valide);
+  // validés pour la journée : d'abord ceux dont l'objectif du mois n'est pas encore atteint
+  const aFaire = lignes.filter(x => !valide(x)), valides = lignes.filter(valide).sort((a, b) => ((a.ro || 0) >= 100) - ((b.ro || 0) >= 100));
   const base = x => x.n.replace(/^CA /, '');
   const blocT = (titre, L) => L.length ? `<tr><td colspan="7" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
   const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
