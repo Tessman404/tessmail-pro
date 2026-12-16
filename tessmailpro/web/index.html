@@ -1031,6 +1031,14 @@ async function objPdf(btn){
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - c.width * r) / 2, m, c.width * r, c.height * r);
     const nom = 'Objectifs individuels ' + (H.mois || '') + '.pdf', blob = pdf.output('blob'), f = new File([blob], nom, {type: 'application/pdf'});
     window._objPdf = {blob, f, nom, url: URL.createObjectURL(blob)};
+    // ordinateur : enregistrement direct dans Téléchargements + message de confirmation
+    if (!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+      const a = document.createElement('a'); a.href = window._objPdf.url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
+      const z = document.getElementById('pdfZone');
+      if (z) z.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;background:#16a34a33;border:1px solid #22c55e;color:#bbf7d0;font-size:.85rem;font-weight:600">✅ PDF enregistré dans Téléchargements : « ${esc(nom)} »</span>`;
+      if (btn){ btn.disabled = false; btn.innerHTML = b0; }
+      return;
+    }
     // 2e geste : l'iPhone n'autorise le partage que juste après un appui, d'où un bouton « Partager » une fois le PDF prêt
     const zone = document.getElementById('pdfZone');
     if (zone) zone.innerHTML = `<button class="btn" style="background:#22c55e;border-color:#22c55e" onclick="objPdfPartager()"><i class="mdi mdi-share-variant"></i>Partager / enregistrer le PDF</button>
