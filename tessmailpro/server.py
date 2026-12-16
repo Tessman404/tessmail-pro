@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.23.5"
+VERSION = "0.23.6"
 
 
 def _options():
@@ -220,6 +220,8 @@ def collect():
 
 
 # ---------------------------------------------------------------- stockage
+FOCUS_SEED_1512 = {'Acq BB': {'ro': 40.2, 'raf': -43, 'reel': 29}, 'Acq Mobile': {'ro': 47.3, 'raf': -63, 'reel': 57}, 'Toute MEV BB': {'ro': 131.2, 'raf': 11, 'reel': 46}, 'MEV Mobile': {'ro': 53.4, 'raf': -35, 'reel': 40}, 'Pro BB': {'ro': 130.1, 'raf': 1, 'reel': 6}, 'Pro Mobile': {'ro': 49.7, 'raf': -7, 'reel': 7}, 'Terminaux': {'ro': 30.7, 'raf': -280, 'reel': 124}, 'Commandes OMP': {'ro': 99.8, 'raf': 0, 'reel': 12}, 'Cybersécurité': {'ro': 46.0, 'raf': -15, 'reel': 13}, 'Accessoires Mobiles': {'ro': 38.4, 'raf': -647, 'reel': 403}, 'Accessoires Home': {'ro': 45.7, 'raf': -28, 'reel': 24}, 'Assurances': {'ro': 40.8, 'raf': -81, 'reel': 56}, 'Services Pro': {'ro': 154.7, 'raf': 10, 'reel': 28}, 'Divertissement': {'ro': 28.6, 'raf': -37, 'reel': 15}, 'Photo': {'ro': 44.8, 'raf': -182, 'reel': 148}, 'IA': {'ro': 28.5, 'raf': -1373, 'reel': 548}, 'Total Pro': {'ro': 110.4, 'raf': 4, 'reel': 41}}
+
 def load():
     try:
         with open(DB_PATH, encoding="utf-8") as f:
@@ -239,6 +241,8 @@ def load():
     d.setdefault("whatsapp", {"chats": [], "connecte": False, "last_ok": "", "error": ""})
     d.setdefault("briefs", [])      # briefs Apple de la semaine pour la Team Apple #GoOuest
     d.setdefault("focus", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Focus SAP (Business Live)
+    if not d.get("focus_hist"):
+        d["focus_hist"] = {"2026-12-15": {"releve": "2026-12-15 14:00", "partiel": True, "tuiles": FOCUS_SEED_1512}}
     d.setdefault("vg", {"data": None, "last_ok": "", "last_try": "", "error": ""})   # Ventes Gagnantes
     d.setdefault("capinfo", {"editions": [], "textes": {}, "resumes": {}, "periodes": [], "last_ok": "", "error": ""})
     d.setdefault("lancements", {})  # « Lancement de semaine » : message + PDF joints résumés
@@ -456,7 +460,8 @@ def refresh_focus(force=False):
         f = load()["focus"]
     t = dt.datetime.now()
     if not force:
-        if t.weekday() in (0, 6) or t.hour < 21 or f.get("last_try", "")[:10] == t.date().isoformat():
+        # relevé du soir (≥ 21 h) une fois par jour ; un relevé manuel dans la journée ne l'empêche pas
+        if t.weekday() in (0, 6) or t.hour < 21 or f.get("last_try", "")[:13] >= t.date().isoformat() + " 21":
             return
     o = _options()
     ident = ((o.get("focus_identifiant") or "").strip(), o.get("focus_mot_de_passe") or "")
@@ -479,6 +484,14 @@ def refresh_focus(force=False):
         if res:
             d["focus"]["data"] = res
             d["focus"]["last_ok"] = now_s()
+            # historique : un instantané par jour (le dernier relevé du jour), sur ~2 semaines
+            tu = (res.get("resultats") or {}).get("tuiles") or {}
+            if tu:
+                h = d.setdefault("focus_hist", {})
+                h[t.date().isoformat()] = {"releve": now_s(), "tuiles": {n: {k: v.get(k) for k in ("ro", "raf", "reel")} for n, v in tu.items()},
+                                           "bl": {"maj": res.get("maj"), "colonnes": res.get("colonnes"), "valeurs": (res.get("magasin") or {}).get("valeurs")}}
+                for k in sorted(h)[:-16]:
+                    h.pop(k)
         d["focus"]["error"] = err
         save(d)
     return {"ok": not err, "error": err}
@@ -996,7 +1009,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,

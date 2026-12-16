@@ -790,6 +790,7 @@ function joursOuvres(){
   }
   return {tot, rest: Math.max(1, rest), rythme: Math.round(100 * (tot - rest) / tot)};
 }
+let focusJour = null;
 function focusTuiles(D){
   const R = D.resultats; if (!R || !R.tuiles) return D.resultats_erreur ? `<div class="muted" style="font-size:.75rem">Résultats : ${esc(D.resultats_erreur)}</div>` : '';
   const T = R.tuiles, O = joursOuvres(), J = O.rest, P = O.rythme;
@@ -817,39 +818,53 @@ function focusTuiles(D){
   const tous = [...TELCO, ...MULTI, ...autres].filter(n => T[n]);
   const ok = tous.filter(n => (T[n].ro || 0) >= 100).length, rythme = tous.filter(n => (T[n].ro || 0) >= P && (T[n].ro || 0) < 100).length;
   const DEC = ['Acq BB', 'Acq Mobile'];
-  const parJour = tous.filter(n => T[n].raf != null && T[n].raf < 0).map(n => ({n, v: DEC.includes(n) ? Math.round(-T[n].raf / J * 10) / 10 : Math.ceil(-T[n].raf / J), dec: DEC.includes(n), euro: /Photo/.test(n)}));
-  const fx = x => x.dec ? x.v.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : nb(x.v);
-  // ventes du jour lues dans le Business Live (seulement s'il a été relevé aujourd'hui)
+  const H = W.focus_hist || {}, JOURS = Object.keys(H).sort().slice(-7);
+  const isoAuj = new Date().toISOString().slice(0, 10);
+  if (focusJour == null || focusJour >= JOURS.length) focusJour = JOURS.length - 1;
+  const jourSel = JOURS[focusJour], S = jourSel ? H[jourSel] : null;
+  const prevKey = jourSel ? Object.keys(H).sort().filter(k => k < jourSel).pop() : null;
+  const Pv = prevKey && prevKey.slice(0, 7) === jourSel.slice(0, 7) ? H[prevKey] : null;
+  const restants = iso => { const F = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25']; const d0 = new Date(iso + 'T12:00'); let n = 0;
+    for (const x = new Date(d0); x.getMonth() === d0.getMonth(); x.setDate(x.getDate() + 1)){ const k = String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); if (x.getDay() !== 0 && !F.includes(k)) n++; }
+    return Math.max(1, n); };
+  const Jd = jourSel ? restants(jourSel) : J;
+  const ST = S ? S.tuiles : T;
+  const noms = [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (n === 'Photo' || ((Pv ? (Pv.tuiles[n] || {}).raf : ST[n].raf) ?? 0) < 0));
+  const lignes = noms.map(n => { const s0 = ST[n], p0 = Pv ? Pv.tuiles[n] : null;
+    const base = p0 ? p0.raf : s0.raf, obj = base != null && base < 0 ? -base / Jd : 0;
+    const fait = p0 && s0.reel != null && p0.reel != null ? Math.max(0, s0.reel - p0.reel) : null;
+    return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo/.test(n)}; });
+  const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
+  const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
+  const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
+    return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}">
+      <td style="padding:9px 12px;font-weight:600">${esc(x.n)}</td>
+      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.fait > 0 ? '#4ade80' : 'inherit'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
+      <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
+      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? '✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td></tr>`; };
+  const blocT = (titre, L) => L.length ? `<tr><td colspan="4" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
+  const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
+  let txAss = fA && fT && fA.fait != null && fT.fait ? Math.round(100 * fA.fait / fT.fait) + ' %' : null;
+  // aujourd'hui : taux d'assurance du Business Live (en direct)
   const MOIS = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
   const mj = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), auj = new Date();
   const blJour = mj && MOIS[mj[1]] === auj.getMonth() && +mj[2] === auj.getDate() && +mj[3] === auj.getFullYear();
-  const C = D.colonnes || [], V = (D.magasin || {}).valeurs || [], col = k => { const i = C.indexOf(k); return i < 0 ? null : V[i]; };
-  const term = col('Terminaux');
-  const FAIT = {
-    'Acq BB': () => col('Acq BB'), 'Acq Mobile': () => col('Acq Mobile'), 'MEV Mobile': () => col('MEV Mobile'),
-    'Toute MEV BB': () => col('MEV BB') == null ? null : (col('MEV BB') || 0) + (col('Autres Mig') || 0),
-    'Pro BB': () => col('Pro BB'), 'Terminaux': () => term, 'Commandes OMP': () => col('MP'), 'Cybersécurité': () => col('Cyber'),
-    'Services Pro': () => col('Services'),
-    'Assurances': () => term == null || col('Tx Assurances') == null ? null : Math.round(term * col('Tx Assurances')),
-    'Accessoires Mobiles': () => term == null || col('Tx A. Mobile') == null ? null : Math.round(term * col('Tx A. Mobile')),
-  };
-  const fait = n => blJour && FAIT[n] ? FAIT[n]() : null;
-  const num = (v, dec) => dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : nb(v);
-  const ligneT = (x, i) => { const f = fait(x.n), reste = f == null ? null : Math.max(0, x.v - f), fini = reste === 0;
-    return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}">
-      <td style="padding:9px 12px;font-weight:600">${esc(x.n)}</td>
-      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${f == null ? 'var(--mut)' : f > 0 ? '#4ade80' : 'inherit'}">${f == null ? '–' : num(f, false)}${f != null && x.euro ? ' €' : ''}</td>
-      <td style="padding:9px 12px;text-align:center">${fx(x)}${x.euro ? ' €' : ''}</td>
-      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini ? '#4ade8022' : '#fb923c22'};color:${fini ? '#4ade80' : '#fdba74'}">${reste == null ? fx(x) : fini ? '✓' : num(reste, x.dec)}${!fini && x.euro ? ' €' : ''}</span></td></tr>`; };
-  const blocT = (titre, L) => L.length ? `<tr><td colspan="4" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
-  const pj = parJour.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
-      <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 À faire aujourd’hui pour finir à 100 %</div>
-      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${J} jour${J > 1 ? 's' : ''} d’ouverture restant${J > 1 ? 's' : ''} · ${blJour ? 'fait aujourd’hui : Business Live de ' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) : 'le Business Live n’a pas encore été relevé aujourd’hui (bouton « Relever maintenant » en bas)'}</div>
+  if (jourSel === isoAuj && blJour){ const i = (D.colonnes || []).indexOf('Tx Assurances'), v = ((D.magasin || {}).valeurs || [])[i]; if (i >= 0 && v != null) txAss = Math.round(v * 100) + ' % (Business Live)'; }
+  const libJour = k => { const x = new Date(k + 'T12:00'); return k === isoAuj ? 'Aujourd’hui' : x.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase()); };
+  const curseur = JOURS.length > 1 ? `<div style="display:flex;align-items:center;gap:10px;padding:4px 14px 8px">
+      <button class="btn alt" style="padding:2px 10px" ${focusJour <= 0 ? 'disabled' : ''} onclick="focusJour--;focusCard()">‹</button>
+      <input type="range" min="0" max="${JOURS.length - 1}" value="${focusJour}" oninput="focusJour=+this.value;focusCard()" style="flex:1;accent-color:#fb923c">
+      <button class="btn alt" style="padding:2px 10px" ${focusJour >= JOURS.length - 1 ? 'disabled' : ''} onclick="focusJour++;focusCard()">›</button></div>` : '';
+  const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
+      <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
+      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${Pv ? 'fait = progression depuis le relevé du ' + esc(frDT(Pv.releve)) + (Pv.partiel ? ' (relevé de mi-journée)' : '') + ' jusqu’à celui du ' + esc(frDT(S.releve)) : 'pas de relevé la veille : le « fait » n’est pas encore calculable'}</div>
+      ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
-        <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait aujourd’hui</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td></tr>
-        ${blocT('Telco', parJour.filter(x => TELCO.includes(x.n)))}${blocT('Multiservice', parJour.filter(x => MULTI.includes(x.n)))}${blocT('Autres', parJour.filter(x => !TELCO.includes(x.n) && !MULTI.includes(x.n)))}
+        <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td></tr>
+        ${blocT('Telco', lignes.filter(x => TELCO.includes(x.n)))}${blocT('Multiservice', lignes.filter(x => MULTI.includes(x.n)))}${blocT('Autres', lignes.filter(x => !TELCO.includes(x.n) && !MULTI.includes(x.n)))}
       </table></div>
-      <div class="muted" style="padding:6px 14px 10px;font-size:.7rem">« – » : pas de chiffre du jour dans le Business Live pour cet objectif. Assurances et accessoires mobiles du jour sont estimés à partir des taux × terminaux.</div></div>` : '';
+      ${txAss ? `<div style="padding:8px 14px 0;font-size:.85rem">🛡️ Taux d’assurance du jour : <b>${txAss}</b></div>` : ''}
+      <div class="muted" style="padding:6px 14px 10px;font-size:.7rem">Objectif du jour = reste à faire du mois la veille au soir ÷ jours d’ouverture restants. Pour avoir le « fait » du jour en cours, utilise « Relever maintenant » en bas.</div></div>` : '';
   const chip = (c, t) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);font-size:.78rem"><span style="width:9px;height:9px;border-radius:50%;background:${c}"></span>${t}</span>`;
   return `<div style="text-align:center;font-size:1.35rem;font-weight:800;margin:6px 0 2px;background:linear-gradient(90deg,#fb923c,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent">Objectif = clôture du mois</div>
     <div class="muted" style="font-size:.74rem;text-align:center">G587 · résultats du mois · relevé ${esc(frDT(D._releve || ''))}</div>
