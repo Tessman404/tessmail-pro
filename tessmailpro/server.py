@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.30.2"
+VERSION = "0.30.3"
 
 
 def _options():
@@ -726,6 +726,11 @@ def bl_par_collab(mag="G587"):
             df["Selection"] = filt
         a.pop("Sort", None)
     t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    try:
+        with open(os.path.join(DATA, "explore", "bl_debug.json"), "w", encoding="utf-8") as fh:
+            json.dump({"requete": json.dumps(body, ensure_ascii=False), "reponse": t}, fh, ensure_ascii=False)
+    except OSError:
+        pass
     st, _, txt = t.partition(" ")
     if st != "200":
         return {"erreur": st, "texte": txt[:1500]}
