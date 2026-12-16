@@ -793,15 +793,15 @@ function joursOuvres(){
 let focusJour = null;
 function focusCopier(btn){
   const P = window._focusPoint; if (!P) return;
-  const u = x => x.euro ? ' €' : '';
+  const u = x => x.euro ? ' €' : '', nm = x => x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n;
   const L = P.lignes.filter(x => x.obj > 0);
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [`📊 Point ${P.auj ? 'de la journée' : 'du jour'} · ${P.jour}`, ''];
-  if (fait.length) t.push('✅ Déjà fait' + (P.auj ? ' aujourd’hui' : '') + ' :', ...fait.map(x => `• ${x.n} : ${P.fmtF(x.fait)}${u(x)}`), '');
-  if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(x => x.n).join(', '), '');
-  if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => `• ${x.n} : ${P.fmt(x.reste, x.dec)}${u(x)}${x.fait != null ? ` (objectif du jour ${P.fmt(x.obj, x.dec)}${u(x)})` : ''}`), '');
+  if (fait.length) t.push('✅ Déjà fait' + (P.auj ? ' aujourd’hui' : '') + ' :', ...fait.map(x => `• ${nm(x)} : ${P.fmtF(x.fait)}${u(x)}`), '');
+  if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
+  if (reste.length) t.push('🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :', ...reste.map(x => `• ${nm(x)} : ${P.fmt(x.reste, x.dec)}${u(x)}${x.fait != null ? ` (objectif du jour ${P.fmt(x.obj, x.dec)}${u(x)})` : ''}`), '');
   if (P.txAss) t.push('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', ''), '');
-  if (P.atteints.length) t.push('🏆 Déjà à 100 % sur le mois : ' + P.atteints.join(', '), '');
+  if (P.atteints.length) t.push('🏆 Déjà à 100 % sur le mois : ' + P.atteints.map(n => n === 'Commandes OMP' ? 'Maison Protégée' : n).join(', '), '');
   t.push(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
   navigator.clipboard.writeText(t.join('\n')).then(() => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; });
 }
@@ -843,16 +843,31 @@ function focusTuiles(D){
     return Math.max(1, n); };
   const Jd = jourSel ? restants(jourSel) : J;
   const ST = S ? S.tuiles : T;
-  const noms = [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (n === 'Photo' || ((Pv ? (Pv.tuiles[n] || {}).raf : ST[n].raf) ?? 0) < 0));
+  // ventes du jour en direct (Business Live) : seulement pour aujourd'hui
+  const MOIS0 = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
+  const mj0 = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), a0 = new Date();
+  const blAuj = !!mj0 && MOIS0[mj0[1]] === a0.getMonth() && +mj0[2] === a0.getDate() && +mj0[3] === a0.getFullYear();
+  const C0 = D.colonnes || [], V0 = (D.magasin || {}).valeurs || [], bl = k => { const i = C0.indexOf(k); return i < 0 ? null : V0[i]; };
+  const term0 = bl('Terminaux');
+  const BL = {'Acq BB': () => bl('Acq BB'), 'Acq Mobile': () => bl('Acq Mobile'), 'MEV Mobile': () => bl('MEV Mobile'), 'Pro BB': () => bl('Pro BB'),
+    'Toute MEV BB': () => bl('MEV BB') == null ? null : (bl('MEV BB') || 0) + (bl('Autres Mig') || 0), 'Terminaux': () => term0,
+    'Commandes OMP': () => bl('MP'), 'Cybersécurité': () => bl('Cyber'), 'Services Pro': () => bl('Services'),
+    'Assurances': () => term0 == null || bl('Tx Assurances') == null ? null : Math.round(term0 * bl('Tx Assurances')),
+    'Accessoires Mobiles': () => term0 == null || bl('Tx A. Mobile') == null ? null : Math.round(term0 * bl('Tx A. Mobile'))};
+  const estAuj = !jourSel || jourSel === isoAuj;
+  // le relevé de la veille ne sert de point de départ que s'il a été fait en fin de journée (≥ 20 h)
+  const veilleOK = Pv && !Pv.partiel && (Pv.releve || '').slice(11, 13) >= '20';
+  const noms = [...TELCO, ...MULTI, ...autres].filter(n => ST[n]);
   const lignes = noms.map(n => { const s0 = ST[n], p0 = Pv ? Pv.tuiles[n] : null;
     const base = p0 ? p0.raf : s0.raf, obj = base != null && base < 0 ? -base / Jd : 0;
-    const fait = p0 && s0.reel != null && p0.reel != null ? Math.max(0, s0.reel - p0.reel) : null;
+    let fait = veilleOK && p0 && s0.reel != null && p0.reel != null ? Math.max(0, s0.reel - p0.reel) : null;
+    if (fait == null && estAuj && blAuj && BL[n]) fait = BL[n]();
     return {n, obj, fait, reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo/.test(n)}; });
   const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
   const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
     return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'}">
-      <td style="padding:9px 12px;font-weight:600">${esc(x.n)}</td>
+      <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}</td>
       <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.fait > 0 ? '#4ade80' : 'inherit'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
       <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : '#fdba74'}">${fini || x.obj <= 0 ? '✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td></tr>`; };
@@ -873,7 +888,7 @@ function focusTuiles(D){
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
-      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${Pv ? 'fait = progression depuis le relevé du ' + esc(frDT(Pv.releve)) + (Pv.partiel ? ' (relevé de mi-journée)' : '') + ' jusqu’à celui du ' + esc(frDT(S.releve)) : 'pas de relevé la veille : le « fait » n’est pas encore calculable'}</div>
+      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${veilleOK ? 'fait = résultats de la journée (relevé du soir de la veille → relevé du ' + esc(frDT(S.releve)) + ')' : estAuj ? 'fait = ventes du jour du Business Live' + (blAuj ? ' (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : ' (pas encore relevé aujourd’hui)') + ' · « – » : pas encore disponible pour cet objectif' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
       ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
         <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center">Objectif du jour</td><td style="padding:4px 12px;text-align:center">Reste à faire</td></tr>
