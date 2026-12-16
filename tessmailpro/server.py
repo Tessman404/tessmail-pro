@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.31.5"
+VERSION = "0.31.6"
 
 
 def _options():
@@ -1816,8 +1816,14 @@ def tool_call(name, args):
                 o["Elements"] = [e2]
         body["Batch"] = [it]
         t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=200)
-        n = re.search(r'"Name":"SousKPI_LBH\.Description"[^\]]*"Values":\[([^\]]*)\]', t) or re.search(r'"Name":"SousKPI_LBH\.ID"[^\]]*"Values":\[([^\]]*)\]', t)
-        return {"statut": t[:3], "membres": n.group(1)[:4000] if n else None, "debut": "" if n else t[:1500]}
+        n = re.search(r'"Name":"SousKPI_LBH\.Description"[^\]]*"Values":\[([^\]]*)\]', t)
+        i = re.search(r'"Name":"SousKPI_LBH\.ID"[^\]]*"Values":\[([^\]]*)\]', t)
+        try:
+            ds, ids = json.loads("[" + n.group(1) + "]"), json.loads("[" + i.group(1) + "]")
+            paires = [[a, b] for a, b in zip(ids, ds) if re.search(r"IA|Apple|Studio", b)]
+        except Exception:
+            paires = None
+        return {"statut": t[:3], "paires": paires}
     if name == "lire_capture" and str(args.get("fichier", "")).startswith("focus_kpi:"):
         # essai : un objectif Focus par son nom de membre (ex. focus_kpi:IA)
         membre = args["fichier"].split(":", 1)[1]
@@ -1829,8 +1835,12 @@ def tool_call(name, args):
             if o.get("Comparison") == "BETWEEN" and "High" in o:
                 o["Low"], o["High"] = j.replace(day=1).isoformat(), j.isoformat()
             if o.get("FieldName") == "[SousKPI_LBH].key":
-                for e in o.get("Elements") or []:
-                    e["Low"] = "[SousKPI_LBH].[Hier_KPI].[(all)].[Focus].[%s]" % membre
+                if membre.startswith("ID="):
+                    o.clear()
+                    o.update({"Elements": [{"Comparison": "=", "Low": membre[3:]}], "FieldName": "SousKPI_LBH.ID"})
+                else:
+                    for e in o.get("Elements") or []:
+                        e["Low"] = "[SousKPI_LBH].[Hier_KPI].[(all)].[Focus].[%s]" % membre
             if o.get("FieldName") == "[Account].key" and isinstance(o.get("Elements"), list):
                 ref = o["Elements"][0]
                 for acc in ("VolReel", "VolObj", "CAReel", "CAObj", "RAF"):
