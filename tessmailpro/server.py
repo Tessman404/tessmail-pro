@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.26.1"
+VERSION = "0.26.2"
 
 
 def _options():
@@ -505,7 +505,17 @@ def refresh_focus(force=False):
 FOCUS_KPI_NOMS = {"Accessoires Mobiles": "Accessoires Mobiles", "2025 Voix Mobile": "Pro Mobile", "2025 Services Pro": "Services Pro",
                   "Studio": "Photo", "2025 Acquisition Mobile": "Acq Mobile", "2025 Assurances": "Assurances", "2025 MEV Mobile": "MEV Mobile",
                   "Accessoires Home": "Accessoires Home", "2025 Pro Acq BB": "Pro BB", "2025 Broadband": "Acq BB",
-                  "Maison Protégée": "Commandes OMP", "Terminaux hors Prepaid hors Pro": "Terminaux", "2025 Divertissement": "Divertissement"}
+                  "Maison Protégée": "Commandes OMP", "Terminaux hors Prepaid hors Pro": "Terminaux", "2025 Divertissement": "Divertissement",
+                  "2025 Autres MEV": "Toute MEV BB", "2025 Pro": "Total Pro", "2025 Cybersécurité": "Cybersécurité"}
+
+
+def _kpi_nom(k):
+    if k in FOCUS_KPI_NOMS:
+        return FOCUS_KPI_NOMS[k]
+    for a, b in (("MEV Mobile", "MEV Mobile"), ("Maison Protégée", "Commandes OMP")):
+        if a in k:
+            return b
+    return k
 
 
 def _focus_modele():
@@ -560,7 +570,7 @@ def focus_periode(debut, fin):
                             e2 = dict(ref)
                             e2["Low"] = u
                             els.append(e2)
-        noms.append(FOCUS_KPI_NOMS.get(kpi, kpi))
+        noms.append(_kpi_nom(kpi))
     t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
     st, _, txt = t.partition(" ")
     if st != "200":
@@ -594,6 +604,11 @@ def focus_extra():
     q0 = j.replace(month=3 * ((j.month - 1) // 3) + 1, day=1)
     res = {"mois": focus_periode(j.replace(day=1).isoformat(), fm.isoformat()), "trim_debut": q0.isoformat(), "trim_fin": fm.isoformat() if j.month % 3 == 0 else None}
     res["trim"] = focus_periode(q0.isoformat(), fm.isoformat()) if q0.month != j.month else res["mois"]
+    try:
+        res["jour"] = focus_periode(j.isoformat(), j.isoformat())   # ventes du jour (volumes et CA)
+        res["jour_date"] = j.isoformat()
+    except Exception as e:
+        log("Focus jour :", e)
     return res
 
 

@@ -805,18 +805,23 @@ function focusCopier(btn){
   if (reste.length) {
     const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :';
     t.push(tit); h.push(esc(tit));
+    // couleur selon l'avancement de la journée (9h30 → 19h) : vert = en avance, orange = proche, rouge = en retard
+    const pr = P.prog || 1;
+    const coul = x => { if (!x.fait) return '#d40000'; const a = x.fait / x.obj; return a >= pr ? '#1a7f37' : a >= 0.7 * pr ? '#d97706' : '#d40000'; };
     reste.forEach(x => {
-      const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x) + ' à faire';
-      const deb = `• ${zero ? '❌ ' : ''}${nm(x)} : ` + (x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)} ➜ ` : '');
-      t.push(deb + r);
-      h.push(esc(deb) + (zero ? `<b><span style="color:#d40000">${esc(r)}</span></b>` : esc(r)));
+      const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x);
+      const ratio = x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)}` : '';
+      t.push(`• ${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r);
+      const c = x.fait == null ? null : coul(x);
+      h.push(esc(`• ${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
+        (c ? `<b><span style="color:${c}">${esc(r)}</span></b>` : esc(r)));
     });
     t.push(''); h.push('');
   }
   const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
   if (P.txAss && !focusExclus.has('Assurances')) { add('🛡️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', '')); add(''); }
   add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
-  const plain = t.join('\n'), html = '<div>' + h.map(l => l || '<br>').join('<br>') + '</div>';
+  const plain = t.join('\n'), html = '<div>' + h.join('<br>') + '</div>';
   const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
   try {
     navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]).then(fin, () => navigator.clipboard.writeText(plain).then(fin));
@@ -887,12 +892,17 @@ function focusTuiles(D){
     return o; };
   const CAT = caTuile(EX), CATp = veilleOK ? caTuile(EXp) : {};
   for (const k in CAT) { ST[k] = CAT[k]; if (Pv && CATp[k]) Pv.tuiles[k] = CATp[k]; const i = noms.indexOf(k.slice(3)); if (!noms.includes(k)) noms.splice(i < 0 ? noms.length : i + 1, 0, k); }
+  const JR = EX && EX.jour && EX.jour_date === (jourSel || isoAuj) ? EX.jour : null;
   const lignes = noms.map(n => { const s0 = ST[n], p0 = Pv ? Pv.tuiles[n] : null;
     let base = p0 ? p0.raf : s0.raf, trim = false;
     // dernier mois du trimestre : Photo rattrape le retard du trimestre (pas seulement celui du mois)
     if (n === 'Photo' && finTrim) { const q = rafDe(((veilleOK && EXp) || EX || {}).trim ? ((veilleOK && EXp) || EX).trim.Photo : null); if (q != null) { base = q; trim = true; } }
     const obj = base != null && base < 0 ? -base / Jd : 0;
-    let fait = veilleOK && p0 && s0.reel != null && p0.reel != null ? Math.max(0, s0.reel - p0.reel) : null;
+    let fait = null;
+    // ventes du jour lues directement dans Focus (volumes, CA pour Photo et les lignes CA)
+    if (JR) { const k = /^CA /.test(n) ? n.slice(3) : n, g = JR[k];
+      if (g) { const v = /^CA |Photo/.test(n) ? g.CAReel : g.VolReel; fait = v == null ? 0 : Math.max(0, v); } else if (Object.keys(JR).length > 5 && !BL[n]) fait = null; }
+    if (fait == null && veilleOK && p0 && s0.reel != null && p0.reel != null) fait = Math.max(0, s0.reel - p0.reel);
     if (fait == null && estAuj && blAuj && BL[n]) fait = BL[n]();
     let ca = null;
     if (/^Accessoires/.test(n) && EX && EX.mois && EX.mois[n]) { const m = EX.mois[n], mp = EXp && EXp.mois ? EXp.mois[n] : null;
@@ -905,8 +915,8 @@ function focusTuiles(D){
     return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'};${focusExclus.has(x.n) ? 'opacity:.45' : ''}">
       <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
       <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}${x.trim ? `<div class="muted" style="font-size:.7rem;font-weight:500">retard du trimestre : ${nb(x.trimRaf)} € à rattraper</div>` : ''}${x.ca ? `<div class="muted" style="font-size:.7rem;font-weight:500">CA mois ${x.ca.mois != null ? nb(x.ca.mois) + ' €' : '–'}${x.ca.jour != null ? ' · jour ' + nb(x.ca.jour) + ' €' : ''}${x.ca.panier != null ? ' · panier moyen ' + x.ca.panier.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' €' : ''}</div>` : ''}</td>
-      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : x.fait === 0 ? '#ef444433' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : x.fait === 0 ? '#f87171' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : (x.fait === 0 ? '❌ ' : '') + fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
-      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.fait > 0 ? '#4ade80' : 'inherit'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
+      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${fini || x.obj <= 0 ? '#4ade8022' : x.fait === 0 ? '#ef444433' : '#fb923c22'};color:${fini || x.obj <= 0 ? '#4ade80' : x.fait === 0 ? '#f87171' : '#fdba74'}">${fini || x.obj <= 0 ? 'Validé ✓' : fmt(x.reste, x.dec) + (x.euro ? ' €' : '')}</span></td>
+      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${x.fait == null ? 'var(--mut)' : x.obj <= 0 ? '#4ade80' : !x.fait ? '#f87171' : x.fait / x.obj >= prog ? '#4ade80' : x.fait / x.obj >= 0.7 * prog ? '#fbbf24' : '#f87171'}">${fmtF(x.fait)}${x.fait != null && x.euro ? ' €' : ''}</td>
       <td style="padding:9px 12px;text-align:center">${x.obj > 0 ? fmt(x.obj, x.dec) + (x.euro ? ' €' : '') : '✓ atteint'}</td>
       <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${x.ro == null ? 'var(--mut)' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171'}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${x.ro != null && x.ro >= 100 ? ' <span title="Objectif du mois atteint" style="color:#4ade80">▲</span>' : ''}</td>
       <td style="padding:9px 12px;text-align:center;white-space:nowrap">${x.reelM != null && x.rafM != null ? (() => { const c = x.ro == null ? '#94a3b8' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171', w = Math.min(100, Math.max(0, x.ro || 0));
@@ -931,8 +941,11 @@ function focusTuiles(D){
   // heure du relevé utilisé pour le « fait » : Business Live du jour, sinon relevé Focus du jour affiché
   const hBL = blAuj ? (/(\d{1,2}):(\d{2})/.exec((D.maj || '').replace(/^.*?\d{4},?/, '')) || []) : [];
   const hS = /(\d{1,2}):(\d{2})/.exec(((S || {}).releve || '').slice(11)) || [];
-  const heureReleve = estAuj && !veilleOK && hBL[1] ? hBL[1] + 'h' + hBL[2] : hS[1] ? hS[1] + 'h' + hS[2] : (hBL[1] ? hBL[1] + 'h' + hBL[2] : '');
-  window._focusPoint = {heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+  const heureReleve = JR && hS[1] ? hS[1] + 'h' + hS[2] : estAuj && !veilleOK && hBL[1] ? hBL[1] + 'h' + hBL[2] : hS[1] ? hS[1] + 'h' + hS[2] : (hBL[1] ? hBL[1] + 'h' + hBL[2] : '');
+  // avancement de la journée (9h30 → 19h = 100 %) à l'heure du relevé
+  const hm = /(\d+)h(\d+)/.exec(heureReleve || ''), minR = hm ? +hm[1] * 60 + +hm[2] : 19 * 60;
+  const prog = estAuj ? Math.min(1, Math.max(0.05, (minR - 570) / 570)) : 1;
+  window._focusPoint = {prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
