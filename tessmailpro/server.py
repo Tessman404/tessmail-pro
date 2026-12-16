@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.29.14"
+VERSION = "0.30.0"
 
 
 def _options():
@@ -756,6 +756,35 @@ def refresh_heures(force=False):
 def heures_refresh_bg():
     threading.Thread(target=refresh_heures, kwargs={"force": True}, daemon=True).start()
     return {"ok": True, "message": "Lecture des plannings de l'équipe lancée (1 à 2 minutes)"}
+
+
+def pdf_prepare(html):
+    """PDF fabriqué sur le mini PC à partir du tableau envoyé par MyStore ; téléchargé ensuite par /api/pdf?id=…"""
+    if not html or len(html) > 1400000:
+        return {"ok": False, "error": "Contenu vide ou trop gros"}
+    try:
+        b = BROWSER.call(owa.html_pdf, html, timeout=120)
+    except Exception as e:
+        return {"ok": False, "error": "PDF impossible : " + str(e)[:200]}
+    d = os.path.join(DATA, "pdf")
+    os.makedirs(d, exist_ok=True)
+    for f in os.listdir(d):          # on ne garde que les derniers
+        if time.time() - os.path.getmtime(os.path.join(d, f)) > 3600:
+            os.remove(os.path.join(d, f))
+    pid = secrets.token_hex(8)
+    with open(os.path.join(d, pid + ".pdf"), "wb") as fh:
+        fh.write(b)
+    return {"ok": True, "id": pid}
+
+
+def pdf_get(pid):
+    if not re.fullmatch(r"[0-9a-f]{16}", pid or ""):
+        return None
+    f = os.path.join(DATA, "pdf", pid + ".pdf")
+    if not os.path.exists(f):
+        return None
+    with open(f, "rb") as fh:
+        return fh.read()
 
 
 def focus_refresh_bg():
@@ -1893,7 +1922,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

@@ -1842,3 +1842,16 @@ def wa_debug(page):
       out.labels = [...p.querySelectorAll('span[aria-label]')].slice(0, 15).map(e => e.getAttribute('aria-label'));
       out.rows = [...p.querySelectorAll('[role="listitem"], [role="row"]')].slice(0, 4).map(r => (r.innerText || '').slice(0, 120));
       return out; }""")
+
+
+def html_pdf(page, html):
+    """Transforme une page HTML en PDF A4 paysage (Chromium invisible du mini PC), mis à l'échelle pour tenir en largeur."""
+    p = page.context.new_page()
+    try:
+        p.set_content(html, wait_until="load", timeout=30000)
+        w = p.evaluate("() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)")
+        sc = max(0.25, min(1.0, 1075.0 / max(1, w)))
+        return p.pdf(format="A4", landscape=True, print_background=True, scale=sc,
+                     margin={"top": "6mm", "bottom": "6mm", "left": "6mm", "right": "6mm"})
+    finally:
+        p.close()

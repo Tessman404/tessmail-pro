@@ -109,7 +109,7 @@ def make_handler(ctx):
         def _body(self):
             n = int(self.headers.get("Content-Length") or 0)
             try:
-                return json.loads(self.rfile.read(n) or b"{}") if n < 20000 else {}
+                return json.loads(self.rfile.read(n) or b"{}") if n < 1500000 else {}
             except ValueError:
                 return {}
 
@@ -141,6 +141,15 @@ def make_handler(ctx):
                 return self._send(200, ctx["work_payload"](public=True))
             if p == "/api/push-key":
                 return self._send(200, ctx["push_key"]())
+            if p == "/api/pdf":
+                from urllib.parse import parse_qs
+                q = parse_qs(urlparse(self.path).query)
+                r = ctx["pdf_get"]((q.get("id") or [""])[0])
+                if not r:
+                    return self._send(404, {"ok": False, "error": "PDF introuvable"})
+                from urllib.parse import quote
+                nom = (q.get("nom") or ["document.pdf"])[0][:120]
+                return self._send(200, r, "application/pdf", extra={"Content-Disposition": "attachment; filename=\"document.pdf\"; filename*=UTF-8''" + quote(nom)})
             if p == "/api/team":
                 from urllib.parse import parse_qs
                 return self._send(200, ctx["team"]((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
@@ -199,6 +208,8 @@ def make_handler(ctx):
                     return self._send(200, ctx["prevenu"](str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
                 if p == "/api/vu":
                     return self._send(200, ctx["vu"](str(b.get("id", ""))))
+                if p == "/api/pdf":
+                    return self._send(200, ctx["pdf_prepare"](str(b.get("html", ""))))
                 if p == "/api/heures-refresh":
                     return self._send(200, ctx["heures_refresh"]())
                 if p == "/api/teams-lu":

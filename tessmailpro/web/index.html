@@ -1011,40 +1011,28 @@ function chargerJs(u){ return new Promise((ok, ko) => { if (document.querySelect
 async function objPdf(btn){
   const t = document.querySelector('#objindiv table'); if (!t) return;
   const b0 = btn ? btn.innerHTML : ''; if (btn){ btn.disabled = true; btn.innerHTML = '⏳ Création du PDF…'; }
+  const z = document.getElementById('pdfZone'); if (z) z.innerHTML = '';
   try {
-    await chargerJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-    await chargerJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     const H = W.heures_equipe || {}, mois = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
     const now = new Date(), quand = now.toLocaleDateString('fr-FR') + ' à ' + now.getHours() + 'h' + String(now.getMinutes()).padStart(2, '0');
-    // copie du tableau hors écran, en entier (sans défilement), sur fond sombre
-    const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-10000px;top:0;padding:18px;background:#160f26;color:#f3f0ff;font-family:-apple-system,Segoe UI,Roboto,sans-serif;width:max-content';
-    box.innerHTML = `<div style="font-size:20px;font-weight:800;margin-bottom:2px">🎯 Objectifs individuels · G587 Guérande · ${esc(mois)}</div>
-      <div style="font-size:12px;color:#b9b0d0;margin-bottom:10px">Objectif du mois réparti selon le temps de présence · résultats mis à jour le ${esc(window._objMaj || quand)} · vert = en avance sur le rythme du mois, orange = proche, rouge = en retard</div>` + t.outerHTML.replace(/<input[^>]*>/g, '');
-    box.querySelectorAll('td').forEach(td => { td.style.position = 'static'; });
-    document.body.appendChild(box);
-    const c = await html2canvas(box, {backgroundColor: '#160f26', scale: 2});
-    box.remove();
-    const {jsPDF} = window.jspdf, pdf = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4'});
-    const pw = 297, ph = 210, m = 6, r = Math.min((pw - 2 * m) / c.width, (ph - 2 * m) / c.height);
-    pdf.setFillColor(22, 15, 38); pdf.rect(0, 0, pw, ph, 'F');
-    pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - c.width * r) / 2, m, c.width * r, c.height * r);
-    const nom = 'Objectifs individuels ' + (H.mois || '') + '.pdf', blob = pdf.output('blob'), f = new File([blob], nom, {type: 'application/pdf'});
-    window._objPdf = {blob, f, nom, url: URL.createObjectURL(blob)};
-    // ordinateur : enregistrement direct dans Téléchargements + message de confirmation
-    if (!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-      const a = document.createElement('a'); a.href = window._objPdf.url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
-      const z = document.getElementById('pdfZone');
-      if (z) z.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;background:#16a34a33;border:1px solid #22c55e;color:#bbf7d0;font-size:.85rem;font-weight:600">✅ PDF enregistré dans Téléchargements : « ${esc(nom)} »</span>`;
-      if (btn){ btn.disabled = false; btn.innerHTML = b0; }
-      return;
-    }
-    // 2e geste : l'iPhone n'autorise le partage que juste après un appui, d'où un bouton « Partager » une fois le PDF prêt
-    const zone = document.getElementById('pdfZone');
-    if (zone) zone.innerHTML = `<button class="btn" style="background:#22c55e;border-color:#22c55e" onclick="objPdfPartager()"><i class="mdi mdi-share-variant"></i>Partager / enregistrer le PDF</button>
-      <a class="btn alt" href="${window._objPdf.url}" target="_blank" download="${esc(nom)}"><i class="mdi mdi-file-pdf-box"></i>Ouvrir le PDF</a>`;
-    if (btn){ btn.disabled = false; btn.innerHTML = b0; }
-  } catch (e) { alert('PDF impossible : ' + e); if (btn){ btn.disabled = false; btn.innerHTML = b0; } }
+    // le PDF est fabriqué par le mini PC (vrai PDF A4 paysage), puis téléchargé comme un fichier normal
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+      html,body{margin:0;background:#160f26;color:#f3f0ff;font-family:'Liberation Sans',Arial,sans-serif}
+      .wrap{padding:14px;width:max-content} h1{font-size:20px;margin:0 0 3px} .sous{font-size:12px;color:#b9b0d0;margin-bottom:10px}
+      table{border-collapse:collapse;font-size:12px} td{position:static!important} .muted{color:#b9b0d0}</style></head><body><div class="wrap">
+      <h1>🎯 Objectifs individuels · G587 Guérande · ${esc(mois)}</h1>
+      <div class="sous">Objectif du mois réparti selon le temps de présence · résultats mis à jour le ${esc(window._objMaj || quand)} · vert = en avance sur le rythme du mois, orange = proche, rouge = en retard</div>
+      ${t.outerHTML.replace(/<input[^>]*>/g, '')}</div></body></html>`;
+    const r = await api('pdf', {html});
+    if (!r || !r.ok) throw new Error((r && r.error) || 'le mini PC n’a pas répondu');
+    const nom = 'Objectifs individuels ' + (H.mois || '') + '.pdf';
+    const a = document.createElement('a'); a.href = B + '/api/pdf?id=' + r.id + '&nom=' + encodeURIComponent(nom); a.download = nom;
+    document.body.appendChild(a); a.click(); a.remove();
+    if (z) z.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:10px;background:#16a34a33;border:1px solid #22c55e;color:#bbf7d0;font-size:.85rem;font-weight:600">✅ PDF enregistré dans Téléchargements : « ${esc(nom)} »</span>
+      <a class="btn alt" href="${B}/api/pdf?id=${r.id}&nom=${encodeURIComponent(nom)}" download="${esc(nom)}"><i class="mdi mdi-download"></i>Retélécharger</a>`;
+  } catch (e) { if (z) z.innerHTML = `<span style="color:#f87171;font-size:.85rem">⚠️ PDF impossible : ${esc(String(e.message || e))}</span>`; }
+  if (btn){ btn.disabled = false; btn.innerHTML = b0; }
 }
 async function objPdfPartager(){
   const P = window._objPdf; if (!P) return;
