@@ -813,7 +813,8 @@ function focusCopier(btn){
   const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n) && !/^CA /.test(x.n) && !x.pct);   // pas de chiffre d'affaires dans le message Teams (non diffusé)
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
-  if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
+  const quiTxt = x => x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
+  if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(x => nm(x) + quiTxt(x)).join(', '), '');
   const h = t.map(l => l ? esc(l) : '');
   if (reste.length) {
     const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :';
