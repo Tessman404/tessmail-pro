@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.32.1"
+VERSION = "0.32.2"
 
 
 def _options():
@@ -984,11 +984,11 @@ def refresh_bl_collab(force=False):
     t = dt.datetime.now()
     with LOCK:
         c = load().get("bl_collab") or {}
-    if not force:
-        if t.weekday() == 6 or not (dt.time(9, 40) <= t.time() <= dt.time(19, 45)):
-            return
-        if c.get("maj", "") > (t - dt.timedelta(minutes=29)).strftime("%Y-%m-%d %H:%M"):
-            return
+    # hors ouverture, le Business Live montre encore la veille : on ne relève pas (même sur demande)
+    if t.weekday() == 6 or not (dt.time(9, 40) <= t.time() <= dt.time(20, 0)):
+        return
+    if not force and c.get("maj", "") > (t - dt.timedelta(minutes=29)).strftime("%Y-%m-%d %H:%M"):
+        return
     try:
         r = bl_par_collab()
     except Exception as e:

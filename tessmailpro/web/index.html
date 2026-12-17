@@ -869,7 +869,7 @@ function focusTuiles(D){
   const ok = tous.filter(n => (T[n].ro || 0) >= 100).length, rythme = tous.filter(n => (T[n].ro || 0) >= P && (T[n].ro || 0) < 100).length;
   const DEC = [];   // tout est arrondi au chiffre supérieur
   const H = W.focus_hist || {}, JOURS = Object.keys(H).sort().slice(-7);
-  const isoAuj = new Date().toISOString().slice(0, 10);
+  const isoAuj = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());   // date locale (minuit heure de Paris)
   if (focusJour == null || focusJour >= JOURS.length) focusJour = JOURS.length - 1;
   const jourSel = JOURS[focusJour], S = jourSel ? H[jourSel] : null;
   const prevKey = jourSel ? Object.keys(H).sort().filter(k => k < jourSel).pop() : null;
@@ -882,7 +882,10 @@ function focusTuiles(D){
   // ventes du jour en direct (Business Live) : seulement pour aujourd'hui
   const MOIS0 = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
   const mj0 = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), a0 = new Date();
-  const blAuj = !!mj0 && MOIS0[mj0[1]] === a0.getMonth() && +mj0[2] === a0.getDate() && +mj0[3] === a0.getFullYear();
+  // le Business Live garde les chiffres de la veille jusqu'aux premières ventes : s'il est identique au dernier relevé d'hier, c'est encore hier → 0 aujourd'hui
+  const blHier = (() => { const ks = Object.keys(W.focus_hist || {}).filter(k => k < isoAuj).sort(); for (let i = ks.length - 1; i >= 0; i--){ const b = (W.focus_hist[ks[i]] || {}).bl; if (b && b.valeurs) return b.valeurs; } return null; })();
+  const blPerime = (a0.getHours() * 60 + a0.getMinutes() < 9 * 60) || (blHier && JSON.stringify(blHier) === JSON.stringify((D.magasin || {}).valeurs || []));
+  const blAuj = !!mj0 && MOIS0[mj0[1]] === a0.getMonth() && +mj0[2] === a0.getDate() && +mj0[3] === a0.getFullYear() && !blPerime;
   const C0 = D.colonnes || [], V0 = (D.magasin || {}).valeurs || [], bl = k => { const i = C0.indexOf(k); return i < 0 ? null : V0[i]; };
   const term0 = bl('Terminaux');
   const BL = {'Acq BB': () => bl('Acq BB'), 'Acq Mobile': () => bl('Acq Mobile'), 'MEV Mobile': () => bl('MEV Mobile'), 'Pro BB': () => bl('Pro BB'),
@@ -913,7 +916,7 @@ function focusTuiles(D){
   for (const a of ['Accessoires Mobiles', 'Accessoires Home']) { const i = noms.indexOf(a); if (i >= 0 && noms.includes('CA ' + a)) noms.splice(i, 1); }
   // ventes exactes d'un jour passé : relues dans Focus le lendemain (Focus est mis à jour la nuit)
   // qui a fait quoi aujourd'hui (Business Live par conseiller, relevé toutes les 30 min)
-  const BC = W.bl_collab && W.bl_collab.jour === isoAuj && (!jourSel || jourSel === isoAuj) ? W.bl_collab.vendeurs || {} : null;
+  const BC = W.bl_collab && W.bl_collab.jour === isoAuj && (W.bl_collab.maj || '').slice(11, 16) >= '09:30' && blAuj && (!jourSel || jourSel === isoAuj) ? W.bl_collab.vendeurs || {} : null;
   const pmAcc = (() => { const m = D.extra && D.extra.mois ? D.extra.mois['Accessoires Mobiles'] : null; return m && m.VolReel ? m.CAReel / m.VolReel : null; })();
   const VQ = {'Acq BB': v => v['Acq BB'], 'Acq Mobile': v => v['Acq Mobile'], 'MEV Mobile': v => v['MEV Mobile'], 'Pro BB': v => v['Pro BB'], 'Pro Mobile': v => v['Voix Mobile'],
     'Toute MEV BB': v => (v['MEV BB'] || 0) + (v['Autres Mig'] || 0), 'Terminaux': v => v['Terminaux'], 'Commandes OMP': v => v['MP'], 'Cybersécurité': v => v['Cyber'], 'Services Pro': v => v['Services'],
@@ -934,7 +937,8 @@ function focusTuiles(D){
     if (JR) { const k = /^CA /.test(n) ? n.slice(3) : n, g = JR[k];
       if (g) { const v = /^CA |Photo/.test(n) ? g.CAReel : g.VolReel; fait = v == null ? 0 : Math.max(0, v); } else if (Object.keys(JR).length > 5 && !BL[n]) fait = null; }
     // CA des accessoires : seulement le chiffre exact de Focus (jamais d'écart de relevés ni d'estimation pour la journée en cours)
-    if (fait == null && veilleOK && p0 && s0.reel != null && p0.reel != null && !(/^CA /.test(n) && estAuj)) fait = Math.max(0, s0.reel - p0.reel);
+    // aujourd'hui : jamais d'écart entre relevés (Focus s'arrête à la veille) → seulement le Business Live du jour, sinon 0 (remise à zéro à minuit)
+    if (fait == null && !estAuj && veilleOK && p0 && s0.reel != null && p0.reel != null) fait = Math.max(0, s0.reel - p0.reel);
     if (fait == null && estAuj && blAuj && BL[n]) fait = BL[n]();
     // rien de relevé = 0 ; sauf le CA des accessoires, jamais estimé : inconnu dans la journée (« – »)
     if (fait == null && !/^CA /.test(n) && (estAuj || veilleOK || JR)) fait = 0;
@@ -970,7 +974,7 @@ function focusTuiles(D){
   // aujourd'hui : taux d'assurance du Business Live (en direct)
   const MOIS = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
   const mj = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), auj = new Date();
-  const blJour = mj && MOIS[mj[1]] === auj.getMonth() && +mj[2] === auj.getDate() && +mj[3] === auj.getFullYear();
+  const blJour = blAuj;
   if (jourSel === isoAuj && blJour){ const i = (D.colonnes || []).indexOf('Tx Assurances'), v = ((D.magasin || {}).valeurs || [])[i]; if (i >= 0 && v != null) txAss = Math.round(v * 100) + ' % (Business Live)'; }
   const libJour = k => { const x = new Date(k + 'T12:00'); return k === isoAuj ? 'Aujourd’hui' : x.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'}).replace(/^./, c => c.toUpperCase()); };
   const curseur = JOURS.length > 1 ? `<div style="display:flex;align-items:center;gap:10px;padding:4px 14px 8px">
@@ -995,7 +999,7 @@ function focusTuiles(D){
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
-      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${veilleOK ? 'fait = résultats de la journée (relevé du soir de la veille → relevé du ' + esc(frDT(S.releve)) + ')' : estAuj ? 'fait = ventes du jour du Business Live' + (blAuj ? ' (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : ' (pas encore relevé aujourd’hui)') + ' · « – » : pas encore disponible pour cet objectif' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
+      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${estAuj ? (blAuj ? 'fait = ventes du jour du Business Live (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : 'aucune vente enregistrée aujourd’hui pour l’instant : compteurs remis à 0 à minuit') + ' · « – » : pas disponible dans la journée' : JR ? 'fait = résultats exacts de la journée (Focus)' : veilleOK ? 'fait = résultats de la journée (relevé du soir de la veille → relevé du ' + esc(frDT(S.releve)) + ')' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
       ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
         <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center;color:#93c5fd;font-weight:700">🎯 Objectif du jour</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td><td style="padding:4px 12px;text-align:center">Mois : fait / objectif</td></tr>
