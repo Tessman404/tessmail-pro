@@ -826,7 +826,7 @@ function focusCopier(btn){
       t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r + qui);
       const c = x.fait == null ? null : coul(x);
       h.push(esc(`${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
-        (c ? `<b><span style="color:${c}">${esc(r)}</span></b>` : esc(r)) + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
+        `<b><span style="color:#d40000;font-size:1.15em;background:#fff1a8;padding:0 3px;border-radius:3px">${esc(r)}</span></b>` + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
     });
     t.push(''); h.push('');
   }
