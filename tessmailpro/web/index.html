@@ -1000,7 +1000,8 @@ function focusTuiles(D){
       <td style="padding:9px 12px;text-align:center;white-space:nowrap"><span style="color:${cM};font-weight:800">${pc(x.tauxMois)}</span><span class="muted"> / 34 %</span>
         <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:4px;min-width:70px"><div style="height:4px;border-radius:2px;width:${Math.min(100, Math.max(0, x.ro || 0))}%;background:${cM}"></div></div></td></tr>`; };
   // objectif du jour atteint (ou rien à faire aujourd'hui) : en bas, dans « Validés pour la journée »
-  const valide = x => x.pct ? x.fait != null && x.fait >= x.obj - 1e-9 : x.obj <= 0 || (x.fait != null && x.reste <= 0.05);
+  // le taux d'assurance reste toujours dans la liste du jour (il bouge toute la journée) : jamais classé en « validés »
+  const valide = x => x.pct ? false : x.obj <= 0 || (x.fait != null && x.reste <= 0.05);
   // les lignes CA restent juste sous leur ligne de quantité (Accessoires Mobiles / Home)
   const estCA = x => /^CA /.test(x.n);
   const avecCA = L => L.flatMap(x => estCA(x) ? [] : [x, ...lignes.filter(y => estCA(y) && y.n === 'CA ' + x.n)]);
