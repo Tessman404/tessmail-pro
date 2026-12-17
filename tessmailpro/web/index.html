@@ -814,13 +814,17 @@ function focusCopier(btn){
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
   const quiTxt = x => x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
-  if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(x => nm(x) + quiTxt(x)).join(', '), '');
   const h = t.map(l => l ? esc(l) : '');
-  // objectifs du jour atteints : chaque item en vert et en gras (prénoms en gris)
-  if (ok.length) h[2] = esc('🎉 Objectif du jour atteint : ') + ok.map(x => `<b><span style="color:#1a7f37">${esc(nm(x))}</span></b>` + (quiTxt(x) ? `<span style="color:#6b7280">${esc(quiTxt(x))}</span>` : '')).join(', ');
+  // objectifs du jour atteints : un par ligne, ✅ en vert et en gras (prénoms en gris)
+  if (ok.length){ t.push('🎉 Objectif du jour atteint :', ''); h.push(esc('🎉 Objectif du jour atteint :'), '');
+    ok.forEach(x => { t.push('✅ ' + nm(x) + quiTxt(x)); h.push(`<b><span style="color:#1a7f37">✅ ${esc(nm(x))}</span></b>` + (quiTxt(x) ? `<span style="color:#6b7280">${esc(quiTxt(x))}</span>` : '')); });
+    t.push(''); h.push(''); }
   if (reste.length) {
-    const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :';
-    t.push(tit); h.push(esc(tit));
+    const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' :';
+    t.push(tit, ''); h.push(esc(tit), '');
+    // d'abord ceux à 0, puis les autres ; les terminaux toujours en dernier
+    const rang = x => x.n === 'Terminaux' ? 2 : x.fait === 0 ? 0 : 1;
+    reste.sort((a, b) => rang(a) - rang(b));
     // couleur selon l'avancement de la journée (9h30 → 19h) : vert = en avance, orange = proche, rouge = en retard
     const pr = P.prog || 1;
     const coul = x => { if (!x.fait) return '#d40000'; const a = x.fait / x.obj; return a >= pr ? '#1a7f37' : a >= 0.7 * pr ? '#d97706' : '#d40000'; };
@@ -1117,8 +1121,26 @@ function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
   // bibliothèques du PDF chargées à l'avance (le bouton répond plus vite)
   setTimeout(() => { chargerJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js').catch(() => {}); chargerJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js').catch(() => {}); }, 1500);
-  const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T = (F.resultats || {}).tuiles || {}, EX = F.extra || {}, M = EX.mois || {};
-  const IND = EX.indiv || {}, indivDe = n => IND[n.toUpperCase()] || IND[Object.keys(IND).find(k => k.toUpperCase() === n.toUpperCase())] || null;
+  const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T0 = (F.resultats || {}).tuiles || {}, EX = F.extra || {}, M0 = EX.mois || {};
+  // Focus s'arrête à la veille : on ajoute les ventes du jour (Business Live) si Focus a été relevé aujourd'hui
+  const isoA = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
+  const BLC = W.bl_collab || {}, loF = ((W.focus || {}).last_ok || '');
+  const jourBL = BLC.jour === isoA && loF.slice(0, 10) === isoA && (BLC.maj || '').slice(11, 16) >= '09:30';
+  const BLMAP = v => { const te = v['Terminaux'] || 0;
+    return {'Acq BB': v['Acq BB'] || 0, 'Acq Mobile': v['Acq Mobile'] || 0, 'MEV Mobile': v['MEV Mobile'] || 0, 'Pro BB': v['Pro BB'] || 0, 'Pro Mobile': v['Voix Mobile'] || 0,
+      'Toute MEV BB': (v['MEV BB'] || 0) + (v['Autres Mig'] || 0), 'Terminaux': te, 'Commandes OMP': v['MP'] || 0, 'Cybersécurité': v['Cyber'] || 0, 'Services Pro': v['Services'] || 0,
+      'Total Pro': (v['Pro BB'] || 0) + (v['Voix Mobile'] || 0) + (v['Services'] || 0), 'Assurances': Math.round(te * (v['Tx Assurances'] || 0)),
+      'Accessoires Mobiles': Math.round(te * (v['Tx A. Mobile'] || 0)), _re: Math.round(te * (v['Tx RE'] || 0))}; };
+  const ajoute = (cible, v) => { const a = BLMAP(v);
+    for (const [k, q] of Object.entries(a)){ if (k === '_re' || !q) continue; const g = cible[k] = Object.assign({}, cible[k] || {});
+      if (k === 'Terminaux'){ const te = g.VolReel || 0; g['C4A#CALC0'] = ((g['C4A#CALC0'] || 0) * te + a._re) / (te + q); }
+      g.VolReel = (g.VolReel || 0) + q; } };
+  const IND = JSON.parse(JSON.stringify(EX.indiv || {}));
+  if (jourBL) for (const [nom, v] of Object.entries(BLC.vendeurs || {})){ IND[nom] = IND[nom] || {}; ajoute(IND[nom], v); }
+  const M = JSON.parse(JSON.stringify(M0)), T = JSON.parse(JSON.stringify(T0));
+  if (jourBL && F.magasin && F.colonnes){ const v = Object.fromEntries(F.colonnes.map((c, i) => [c, (F.magasin.valeurs || [])[i] || 0])), a = BLMAP(v);
+    ajoute(M, v); for (const [k, q] of Object.entries(a)) if (T[k] && T[k].reel != null && k !== '_re' && q) { T[k].reel += q; T[k].raf = (T[k].raf || 0) + q; } }
+  const indivDe = n => IND[n.toUpperCase()] || IND[Object.keys(IND).find(k => k.toUpperCase() === n.toUpperCase())] || null;
   const moisLib = H.mois ? new Date(H.mois + '-15').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}) : '';
   // date et heure du dernier relevé Focus (source des résultats individuels)
   const lo = ((W.focus || {}).last_ok || ''), majInd = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(lo) ? lo.slice(8, 10) + '/' + lo.slice(5, 7) + ' à ' + lo.slice(11, 13) + 'h' + lo.slice(14, 16) : '';
@@ -1195,7 +1217,7 @@ function objIndivCard(){
     const q = ok / tot, c = q >= 0.75 ? '#22c55e' : q >= RY ? '#4ade80' : q >= 0.25 ? '#fbbf24' : '#f87171';
     return `<td style="${th};background:${c}22"><div style="font-size:1.05rem;font-weight:900;color:${c}">${ok} / ${tot}</div><div class="muted" style="font-size:.7rem">${Math.round(q * 100)} %</div></td>`; };
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Chloé (apprentie) est en stand-by · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
-    ⭐ Brique managériale : taux de RE 9 % · taux accessoires 2,20 par terminal · cybersécurité 5 %. Taux d’assurance à atteindre : 34 %. Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
+    ⭐ Brique managériale : taux de RE 9 % · taux accessoires 2,20 par terminal · cybersécurité 5 %. Taux d’assurance à atteindre : 34 %. Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller' + (jourBL ? ' (jusqu’à hier) + ventes du jour (Business Live)' : '') + '.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
     <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:.82rem;min-width:100%">
     <tr style="background:rgba(255,255,255,.06)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}"><div style="font-size:1.2rem">⏱️</div>Heures</td>${L.map(x => `<td style="${th};font-weight:700${IMP.includes(x.k) ? ';background:#facc1522;border-top:3px solid #facc15;color:#fde68a' : ''}"><div style="font-size:1.2rem;line-height:1.3">${x.taux === 're' ? '♻️' : x.taux === 'ass' ? '☂️' : x.taux === 'acc' ? '🎧' : EMO_OBJ[x.k] || '🎯'}</div>${IMP.includes(x.k) ? '⭐ ' : ''}${esc(x.n)}${x.taux === 're' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div>' : x.taux === 'ass' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 34 %</div>' : x.taux === 'acc' ? '<div class="muted" style="font-size:.68rem;font-weight:500">obj. 2,20</div>' : x.k === 'Cybersécurité' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 5 %</div>' : ''}</td>`).join('')}<td style="${th};font-weight:800;background:#22c55e22;border-top:3px solid #22c55e"><div style="font-size:1.2rem">🏆</div>Objectifs atteints</td></tr>
     ${noms.map((n, i) => { const tx = taux(n); return `<tr style="border-top:3px solid #2a2140;background:${i % 2 ? 'rgba(255,255,255,.025)' : 'transparent'}"><td style="padding:10px 9px;font-weight:800;font-size:.9rem;${stick};background:${i % 2 ? '#211a33' : '#1b1530'};border-right:2px solid #fb923c66">${esc(prenom(n))}</td>
