@@ -5,6 +5,7 @@ des demandes (capture d'écran, clic, frappe, relevé de la boîte, lecture d'un
 Lecture seule : l'appli n'envoie, ne déplace et ne supprime jamais rien. Quand un mail
 non lu est ouvert pour en lire le texte, il est remis en « non lu » juste après.
 """
+import datetime
 import json
 import os
 import queue
@@ -1453,11 +1454,20 @@ def focus_business_live(page, ident, magasin="G587"):
             if any("Magasin" in g["dim"] and len(g["lignes"]) > 50 for g in grids):
                 break
         wp.wait_for_timeout(5000)
-        try:
-            stamp = re.search(r"\b\w+\.? \d{1,2}, \d{4} \d{1,2}:\d{2}(:\d{2})?", wp.inner_text("body"))
-            stamp = stamp.group(0) if stamp else ""
-        except Exception:
-            stamp = ""
+        stamp = ""
+        for _ in range(6):   # la date « mis à jour » s'affiche parfois après le tableau : on l'attend un peu
+            try:
+                m = re.search(r"\b\w+\.? \d{1,2}, \d{4} \d{1,2}:\d{2}(:\d{2})?", wp.inner_text("body"))
+                stamp = m.group(0) if m else ""
+            except Exception:
+                stamp = ""
+            if stamp:
+                break
+            wp.wait_for_timeout(3000)
+        if not stamp:   # toujours rien : on date les chiffres de l'heure du relevé (ils viennent d'être lus en direct)
+            t = datetime.datetime.now()
+            mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][t.month - 1]
+            stamp = f"{mois} {t.day}, {t.year} {t:%H:%M:%S}"
     finally:
         wp.remove_listener("response", on_resp)
     big = [g for g in grids if "Magasin" in g["dim"] and len(g["lignes"]) > 50]

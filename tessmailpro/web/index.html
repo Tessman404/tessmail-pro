@@ -890,7 +890,8 @@ function focusTuiles(D){
   // le Business Live garde les chiffres de la veille jusqu'aux premières ventes : s'il est identique au dernier relevé d'hier, c'est encore hier → 0 aujourd'hui
   const blHier = (() => { const ks = Object.keys(W.focus_hist || {}).filter(k => k < isoAuj).sort(); for (let i = ks.length - 1; i >= 0; i--){ const b = (W.focus_hist[ks[i]] || {}).bl; if (b && b.valeurs) return b.valeurs; } return null; })();
   const blPerime = (a0.getHours() * 60 + a0.getMinutes() < 9 * 60) || (blHier && JSON.stringify(blHier) === JSON.stringify((D.magasin || {}).valeurs || []));
-  const blAuj = !!mj0 && MOIS0[mj0[1]] === a0.getMonth() && +mj0[2] === a0.getDate() && +mj0[3] === a0.getFullYear() && !blPerime;
+  // pas de date Business Live lue : on se fie à la date du relevé
+  const blAuj = (mj0 ? MOIS0[mj0[1]] === a0.getMonth() && +mj0[2] === a0.getDate() && +mj0[3] === a0.getFullYear() : ((W.focus || {}).last_ok || '').slice(0, 10) === isoAuj && !!(D.magasin || {}).valeurs) && !blPerime;
   const C0 = D.colonnes || [], V0 = (D.magasin || {}).valeurs || [], bl = k => { const i = C0.indexOf(k); return i < 0 ? null : V0[i]; };
   const term0 = bl('Terminaux');
   const BL = {'Acq BB': () => bl('Acq BB'), 'Acq Mobile': () => bl('Acq Mobile'), 'MEV Mobile': () => bl('MEV Mobile'), 'Pro BB': () => bl('Pro BB'),
