@@ -833,9 +833,9 @@ function focusCopier(btn){
     t.push(''); h.push('');
   }
   const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
-  if ((P.txAss || P.assMois) && !focusExclus.has('Assurances')) { add('☂️ Taux d’assurance' + (P.txAss ? ' du jour : ' + P.txAss.replace(' (Business Live)', '') : '') + (P.txAss && P.quiAss ? P.quiAss : '') + (P.assMois ? (P.txAss ? ' · ' : ' ') + 'mois : ' + P.assMois : '') + ' · objectif 34 %'); }
-  if (P.reTxt && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE ' + P.reTxt + ' · objectif 9 %'); }
-  if (P.txAss || P.assMois || P.reTxt) add('');
+  if (P.txAss && !focusExclus.has('Assurances')) { add('☂️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', '') + (P.quiAss || '')); }
+  if (P.reJour && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE du jour : ' + P.reJour + (P.quiRE || '')); }
+  if (P.txAss || P.reJour) add('');
   add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
   const plain = t.join('\n'), html = '<div>' + h.join('<br>') + '</div>';
   const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
@@ -1040,7 +1040,8 @@ function focusTuiles(D){
   const reTxt = (txRE ? 'du jour : ' + txRE + (quiRE ? ' ·' + quiRE.replace(/^ \((.*)\)$/, ' $1') : '') : '') + (reMois ? (txRE ? ' · ' : '') + 'mois : ' + reMois[1] : '');
   const assMois = (((ST.Assurances || T.Assurances || {}).taux_liste) || []).map(x => x[1])[0] || null;
   const quiAss = nomsQ(quiFait('Assurances'));
-  window._focusPoint = {assMois, reTxt, quiAss, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+  const reJour = txRE ? txRE.replace(/ \(.*$/, '') : null;
+  window._focusPoint = {assMois, reTxt, quiAss, quiRE, reJour, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
@@ -1218,7 +1219,7 @@ function focusCard(){
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus${okMaj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· mis à jour le ${okMaj}</span>` : ''}</h2>
     ${btnMajFocus()}</div>
     ${echec ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ Dernier essai le ${dh(F.last_try)} : ${esc(F.error)}</div>` : ''}`;
-  if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : le mini PC le fait chaque soir du mardi au samedi après 21 h.'}</div>`; return; }
+  if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : clique sur « Mettre à jour Focus ».'}</div>`; return; }
   D._releve = F.last_ok; el.innerHTML = head + focusTuiles(D);
 }
 function vgCard(){

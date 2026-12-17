@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.33.9"
+VERSION = "0.34.0"
 
 
 def _options():
@@ -464,9 +464,8 @@ def refresh_focus(force=False):
         f = load()["focus"]
     t = dt.datetime.now()
     if not force:
-        # relevé du soir (≥ 21 h) une fois par jour ; un relevé manuel dans la journée ne l'empêche pas
-        if t.weekday() in (0, 6) or t.hour < 21 or f.get("last_try", "")[:13] >= t.date().isoformat() + " 21":
-            return
+        # plus aucun relevé automatique : Focus est relevé seulement quand Thomas le demande (bouton « Mettre à jour Focus »)
+        return
     o = _options()
     ident = ((o.get("focus_identifiant") or "").strip(), o.get("focus_mot_de_passe") or "")
     with LOCK:
@@ -1056,7 +1055,7 @@ def refresh_bl_collab(force=False):
     # hors ouverture, le Business Live montre encore la veille : on ne relève pas (même sur demande)
     if t.weekday() == 6 or not (dt.time(9, 40) <= t.time() <= dt.time(20, 0)):
         return
-    if not force and c.get("maj", "") > (t - dt.timedelta(minutes=29)).strftime("%Y-%m-%d %H:%M"):
+    if not force:   # seulement à la demande (avec le relevé Focus)
         return
     try:
         r = bl_par_collab()
