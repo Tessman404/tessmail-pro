@@ -845,7 +845,7 @@ function focusTuiles(D){
   const R = D.resultats; if (!R || !R.tuiles) return D.resultats_erreur ? `<div class="muted" style="font-size:.75rem">Résultats : ${esc(D.resultats_erreur)}</div>` : '';
   const T = R.tuiles, O = joursOuvres(), J = O.rest, P = O.rythme;
   const TELCO = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Total Pro', 'Pro BB', 'Pro Mobile'];
-  const MULTI = ['Terminaux', 'Commandes OMP', 'Cybersécurité', 'IA', 'Accessoires Mobiles', 'Accessoires Home', 'Assurances', 'Services Pro', 'Divertissement', 'Photo'];
+  const MULTI = ['Terminaux', 'Assurances', 'Commandes OMP', 'Cybersécurité', 'IA', 'Accessoires Mobiles', 'Accessoires Home', 'Services Pro', 'Divertissement', 'Photo'];
   const nb = v => Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 0});
   const couleur = ro => ro == null ? '#94a3b8' : ro >= 100 ? '#4ade80' : ro >= P ? '#fbbf24' : '#f87171';
   const tile = n => { const t = T[n]; if (!t) return ''; const col = couleur(t.ro), ca = /Photo/.test(n);

@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.33.3"
+VERSION = "0.33.4"
 
 
 def _options():
@@ -880,7 +880,7 @@ def bl_comptes(mag="G587 Guérande", attrs=None):
                     mi = tup[di][r]
                     lab.append(" | ".join(str((v or [""])[mi]) if mi < len(v or []) else "" for v in d.values()))
                 out.append({"ligne": lab, "valeurs": vals[r * cols:(r + 1) * cols]})
-    return out
+    return out or {"brut": txt[:4000], "requete": json.dumps(garde, ensure_ascii=False)[:3000]}
 
 
 def focus_id(kid, debut, fin):
