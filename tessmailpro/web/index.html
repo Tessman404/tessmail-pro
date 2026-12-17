@@ -1024,7 +1024,7 @@ function focusTuiles(D){
         <button class="btn alt" onclick="focusTout(true)"><i class="mdi mdi-checkbox-multiple-marked-outline"></i>Tout sélectionner</button>
         <button class="btn alt" onclick="focusTout(false)"><i class="mdi mdi-checkbox-multiple-blank-outline"></i>Tout désélectionner</button>
         <span class="muted" style="font-size:.72rem">Seules les lignes cochées vont dans le texte Teams.</span></div>
-      <div class="muted" style="padding:6px 14px 10px;font-size:.7rem">Objectif du jour = reste à faire du mois la veille au soir ÷ jours d’ouverture restants. Pour avoir le « fait » du jour en cours, utilise « Relever maintenant » en bas.</div></div>` : '';
+      <div class="muted" style="padding:6px 14px 10px;font-size:.7rem">Objectif du jour = reste à faire du mois la veille au soir ÷ jours d’ouverture restants. Pour avoir le « fait » du jour en cours, utilise « Mettre à jour Focus » en haut.</div></div>` : '';
   const chip = (c, t) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);font-size:.78rem"><span style="width:9px;height:9px;border-radius:50%;background:${c}"></span>${t}</span>`;
   return `<div style="text-align:center;font-size:1.35rem;font-weight:800;margin:6px 0 2px;background:linear-gradient(90deg,#fb923c,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent">Objectif = clôture du mois</div>
     <div class="muted" style="font-size:.74rem;text-align:center">G587 · résultats du mois · relevé ${esc(frDT(D._releve || ''))}</div>
@@ -1088,7 +1088,7 @@ function objIndivCard(){
   const lo = ((W.focus || {}).last_ok || ''), majInd = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(lo) ? lo.slice(8, 10) + '/' + lo.slice(5, 7) + ' à ' + lo.slice(11, 13) + 'h' + lo.slice(14, 16) : '';
   window._objMaj = majInd;
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}${majInd ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· résultats mis à jour le ${majInd}</span>` : ''}</h2>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Focus en cours de relevé, reviens dans 3 minutes')"><i class="mdi mdi-chart-box-outline"></i>Mettre à jour Focus</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${btnMajFocus()}
     <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button><span id="pdfZone" style="display:contents"></span>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
@@ -1160,13 +1160,31 @@ function objIndivCard(){
       return `<td style="${th}" class="muted"><b>${ok} / ${tot}</b></td>`; })()}</tr>
     </table></div>`;
 }
+/* un seul bouton « Mettre à jour Focus » (onglets Focus et Objectif individuel) : relance le relevé puis rafraîchit les deux onglets */
+function btnMajFocus(){
+  return window._focusEnCours
+    ? `<button class="btn alt" disabled><i class="mdi mdi-loading mdi-spin"></i>Mise à jour de Focus en cours…</button>`
+    : `<button class="btn alt" onclick="majFocus()"><i class="mdi mdi-refresh"></i>Mettre à jour Focus</button>`;
+}
+async function majFocus(){
+  if (window._focusEnCours) return;
+  const avant = (W.focus || {}).last_end || '';
+  window._focusEnCours = true; focusCard(); objIndivCard();
+  try { await api('focus-refresh', {}); } catch (e) {}
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8 * 60000){
+    await new Promise(r => setTimeout(r, 15000));
+    try { const w = await api('work'); if (((w.focus || {}).last_end || '') !== avant){ W = w; break; } } catch (e) {}
+  }
+  window._focusEnCours = false; focusCard(); objIndivCard();
+}
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
   // date et heure du dernier relevé réussi, bien visibles ; alerte si le dernier essai a échoué
   const dh = x => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '';
   const okMaj = dh(F.last_ok), echec = F.error && F.last_try && F.last_try > (F.last_ok || '');
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus${okMaj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· mis à jour le ${okMaj}</span>` : ''}</h2>
-    <button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans 3 minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>
+    ${btnMajFocus()}</div>
     ${echec ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ Dernier essai le ${dh(F.last_try)} : ${esc(F.error)}</div>` : ''}`;
   if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : le mini PC le fait chaque soir du mardi au samedi après 21 h.'}</div>`; return; }
   const pct = c => /^Tx/.test(c) && !/^Tx A\./.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');

@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.32.6"
+VERSION = "0.32.7"
 
 
 def _options():
@@ -506,6 +506,7 @@ def refresh_focus(force=False):
                 for k in sorted(h)[:-16]:
                     h.pop(k)
         d["focus"]["error"] = err
+        d["focus"]["last_end"] = now_s()
         save(d)
     return {"ok": not err, "error": err}
 
