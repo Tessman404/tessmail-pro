@@ -1225,9 +1225,12 @@ function objIndivCard(){
       return {p: prenom(n), nok, items, cible, conseil: conseil(cible, n, tx)}; }).filter(Boolean);
     const t = ['⭐ Rappel brique managériale · 2 objectifs sur 3 à valider', '(taux de RE 9 % · taux accessoires 2,20 · cybersécurité 5 %)', ''], h = t.map(l => l ? esc(l) : '');
     h[0] = '<b>' + h[0] + '</b>';
-    R.forEach(r => { const d = r.items.map(i => i.court + ' ' + i.aff).join(' · ');
-      t.push(`@${r.p} : ${r.nok}/3 (${d})`, `👉 Conseil : ${r.cible.lib}, ${r.conseil}.`, '');
-      h.push(`<b>@${esc(r.p)}</b> : <b><span style="color:#d40000">${r.nok}/3</span></b> <span style="color:#6b7280">(${esc(d)})</span>`, `👉 Conseil : <b>${esc(r.cible.lib)}</b>, ${esc(r.conseil)}.`, ''); });
+    // un item par ligne : d'abord le(s) validé(s), puis les non validés
+    const valeur = i => i.v == null ? '–' : fTaux(i.v, i.ratio), Maj = x => x.charAt(0).toUpperCase() + x.slice(1);
+    R.forEach(r => { t.push(`@${r.p} : ${r.nok}/3`); h.push(`<b>@${esc(r.p)}</b> : <b><span style="color:#d40000">${r.nok}/3</span></b>`);
+      [...r.items].sort((a, b) => b.ok - a.ok).forEach(i => { t.push(`${i.ok ? '✅' : '❌'} ${Maj(i.lib)} : ${valeur(i)}`);
+        h.push(i.ok ? `<b><span style="color:#1a7f37">✅ ${esc(Maj(i.lib))} : ${esc(valeur(i))}</span></b>` : `❌ ${esc(Maj(i.lib))} : <span style="color:#d40000">${esc(valeur(i))}</span>`); });
+      t.push(`👉 Conseil : ${r.cible.lib}, ${r.conseil}.`, ''); h.push(`👉 Conseil : <b>${esc(r.cible.lib)}</b>, ${esc(r.conseil)}.`, ''); });
     while (t.length && t[t.length - 1] === ''){ t.pop(); h.pop(); }
     window._rappel = R.length ? {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'} : null; }
   // dernière colonne : nombre d'objectifs atteints sur le total (objectifs du mois + taux de RE à 9 %)

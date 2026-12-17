@@ -1,5 +1,5 @@
 name: MyStore
-version: "0.34.8"
+version: "0.34.9"
 slug: tessmailpro
 description: "MyStore — mon appli de travail Orange : planning, congés, salaire, mails pro, Teams et WhatsApp (privé)"
 arch: [aarch64, amd64]
