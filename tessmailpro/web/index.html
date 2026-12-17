@@ -1138,12 +1138,14 @@ function objIndivCard(){
   const PRO = ['Total Pro', 'Pro BB', 'Pro Mobile', 'Services Pro'];
   // IA : objectif global du magasin, pas d'objectif individuel · accessoires : seulement le CA
   // ordre : telco et multiservice, taux RE juste après les terminaux, taux d'assurance juste après les assurances, puis le pro, et le divertissement en dernier
-  const ORDRE = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Terminaux', 'TAUX RE', 'Commandes OMP', 'Cybersécurité', 'CA Accessoires Mobiles', 'CA Accessoires Home', 'Photo', 'TAUX ASS', 'Total Pro', 'Pro BB', 'Pro Mobile', 'Services Pro', 'Divertissement'];
-  const IMP = ['Photo', 'TAUX RE', 'TAUX ASS'];   // colonnes très importantes : mises en avant
+  const ORDRE = ['Acq BB', 'Acq Mobile', 'Toute MEV BB', 'MEV Mobile', 'Terminaux', 'TAUX ASS', 'TAUX RE', 'TAUX ACC', 'Commandes OMP', 'Cybersécurité', 'CA Accessoires Mobiles', 'CA Accessoires Home', 'Photo', 'Total Pro', 'Pro BB', 'Pro Mobile', 'Services Pro', 'Divertissement'];
+  const IMP = ['TAUX RE', 'TAUX ACC', 'Cybersécurité'];   // ⭐ brique managériale : taux de RE 9 %, taux accessoires 2,20 par terminal, cybersécurité 5 %
+  const CIBLE = {re: 0.09, ass: 0.34, acc: 2.2, cyb: 0.05};
   const L = [];
   for (const n of ORDRE){
     if (n === 'TAUX RE'){ L.push({k: n, taux: 're', n: 'Taux RE'}); continue; }
     if (n === 'TAUX ASS'){ L.push({k: n, taux: 'ass', n: 'Taux assurance'}); continue; }
+    if (n === 'TAUX ACC'){ L.push({k: n, taux: 'acc', n: 'Taux accessoires'}); continue; }
     if (/^CA /.test(n)){ const a = n.slice(3), m = M[a]; if (m && m.CAObj > 0) L.push({k: n, src: a, champ: 'CAReel', n: n.replace('Accessoires', 'Acc.'), obj: m.CAObj, euro: true}); continue; }
     const t = T[n]; if (!t || t.reel == null || t.raf == null) continue;
     const obj = t.reel - t.raf; if (obj > 0) L.push({k: n, src: n, champ: n === 'Photo' ? 'CAReel' : 'VolReel', n: n === 'Commandes OMP' ? 'Maison Protégée' : n, obj, euro: n === 'Photo', pro: PRO.includes(n)}); }
@@ -1167,29 +1169,40 @@ function objIndivCard(){
       <div style="font-size:.7rem;color:${ok ? '#4ade80' : c}">${ok ? '✓ atteint' : 'reste ' + nb(o - r) + u}</div></td>`; };
   // taux d'assurance (assurances / téléphones) et taux de RE (objectif 9 %) de chacun
   // taux avec une décimale (8,7 % n'est pas 9 %) ; atteint seulement si le taux exact est ≥ la cible
-  const tauxCell = (v, cible, txt) => v == null ? `<td style="${th}" class="muted">–</td>` : `<td style="${th};background:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}14"><b style="color:${v >= cible ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171'}">${(v * 100).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1})} %</b>${txt ? `<div class="muted" style="font-size:.7rem">${txt}</div>` : ''}</td>`;
+  const fTaux = (v, ratio) => ratio ? v.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : (v * 100).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %';
+  const cTaux = (v, cible) => v >= cible - 1e-9 ? '#4ade80' : v >= cible * 0.8 ? '#fbbf24' : '#f87171';
+  const tauxCell = (v, cible, txt, ratio) => v == null ? `<td style="${th}" class="muted">–</td>` : `<td style="${th};background:${cTaux(v, cible)}14"><b style="color:${cTaux(v, cible)}">${fTaux(v, ratio)}</b>${txt ? `<div class="muted" style="font-size:.7rem">${txt}</div>` : ''}</td>`;
   const assMag = (M.Assurances && M.Terminaux && M.Terminaux.VolReel) ? M.Assurances.VolReel / M.Terminaux.VolReel : null;
   const taux = n => { const I = indivDe(n) || {}, te = (I.Terminaux || {}).VolReel, as = (I.Assurances || {}).VolReel, re = (I.Terminaux || {})['C4A#CALC0'];
-    return {ass: te ? (as || 0) / te : null, re: te ? (re || 0) : null, te: te || 0, as: as || 0}; };
+    const ac = (I['Accessoires Mobiles'] || {}).VolReel || 0, cy = I['Cybersécurité'] ? I['Cybersécurité']['C4A#CALC0'] : (indivDe(n) ? 0 : null);
+    return {ass: te ? (as || 0) / te : null, re: te ? (re || 0) : null, acc: te ? ac / te : null, ac, cyb: cy, te: te || 0, as: as || 0}; };
+  const accMag = (M['Accessoires Mobiles'] && M.Terminaux && M.Terminaux.VolReel) ? M['Accessoires Mobiles'].VolReel / M.Terminaux.VolReel : null;
+  const cybMag = M['Cybersécurité'] ? M['Cybersécurité']['C4A#CALC0'] : null;
+  // cybersécurité : quantité + taux Focus (objectif 5 %), dans la même case
+  const avecTauxCyb = (html, v) => v == null ? html : html.replace(/<\/td>$/, `<div style="margin-top:3px;font-size:.78rem;font-weight:800;color:${cTaux(v, CIBLE.cyb)}">${fTaux(v)}</div></td>`);
   const nbInd = Object.keys(IND).length;
   // dernière colonne : nombre d'objectifs atteints sur le total (objectifs du mois + taux de RE à 9 %)
   const bilan = (n, tx) => { let ok = 0, tot = 0;
     for (const x of L){ if (x.taux === 'ass'){ if (tx.ass == null) continue; tot++; if (tx.ass >= 0.34) ok++; continue; }
       if (x.taux === 're'){ if (tx.re == null) continue; tot++; if (tx.re >= 0.09) ok++; continue; }
+      if (x.taux === 'acc'){ if (tx.acc == null) continue; tot++; if (tx.acc >= CIBLE.acc - 1e-9) ok++; continue; }
+      if (x.k === 'Cybersécurité' && tx.cyb != null){ tot++; if (tx.cyb >= CIBLE.cyb - 1e-9) ok++; }
       const p = part(x, n); if (p == null) continue; const r = fait(x, n); if (r == null) continue; tot++; if (r >= x.obj * p - 1e-9) ok++; }
     if (!tot) return `<td style="${th}" class="muted">–</td>`;
     const q = ok / tot, c = q >= 0.75 ? '#22c55e' : q >= RY ? '#4ade80' : q >= 0.25 ? '#fbbf24' : '#f87171';
     return `<td style="${th};background:${c}22"><div style="font-size:1.05rem;font-weight:900;color:${c}">${ok} / ${tot}</div><div class="muted" style="font-size:.7rem">${Math.round(q * 100)} %</div></td>`; };
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Chloé (apprentie) est en stand-by · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
-    Taux d’assurance à atteindre : 34 % · taux de RE : 9 %. Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
+    ⭐ Brique managériale : taux de RE 9 % · taux accessoires 2,20 par terminal · cybersécurité 5 %. Taux d’assurance à atteindre : 34 %. Couleurs : <b style="color:#4ade80">vert</b> = en avance sur le rythme du mois (${Math.round(RY * 100)} % écoulé), <b style="color:#fbbf24">orange</b> = proche, <b style="color:#f87171">rouge</b> = en retard. ${nbInd ? 'Résultats Focus par conseiller.' : 'Résultats par conseiller : au prochain relevé Focus (bouton « Mettre à jour Focus »).'} Plannings lus le ${esc(frDT(H.maj))}.</div>
     <div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:.82rem;min-width:100%">
-    <tr style="background:rgba(255,255,255,.06)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}"><div style="font-size:1.2rem">⏱️</div>Heures</td>${L.map(x => `<td style="${th};font-weight:700${IMP.includes(x.k) ? ';background:#facc1522;border-top:3px solid #facc15;color:#fde68a' : ''}"><div style="font-size:1.2rem;line-height:1.3">${x.taux === 're' ? '♻️' : x.taux === 'ass' ? '☂️' : EMO_OBJ[x.k] || '🎯'}</div>${IMP.includes(x.k) ? '⭐ ' : ''}${esc(x.n)}${x.taux === 're' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div>' : x.taux === 'ass' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 34 %</div>' : ''}</td>`).join('')}<td style="${th};font-weight:800;background:#22c55e22;border-top:3px solid #22c55e"><div style="font-size:1.2rem">🏆</div>Objectifs atteints</td></tr>
+    <tr style="background:rgba(255,255,255,.06)"><td style="padding:7px 9px;${stick}"><b>Conseiller</b></td><td style="${th}"><div style="font-size:1.2rem">⏱️</div>Heures</td>${L.map(x => `<td style="${th};font-weight:700${IMP.includes(x.k) ? ';background:#facc1522;border-top:3px solid #facc15;color:#fde68a' : ''}"><div style="font-size:1.2rem;line-height:1.3">${x.taux === 're' ? '♻️' : x.taux === 'ass' ? '☂️' : x.taux === 'acc' ? '🎧' : EMO_OBJ[x.k] || '🎯'}</div>${IMP.includes(x.k) ? '⭐ ' : ''}${esc(x.n)}${x.taux === 're' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 9 %</div>' : x.taux === 'ass' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 34 %</div>' : x.taux === 'acc' ? '<div class="muted" style="font-size:.68rem;font-weight:500">objectif 2,20 / terminal</div>' : x.k === 'Cybersécurité' ? '<div class="muted" style="font-size:.68rem;font-weight:500">quantité + taux (obj. 5 %)</div>' : ''}</td>`).join('')}<td style="${th};font-weight:800;background:#22c55e22;border-top:3px solid #22c55e"><div style="font-size:1.2rem">🏆</div>Objectifs atteints</td></tr>
     ${noms.map((n, i) => { const tx = taux(n); return `<tr style="border-top:3px solid #2a2140;background:${i % 2 ? 'rgba(255,255,255,.025)' : 'transparent'}"><td style="padding:10px 9px;font-weight:800;font-size:.9rem;${stick};background:${i % 2 ? '#211a33' : '#1b1530'};border-right:2px solid #fb923c66">${esc(prenom(n))}</td>
-      <td style="${th}" class="muted">${hh(P[n].minutes)}</td>${L.map(x => x.taux === 're' ? tauxCell(tx.re, 0.09, '') : x.taux === 'ass' ? tauxCell(tx.ass, 0.34, tx.te ? tx.as + '/' + tx.te + ' tél.' : '') : cell(x, n)).join('')}${bilan(n, tx)}</tr>`; }).join('')}
-    <tr style="border-top:2px solid var(--line)"><td style="padding:7px 9px;${stick}" class="muted"><b>Magasin</b></td><td style="${th}" class="muted">${hh(noms.reduce((a, n) => a + P[n].minutes, 0))}</td>${L.map(x => { if (x.taux === 're') return tauxCell(M.Terminaux ? M.Terminaux['C4A#CALC0'] : null, 0.09, ''); if (x.taux === 'ass') return tauxCell(assMag, 0.34, '');
+      <td style="${th}" class="muted">${hh(P[n].minutes)}</td>${L.map(x => x.taux === 're' ? tauxCell(tx.re, 0.09, '') : x.taux === 'ass' ? tauxCell(tx.ass, 0.34, tx.te ? tx.as + '/' + tx.te + ' tél.' : '') : x.taux === 'acc' ? tauxCell(tx.acc, CIBLE.acc, tx.te ? tx.ac + '/' + tx.te + ' tél.' : '', true) : x.k === 'Cybersécurité' ? avecTauxCyb(cell(x, n), tx.cyb) : cell(x, n)).join('')}${bilan(n, tx)}</tr>`; }).join('')}
+    <tr style="border-top:2px solid var(--line)"><td style="padding:7px 9px;${stick}" class="muted"><b>Magasin</b></td><td style="${th}" class="muted">${hh(noms.reduce((a, n) => a + P[n].minutes, 0))}</td>${L.map(x => { if (x.taux === 're') return tauxCell(M.Terminaux ? M.Terminaux['C4A#CALC0'] : null, 0.09, ''); if (x.taux === 'ass') return tauxCell(assMag, 0.34, ''); if (x.taux === 'acc') return tauxCell(accMag, CIBLE.acc, '', true);
       const r = x.src === x.k || x.champ === 'VolReel' ? (T[x.src] || {}).reel : (M[x.src] || {}).CAReel; const rr = x.k === 'Photo' ? (T.Photo || {}).reel : r;
-      return `<td style="${th}" class="muted">${rr != null ? nb0(rr) + ' / ' : ''}${nb(x.obj)}${x.euro ? ' €' : ''}</td>`; }).join('')}
+      const hm = `<td style="${th}" class="muted">${rr != null ? nb0(rr) + ' / ' : ''}${nb(x.obj)}${x.euro ? ' €' : ''}</td>`; return x.k === 'Cybersécurité' ? avecTauxCyb(hm, cybMag) : hm; }).join('')}
     ${(() => { let ok = 0, tot = 0; for (const x of L){ if (x.taux === 'ass'){ if (assMag != null){ tot++; if (assMag >= 0.34) ok++; } continue; } if (x.taux === 're'){ const v = M.Terminaux ? M.Terminaux['C4A#CALC0'] : null; if (v != null){ tot++; if (v >= 0.09) ok++; } continue; }
+      if (x.taux === 'acc'){ if (accMag != null){ tot++; if (accMag >= CIBLE.acc - 1e-9) ok++; } continue; }
+      if (x.k === 'Cybersécurité' && cybMag != null){ tot++; if (cybMag >= CIBLE.cyb - 1e-9) ok++; }
       const r = x.champ === 'CAReel' && x.k !== 'Photo' ? (M[x.src] || {}).CAReel : (T[x.src] || {}).reel; if (r == null) continue; tot++; if (r >= x.obj - 1e-9) ok++; }
       return `<td style="${th}" class="muted"><b>${ok} / ${tot}</b></td>`; })()}</tr>
     </table></div>`;
