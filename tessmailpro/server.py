@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.32.8"
+VERSION = "0.32.9"
 
 
 def _options():
@@ -474,7 +474,15 @@ def refresh_focus(force=False):
         d["focus"]["last_try"] = now_s()
         save(d)
     try:
-        res, err = BROWSER.call(owa.focus_business_live, ident, timeout=600), ""
+        try:
+            res, err = BROWSER.call(owa.focus_business_live, ident, timeout=900), ""
+        except Exception as e:
+            # Business Live indisponible : on garde les derniers chiffres du magasin et on continue avec Focus
+            log("Business Live :", e)
+            with LOCK:
+                prev = (load()["focus"].get("data") or {})
+            res, err = {k: prev.get(k) for k in ("maj", "colonnes", "magasin")}, ""
+            res["bl_erreur"] = str(e)[:200]
         try:
             res["resultats"] = BROWSER.call(owa.focus_tuiles, ident, timeout=400)
         except Exception as e:

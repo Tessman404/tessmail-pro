@@ -1438,9 +1438,18 @@ def focus_business_live(page, ident, magasin="G587"):
             pass
     wp.on("response", on_resp)
     try:
-        _sap_ouvrir(wp, FOCUS_BL, ident)
-        for _ in range(24):
-            wp.wait_for_timeout(5000)
+        for essai in range(2):   # 2e essai : page rechargée (Focus parfois lent ou session à rouvrir)
+            if essai:
+                grids.clear()
+                try:
+                    wp.goto("about:blank")
+                except Exception:
+                    pass
+            _sap_ouvrir(wp, FOCUS_BL, ident)
+            for _ in range(30):
+                wp.wait_for_timeout(5000)
+                if any("Magasin" in g["dim"] and len(g["lignes"]) > 50 for g in grids):
+                    break
             if any("Magasin" in g["dim"] and len(g["lignes"]) > 50 for g in grids):
                 break
         wp.wait_for_timeout(5000)
