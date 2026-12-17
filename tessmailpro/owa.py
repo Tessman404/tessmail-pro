@@ -1335,6 +1335,41 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
             pass
 
 
+def _sap_ouvrir(wp, url, ident=None):
+    """Ouvre une story SAP et rétablit la session si elle a expiré (« Session terminée » ou page de connexion)."""
+    ident = ident or _WEB.get("ident") or (None, None)
+    if ident and ident[0]:
+        _WEB["ident"] = ident
+    wp.goto(url, wait_until="domcontentloaded", timeout=120000)
+    wp.wait_for_timeout(8000)
+    for _ in range(3):
+        if "accounts.ondemand.com" in wp.url:
+            _sap_login(wp, *ident)
+            wp.goto(url, wait_until="domcontentloaded", timeout=120000)
+            wp.wait_for_timeout(8000)
+            continue
+        try:
+            txt = wp.inner_text("body", timeout=5000)[:4000]
+        except Exception:
+            txt = ""
+        if "Session terminée" in txt or "session a expiré" in txt:
+            log("Focus : session SAP expirée, reconnexion")
+            try:
+                wp.get_by_role("button", name="Connexion").first.click(timeout=5000)
+            except Exception:
+                try:
+                    wp.get_by_text("Connexion", exact=True).first.click(timeout=5000)
+                except Exception:
+                    pass
+            wp.wait_for_timeout(8000)
+            if "accounts.ondemand.com" in wp.url:
+                _sap_login(wp, *ident)
+            wp.goto(url, wait_until="domcontentloaded", timeout=120000)
+            wp.wait_for_timeout(8000)
+            continue
+        break
+
+
 def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sap/bc/ina/service/v2/GetResponse"):
     """Rejoue une requête InA (SAP Analytics Cloud) depuis l'onglet Focus connecté."""
     wp = _WEB["page"]
@@ -1342,14 +1377,16 @@ def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sa
         # onglet Focus rouvert automatiquement (la session SAP reste ouverte dans le profil du navigateur)
         wp = page.context.new_page()
         _WEB["page"] = wp
-        wp.goto(FOCUS_BL, wait_until="domcontentloaded", timeout=120000)
-        wp.wait_for_timeout(12000)
-        if "hcs.cloud.sap" not in wp.url:
-            raise RuntimeError("Focus : session SAP à reconnecter")
-    return wp.evaluate("""async ([u, b]) => { const h = {'Content-Type': 'application/json'};
+        _sap_ouvrir(wp, FOCUS_BL)
+    js = """async ([u, b]) => { const h = {'Content-Type': 'application/json'};
         const tok = await fetch('/sap/fpa/services/rest/epm/session?action=logon', {method: 'GET', headers: {'X-CSRF-Token': 'Fetch'}}).then(r => r.headers.get('x-csrf-token')).catch(() => null);
         if (tok) h['X-CSRF-Token'] = tok;
-        const r = await fetch(u, {method: 'POST', headers: h, body: b, credentials: 'include'}); return r.status + ' ' + await r.text(); }""", [url, body])
+        const r = await fetch(u, {method: 'POST', headers: h, body: b, credentials: 'include'}); return r.status + ' ' + await r.text(); }"""
+    t = wp.evaluate(js, [url, body])
+    if t[:3] in ("401", "403") or "Session terminée" in t[:500]:
+        _sap_ouvrir(wp, FOCUS_BL)          # session expirée : on se reconnecte et on réessaie une fois
+        t = wp.evaluate(js, [url, body])
+    return t
 
 
 REGION_SEL = ["G100", "G413", "G417", "G450", "G451", "G531", "G532", "G533", "G555", "G587", "G771", "G819", "G592", "G746", "G850"]   # région de Sébastien Le Bris
@@ -1401,12 +1438,7 @@ def focus_business_live(page, ident, magasin="G587"):
             pass
     wp.on("response", on_resp)
     try:
-        wp.goto(FOCUS_BL, wait_until="domcontentloaded", timeout=120000)
-        wp.wait_for_timeout(8000)
-        if "accounts.ondemand.com" in wp.url:
-            _sap_login(wp, *ident)
-            if "story2" not in wp.url:
-                wp.goto(FOCUS_BL, wait_until="domcontentloaded", timeout=120000)
+        _sap_ouvrir(wp, FOCUS_BL, ident)
         for _ in range(24):
             wp.wait_for_timeout(5000)
             if any("Magasin" in g["dim"] and len(g["lignes"]) > 50 for g in grids):
@@ -1679,11 +1711,7 @@ def focus_tuiles(page, ident):
         _WEB["page"] = wp
     wp.set_viewport_size({"width": 1700, "height": 1300})
     try:
-        wp.goto(FOCUS_STORY, wait_until="domcontentloaded", timeout=120000)
-        wp.wait_for_timeout(8000)
-        if "accounts.ondemand.com" in wp.url:
-            _sap_login(wp, *ident)
-            wp.goto(FOCUS_STORY, wait_until="domcontentloaded", timeout=120000)
+        _sap_ouvrir(wp, FOCUS_STORY, ident)
         # 1) lecture directe du texte des tuiles (accessibilité de la page) : chiffres exacts, sans OCR
         for _ in range(18):
             wp.wait_for_timeout(5000)

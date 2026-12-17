@@ -1145,8 +1145,12 @@ function objIndivCard(){
 }
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
-  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus · Business Live du mois</h2>
-    <button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans 3 minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>`;
+  // date et heure du dernier relevé réussi, bien visibles ; alerte si le dernier essai a échoué
+  const dh = x => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '';
+  const okMaj = dh(F.last_ok), echec = F.error && F.last_try && F.last_try > (F.last_ok || '');
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus${okMaj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· mis à jour le ${okMaj}</span>` : ''}</h2>
+    <button class="btn alt" onclick="this.disabled=true;api('focus-refresh',{}).then(()=>this.innerHTML='⏳ Relevé lancé, reviens dans 3 minutes')"><i class="mdi mdi-refresh"></i>Relever maintenant</button></div>
+    ${echec ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ Dernier essai le ${dh(F.last_try)} : ${esc(F.error)}</div>` : ''}`;
   if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : le mini PC le fait chaque soir du mardi au samedi après 21 h.'}</div>`; return; }
   const pct = c => /^Tx/.test(c) && !/^Tx A\./.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');
   const M = D.magasin, n = D.nb_magasins, C = D.colonnes;
