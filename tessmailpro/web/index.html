@@ -808,7 +808,7 @@ function focusCopier(btn){
     'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
   const u = x => x.euro ? ' €' : '', nm = x => (EMO[x.n] ? EMO[x.n] + ' ' : '') + (x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n) + (x.trim ? ' (rattrapage du trimestre)' : '');
   // accessoires : seulement le chiffre d'affaires dans le point Teams (pas les quantités)
-  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n));
+  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n) && !x.pct);
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
@@ -960,9 +960,21 @@ function focusTuiles(D){
       ca = {mois: m.CAReel, panier: m.CAReel != null && m.VolReel ? m.CAReel / m.VolReel : null,
             jour: veilleOK && mp && m.CAReel != null && mp.CAReel != null ? Math.max(0, m.CAReel - mp.CAReel) : null}; }
     return {n, obj, fait, qui: quiFait(n), reste: fait == null ? obj : Math.max(0, obj - fait), dec: DEC.includes(n), euro: /Photo|^CA /.test(n), ro: s0.ro, reelM: s0.reel, rafM: s0.raf, trim, trimRaf: trim ? -base : null, ca}; });
+  // Assurances : c'est un TAUX (assurances / téléphones vendus), objectif 34 % — pas un nombre
+  const ASS_OBJ = 0.34;
+  { const xa = lignes.find(x => x.n === 'Assurances'), xt = lignes.find(x => x.n === 'Terminaux');
+    if (xa) {
+      let tj = xa.fait != null && xt && xt.fait ? xa.fait / xt.fait : null;
+      if (estAuj && blAuj){ const i = (D.colonnes || []).indexOf('Tx Assurances'), v = ((D.magasin || {}).valeurs || [])[i]; if (i >= 0 && v != null && xt && xt.fait) tj = v; }
+      const mA = EX && EX.mois && EX.mois.Assurances, mT = EX && EX.mois && EX.mois.Terminaux;
+      let tm = mA && mT && mT.VolReel ? mA.VolReel / mT.VolReel : null;
+      if (tm == null){ const q = ((ST.Assurances || {}).taux_liste || [])[0]; if (q) tm = parseFloat(String(q[1]).replace(',', '.')) / 100; }
+      Object.assign(xa, {pct: true, obj: ASS_OBJ, fait: tj, reste: tj == null ? ASS_OBJ : Math.max(0, ASS_OBJ - tj), dec: false, euro: false,
+        tauxMois: tm, ro: tm == null ? null : Math.round(1000 * tm / ASS_OBJ) / 10}); } }
   const fmt = (v, dec) => v == null ? '–' : dec ? (Math.round(v * 10) / 10).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : Math.ceil(v - 1e-9).toLocaleString('fr-FR');
   const fmtF = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
-  const ligneT = (x, i) => { const fini = x.fait != null && x.reste <= 0.05;
+  const pc = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %';
+  const ligneT = (x, i) => { if (x.pct) return ligneP(x, i); const fini = x.fait != null && x.reste <= 0.05;
     return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'};${focusExclus.has(x.n) ? 'opacity:.45' : ''}">
       <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
       <td style="padding:9px 12px;font-weight:600">${x.n === 'Commandes OMP' ? 'Maison Protégée (OMP)' : esc(x.n)}${x.trim ? `<div class="muted" style="font-size:.7rem;font-weight:500">retard du trimestre : ${nb(x.trimRaf)} € à rattraper</div>` : ''}</td>
@@ -973,8 +985,21 @@ function focusTuiles(D){
       <td style="padding:9px 12px;text-align:center;white-space:nowrap">${x.reelM != null && x.rafM != null ? (() => { const c = x.ro == null ? '#94a3b8' : x.ro >= 100 ? '#4ade80' : x.ro >= P ? '#fbbf24' : '#f87171', w = Math.min(100, Math.max(0, x.ro || 0));
         return `<span style="color:${c};font-weight:800">${nb(x.reelM)}</span><span class="muted"> / ${nb(x.reelM - x.rafM)}${x.euro ? ' €' : ''}</span>
           <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:4px;min-width:70px"><div style="height:4px;border-radius:2px;width:${w}%;background:${c}"></div></div>`; })() : '–'}</td></tr>`; };
+  // ligne en taux (Assurances) : fait = taux du jour, objectif = 34 %, mois = taux du mois
+  const ligneP = (x, i) => { const ok = x.fait != null && x.fait >= x.obj - 1e-9;
+    const cJ = x.fait == null ? 'var(--mut)' : ok ? '#4ade80' : x.fait >= 0.7 * x.obj ? '#fbbf24' : '#f87171';
+    const okM = x.tauxMois != null && x.tauxMois >= x.obj - 1e-9, cM = x.tauxMois == null ? '#94a3b8' : okM ? '#4ade80' : x.tauxMois >= 0.85 * x.obj ? '#fbbf24' : '#f87171';
+    return `<tr style="background:${i % 2 ? 'transparent' : 'rgba(255,255,255,.035)'};${focusExclus.has(x.n) ? 'opacity:.45' : ''}">
+      <td style="padding:9px 4px 9px 12px;width:26px"><input type="checkbox" title="Inclure dans le texte Teams" style="width:17px;height:17px;accent-color:#fb923c;cursor:pointer" ${focusExclus.has(x.n) ? '' : 'checked'} onchange='focusSel(${JSON.stringify(x.n)}, this.checked); this.closest("tr").style.opacity = this.checked ? 1 : .45'></td>
+      <td style="padding:9px 12px;font-weight:600">Taux d’assurance<div class="muted" style="font-size:.7rem;font-weight:500">assurances ÷ téléphones vendus</div></td>
+      <td style="padding:9px 12px;text-align:center"><span style="display:inline-block;min-width:64px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1rem;background:${ok ? '#4ade8022' : '#fb923c22'};color:${ok ? '#4ade80' : '#fdba74'}">${ok ? 'Validé ✓' : x.fait == null ? '34 %' : '+' + (Math.ceil((x.obj - x.fait) * 1000 - 1e-6) / 10).toLocaleString('fr-FR') + ' pts'}</span></td>
+      <td style="padding:9px 12px;text-align:center;font-weight:700;color:${cJ}">${pc(x.fait)}${x.qui && x.qui.length ? `<div style="font-size:.68rem;font-weight:500;color:#c4b5fd">${x.qui.map(y => esc(y.p) + ' ' + y.q).join(', ')} assur.</div>` : ''}</td>
+      <td style="padding:9px 12px;text-align:center"><span title="Objectif" style="display:inline-block;min-width:54px;padding:2px 9px;border:2px solid #60a5fa;border-radius:8px;color:#93c5fd;font-weight:800;background:#60a5fa14">🎯 34 %</span></td>
+      <td style="padding:9px 12px;text-align:center;white-space:nowrap;font-weight:700;color:${cM}">${x.ro == null ? '–' : x.ro.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %'}${okM ? ' <span style="color:#4ade80">▲</span>' : ''}</td>
+      <td style="padding:9px 12px;text-align:center;white-space:nowrap"><span style="color:${cM};font-weight:800">${pc(x.tauxMois)}</span><span class="muted"> / 34 %</span>
+        <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:4px;min-width:70px"><div style="height:4px;border-radius:2px;width:${Math.min(100, Math.max(0, x.ro || 0))}%;background:${cM}"></div></div></td></tr>`; };
   // objectif du jour atteint (ou rien à faire aujourd'hui) : en bas, dans « Validés pour la journée »
-  const valide = x => x.obj <= 0 || (x.fait != null && x.reste <= 0.05);
+  const valide = x => x.pct ? x.fait != null && x.fait >= x.obj - 1e-9 : x.obj <= 0 || (x.fait != null && x.reste <= 0.05);
   // les lignes CA restent juste sous leur ligne de quantité (Accessoires Mobiles / Home)
   const estCA = x => /^CA /.test(x.n);
   const avecCA = L => L.flatMap(x => estCA(x) ? [] : [x, ...lignes.filter(y => estCA(y) && y.n === 'CA ' + x.n)]);
@@ -983,7 +1008,7 @@ function focusTuiles(D){
   const base = x => x.n.replace(/^CA /, '');
   const blocT = (titre, L) => L.length ? `<tr><td colspan="7" style="padding:12px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)">${titre}</td></tr>${L.map(ligneT).join('')}` : '';
   const fA = lignes.find(x => x.n === 'Assurances'), fT = lignes.find(x => x.n === 'Terminaux');
-  let txAss = fA && fT && fA.fait != null && fT.fait ? Math.round(100 * fA.fait / fT.fait) + ' %' : null;
+  let txAss = fA && fA.fait != null ? (fA.fait * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : null;
   // aujourd'hui : taux d'assurance du Business Live (en direct)
   const MOIS = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
   const mj = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), auj = new Date();
