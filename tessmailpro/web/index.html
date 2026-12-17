@@ -833,7 +833,7 @@ function focusCopier(btn){
     t.push(''); h.push('');
   }
   const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
-  if ((P.txAss || P.assMois) && !focusExclus.has('Assurances')) { add('☂️ Taux d’assurance' + (P.txAss ? ' du jour : ' + P.txAss.replace(' (Business Live)', '') : '') + (P.assMois ? (P.txAss ? ' · ' : ' ') + 'mois : ' + P.assMois : '') + ' · objectif 34 %'); }
+  if ((P.txAss || P.assMois) && !focusExclus.has('Assurances')) { add('☂️ Taux d’assurance' + (P.txAss ? ' du jour : ' + P.txAss.replace(' (Business Live)', '') : '') + (P.txAss && P.quiAss ? P.quiAss : '') + (P.assMois ? (P.txAss ? ' · ' : ' ') + 'mois : ' + P.assMois : '') + ' · objectif 34 %'); }
   if (P.reTxt && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE ' + P.reTxt + ' · objectif 9 %'); }
   if (P.txAss || P.assMois || P.reTxt) add('');
   add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
@@ -928,7 +928,7 @@ function focusTuiles(D){
   const pmAcc = (() => { const m = D.extra && D.extra.mois ? D.extra.mois['Accessoires Mobiles'] : null; return m && m.VolReel ? m.CAReel / m.VolReel : null; })();
   const VQ = {'Acq BB': v => v['Acq BB'], 'Acq Mobile': v => v['Acq Mobile'], 'MEV Mobile': v => v['MEV Mobile'], 'Pro BB': v => v['Pro BB'], 'Pro Mobile': v => v['Voix Mobile'],
     'Toute MEV BB': v => (v['MEV BB'] || 0) + (v['Autres Mig'] || 0), 'Terminaux': v => v['Terminaux'], 'Commandes OMP': v => v['MP'], 'Cybersécurité': v => v['Cyber'], 'Services Pro': v => v['Services'],
-    'Assurances': v => Math.round((v['Terminaux'] || 0) * (v['Tx Assurances'] || 0))};
+    'Assurances': v => Math.round((v['Terminaux'] || 0) * (v['Tx Assurances'] || 0)), 'RE': v => Math.round((v['Terminaux'] || 0) * (v['Tx RE'] || 0))};
   // jour passé : qui a fait quoi d'après Focus (chiffres exacts relus le lendemain), sinon le dernier Business Live de ce jour-là
   const IJ = (() => { if (!jourSel || jourSel === isoAuj) return null; const src = [D.extra, ...Object.values(W.focus_hist || {}).map(x => x.extra)];
     for (const e of src) if (e && e.indiv_jour && e.jour_date === jourSel) return e.indiv_jour; return null; })();
@@ -936,7 +936,7 @@ function focusTuiles(D){
   const prenomDe = nom => { const w = nom.trim().split(/\s+/).slice(-1)[0] || nom; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
   const quiFait = n => { const L = [];
     if (IJ){ const k = /^CA /.test(n) ? n.slice(3) : n, champ = /^CA |Photo/.test(n) ? 'CAReel' : 'VolReel';
-      for (const [nom, v] of Object.entries(IJ)){ if (/ludovic/i.test(nom)) continue; const g = v[k]; const q = g ? g[champ] : 0; if (q > 0) L.push({p: prenomDe(nom), q: Math.round(q)}); } }
+      for (const [nom, v] of Object.entries(IJ)){ if (/ludovic/i.test(nom)) continue; const g = v[k]; const q = n === 'RE' ? Math.round(((v.Terminaux || {}).VolReel || 0) * ((v.Terminaux || {})['C4A#CALC0'] || 0)) : g ? g[champ] : 0; if (q > 0) L.push({p: prenomDe(nom), q: Math.round(q)}); } }
     else { const SRC = BC || BCp; if (!SRC || !VQ[n]) return [];
       for (const [nom, v] of Object.entries(SRC)){ const q = VQ[n](v); if (q > 0) L.push({p: prenomDe(nom), q}); } }
     return L.sort((a, b) => b.q - a.q); };
@@ -1035,9 +1035,12 @@ function focusTuiles(D){
   let txRE = null;
   if (jourSel === isoAuj && blJour){ const i = (D.colonnes || []).indexOf('Tx RE'), v = ((D.magasin || {}).valeurs || [])[i], it = (D.colonnes || []).indexOf('Terminaux'), nt = ((D.magasin || {}).valeurs || [])[it];
     if (i >= 0 && v != null) txRE = (v * 100).toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' %' + (nt ? ` (${Math.round(v * nt)}/${nt} téléphones)` : ''); }
-  const reTxt = (txRE ? 'du jour : ' + txRE : '') + (reMois ? (txRE ? ' · ' : '') + 'mois : ' + reMois[1] : '');
+  const nomsQ = L => L && L.length ? ' (' + L.map(y => y.p + ' ' + y.q).join(', ') + ')' : '';
+  const quiRE = nomsQ(quiFait('RE'));
+  const reTxt = (txRE ? 'du jour : ' + txRE + (quiRE ? ' ·' + quiRE.replace(/^ \((.*)\)$/, ' $1') : '') : '') + (reMois ? (txRE ? ' · ' : '') + 'mois : ' + reMois[1] : '');
   const assMois = (((ST.Assurances || T.Assurances || {}).taux_liste) || []).map(x => x[1])[0] || null;
-  window._focusPoint = {assMois, reTxt, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
+  const quiAss = nomsQ(quiFait('Assurances'));
+  window._focusPoint = {assMois, reTxt, quiAss, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
@@ -1047,7 +1050,7 @@ function focusTuiles(D){
         <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center;color:#93c5fd;font-weight:700">🎯 Objectif du jour</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td><td style="padding:4px 12px;text-align:center">Mois : fait / objectif</td></tr>
         ${blocT('Telco', aFaire.filter(x => TELCO.includes(base(x))))}${blocT('Multiservice', aFaire.filter(x => MULTI.includes(base(x))))}${blocT('Autres', aFaire.filter(x => !TELCO.includes(base(x)) && !MULTI.includes(base(x))))}${blocT('✅ Validés pour la journée', valides.filter(x => (x.ro || 0) < 100))}${blocT('🏆 Validés pour le mois', valides.filter(x => (x.ro || 0) >= 100))}
       </table></div>
-      ${txAss || assMois ? `<div style="padding:8px 14px 0;font-size:.85rem">☂️ Taux d’assurance${txAss ? ' du jour : <b>' + txAss + '</b>' : ''}${assMois ? (txAss ? ' · ' : ' ') + 'global du mois : <b>' + esc(assMois) + '</b>' : ''} · objectif <b>34 %</b></div>` : ''}
+      ${txAss || assMois ? `<div style="padding:8px 14px 0;font-size:.85rem">☂️ Taux d’assurance${txAss ? ' du jour : <b>' + txAss + '</b>' + (quiAss ? '<span style="color:#c4b5fd">' + esc(quiAss) + '</span>' : '') : ''}${assMois ? (txAss ? ' · ' : ' ') + 'global du mois : <b>' + esc(assMois) + '</b>' : ''} · objectif <b>34 %</b></div>` : ''}
       ${reTxt ? `<div style="padding:4px 14px 0;font-size:.85rem">♻️ Taux de RE (reconditionnés) ${reTxt.replace(/(\d+(,\d+)? ?%)/g, '<b>$1</b>')} · objectif <b>9 %</b></div>` : ''}
       <div style="padding:10px 14px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" onclick="focusCopier(this)"><i class="mdi mdi-content-copy"></i>Copier le point du jour pour l’équipe</button>
         <button class="btn alt" onclick="focusTout(true)"><i class="mdi mdi-checkbox-multiple-marked-outline"></i>Tout sélectionner</button>
