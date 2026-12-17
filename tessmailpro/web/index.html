@@ -816,6 +816,8 @@ function focusCopier(btn){
   const quiTxt = x => x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(x => nm(x) + quiTxt(x)).join(', '), '');
   const h = t.map(l => l ? esc(l) : '');
+  // objectifs du jour atteints : chaque item en vert et en gras (prénoms en gris)
+  if (ok.length) h[2] = esc('🎉 Objectif du jour atteint : ') + ok.map(x => `<b><span style="color:#1a7f37">${esc(nm(x))}</span></b>` + (quiTxt(x) ? `<span style="color:#6b7280">${esc(quiTxt(x))}</span>` : '')).join(', ');
   if (reste.length) {
     const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' pour finir le mois à 100 % :';
     t.push(tit); h.push(esc(tit));
@@ -836,8 +838,8 @@ function focusCopier(btn){
   const add = l => { t.push(l); h.push(l ? esc(l) : ''); };
   if (P.txAss && !focusExclus.has('Assurances')) { add('☂️ Taux d’assurance du jour : ' + P.txAss.replace(' (Business Live)', '') + (P.quiAss || '')); }
   if (P.reJour && !focusExclus.has('Terminaux')) { add('♻️ Taux de RE du jour : ' + P.reJour + (P.quiRE || '')); }
-  if (P.txAss || P.reJour) add('');
-  add(P.auj ? 'On ne lâche rien, allez l’équipe ! 💪' : 'Merci à tous pour cette journée ! 👏');
+  // pas de ligne vide ni de phrase d'encouragement à la fin
+  while (t.length && t[t.length - 1] === '') { t.pop(); h.pop(); }
   const plain = t.join('\n'), html = '<div>' + h.join('<br>') + '</div>';
   const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
   try {
