@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.33.2"
+VERSION = "0.33.3"
 
 
 def _options():
@@ -827,6 +827,59 @@ def bl_par_collab(mag="G587 Guérande"):
                         except (TypeError, ValueError):
                             pass
                 out[nom] = row
+    return out
+
+
+def bl_comptes(mag="G587 Guérande", attrs=None):
+    """Diagnostic : tous les comptes (Account) et familles du Business Live du jour pour le magasin, avec leurs valeurs."""
+    body = _bl_modele()
+    body.pop("AsyncResponseRequest", None)
+    garde = None
+    for it in body.get("Batch", []):
+        a = (it.get("Analytics") or {}).get("Definition") or {}
+        dims = a.get("Dimensions")
+        if not isinstance(dims, list) or not any(d.get("Name") == "Magasin" and d.get("Axis") == "Rows" for d in dims):
+            continue
+        autres = [d for d in dims if d.get("Name") not in ("Magasin", "Account")]
+        acc = {"Name": "Account", "Axis": "Rows", "ReadMode": "Booked",
+               "Attributes": [{"Name": x, "Obtainability": "Always"} for x in (attrs or ["[Account].name", "[Account].description"])],
+               "ResultStructure": [{"Result": "Members", "Visibility": "Visible"}]}
+        sf = {"Name": "SousFamille", "Axis": "Rows", "ReadMode": "Booked",
+              "Attributes": [{"Name": "SousFamille.ID", "Obtainability": "Always"}],
+              "ResultStructure": [{"Result": "Members", "Visibility": "Visible"}]}
+        a["Dimensions"] = [acc, sf] + autres
+        filt = {"SetOperand": {"Elements": [{"Comparison": "=", "Low": mag}], "FieldName": "Magasin.ID"}}
+        df = a.setdefault("DynamicFilter", {})
+        df["Selection"] = {"Operator": {"Code": "And", "SubSelections": [df["Selection"], filt]}} if df.get("Selection") else filt
+        a.pop("Sort", None)
+        garde = it
+        break
+    if not garde:
+        return {"erreur": "pas de requête magasin dans le modèle"}
+    body["Batch"] = [garde]
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    st, _, txt = t.partition(" ")
+    if st != "200":
+        return {"erreur": st, "texte": txt[:2000]}
+    rep = json.loads(txt)
+    out = []
+    for b in rep.get("Batch", []):
+        if b.get("Messages"):
+            out.append({"messages": b.get("Messages")})
+        for g in b.get("Grids") or []:
+            ax = {x.get("Name"): x for x in g.get("Axes", [])}
+            rows = ax.get("ROWS", {})
+            rd = rows.get("Dimensions") or []
+            vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+            cols = len(((ax.get("COLUMNS") or {}).get("Tuples") or [{}])[0].get("MemberIndexes", {}).get("Values") or [0]) or 1
+            att = [{x.get("Name"): x.get("Values") for x in d.get("Attributes", [])} for d in rd]
+            tup = [t0["MemberIndexes"]["Values"] for t0 in rows.get("Tuples", [])]
+            for r in range(len(tup[0]) if tup else 0):
+                lab = []
+                for di, d in enumerate(att):
+                    mi = tup[di][r]
+                    lab.append(" | ".join(str((v or [""])[mi]) if mi < len(v or []) else "" for v in d.values()))
+                out.append({"ligne": lab, "valeurs": vals[r * cols:(r + 1) * cols]})
     return out
 
 
@@ -1923,6 +1976,11 @@ def tool_call(name, args):
         m = re.search(r'"Cells":\{"Values":\{"Encoding":"None","Values":\[([^\]]*)\]', t)
         n = re.search(r'"Name":"\[Account\]\.name"[^\]]*"Values":\[([^\]]*)\]', t)
         return {"statut": t[:3], "comptes": n.group(1) if n else None, "valeurs": m.group(1) if m else None, "debut": t[:600] if not m else ""}
+    if name == "lire_capture" and str(args.get("fichier", "")).startswith("bl_comptes"):
+        at = str(args.get("fichier"))[len("bl_comptes"):].lstrip(":")
+        t = json.dumps(bl_comptes(attrs=at.split(",") if at else None), ensure_ascii=False)
+        a = int(args.get("debut") or 0)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 6000)]}
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
         refresh_bl_collab(force=True)
         with LOCK:
