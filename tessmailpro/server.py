@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.32.7"
+VERSION = "0.32.8"
 
 
 def _options():
@@ -1650,7 +1650,7 @@ TOOLS = [
      "description": "Lit le texte d'une image capturée (ex. tableau de résultats posté sur Teams, nom venant de teams_images) par reconnaissance de caractères, agrandie pour les petits chiffres.",
      "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}}, "required": ["nom"]}},
     {"name": "focus",
-     "description": "Chiffres Focus (SAP) Business Live du mois relevés par le mini PC : G587 Guérande (placements, acquisitions, MEV, terminaux, taux…), rangs parmi les magasins, total national et objectif. rafraichir: true pour relever maintenant.",
+     "description": "Chiffres Focus (SAP) Business Live du mois relevés par le mini PC : G587 Guérande uniquement (placements, acquisitions, MEV, terminaux, taux…). rafraichir: true pour relever maintenant.",
      "inputSchema": {"type": "object", "properties": {"rafraichir": {"type": "boolean"}}}},
     {"name": "lire_capture",
      "description": "Lit un morceau d'une requête/réponse InA capturée par explorer_page (fichier ina_N.json).",

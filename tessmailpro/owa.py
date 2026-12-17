@@ -1423,7 +1423,7 @@ def _ina_grids(txt):
 
 
 def focus_business_live(page, ident, magasin="G587"):
-    """Business Live (Focus) : chiffres du mois de tous les magasins, ligne G587, rangs."""
+    """Business Live (Focus) : chiffres du jour du magasin G587 uniquement."""
     wp = _WEB["page"]
     if wp is None or wp.is_closed():
         wp = page.context.new_page()
@@ -1466,22 +1466,9 @@ def focus_business_live(page, ident, magasin="G587"):
     stores = [(n, [num(v) for v in vs]) for n, vs in zip(g["lignes"], g["valeurs"]) if re.match(r"G\d{3}\b", n or "")]
     total = next(([num(v) for v in vs] for n, vs in zip(g["lignes"], g["valeurs"]) if not n), None)
     mine = next((s for s in stores if s[0].startswith(magasin)), None)
-    rangs = []
-    if mine:
-        for i in range(nc):
-            v = mine[1][i]
-            rangs.append(None if v is None else 1 + sum(1 for s in stores if s[1][i] is not None and s[1][i] > v))
-    objectif = None
-    for o in grids:   # ligne « Objectif » : petite grille avec le même nombre de colonnes
-        if not ("Magasin" in o["dim"] and len(o["lignes"]) > 50) and o["valeurs"] and len(o["valeurs"][0]) == nc and len(o["lignes"]) <= 2:
-            if total and [num(v) for v in o["valeurs"][0]] != total:
-                objectif = [num(v) for v in o["valeurs"][0]]
-    top = sorted(stores, key=lambda s: -(s[1][0] or 0))[:5]
-    region = [{"nom": n, "valeurs": v} for n, v in stores if n[:4] in REGION_SEL]
-    region.sort(key=lambda r: -(r["valeurs"][0] or 0))
-    return {"maj": stamp, "colonnes": cols, "total": total, "objectif": objectif, "nb_magasins": len(stores), "region": region,
-            "magasin": {"nom": mine[0], "valeurs": mine[1], "rangs": rangs} if mine else None,
-            "top": [{"nom": n, "valeurs": v} for n, v in top]}
+    # seulement la ligne du magasin : on ne garde plus les autres magasins (région, classement, top national)
+    return {"maj": stamp, "colonnes": cols,
+            "magasin": {"nom": mine[0], "valeurs": mine[1]} if mine else None}
 
 
 TEAMS_HIST_JS = r"""() => [...document.querySelectorAll('[data-tid="chat-pane-item"]')].map(e => {
