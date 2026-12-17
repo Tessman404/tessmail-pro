@@ -801,6 +801,8 @@ let focusJour = null;
 let focusExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('focusExclus') || '[]')); } catch (e) { return new Set(); } })();
 function focusSel(n, on){ on ? focusExclus.delete(n) : focusExclus.add(n); try { localStorage.setItem('focusExclus', JSON.stringify([...focusExclus])); } catch (e) {} }
 function focusTout(on){ (window._focusPoint ? window._focusPoint.lignes : []).forEach(x => focusSel(x.n, on)); focusCard(); }
+// chiffres en gras « Unicode » (𝟭𝟳) : restent en gras même quand Teams colle le texte sans mise en forme
+function grasU(t){ return String(t).replace(/[0-9]/g, c => String.fromCodePoint(0x1D7EC + +c)); }
 function focusCopier(btn){
   const P = window._focusPoint; if (!P) return;
   const EMO = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄', 'MEV Mobile': '📲', 'Total Pro': '💼', 'Pro BB': '🏢', 'Pro Mobile': '☎️',
@@ -823,10 +825,10 @@ function focusCopier(btn){
       const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x);
       const ratio = x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)}` : '';
       const qui = x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
-      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r + qui);
+      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + '🔴 ' + grasU(r) + qui);
       const c = x.fait == null ? null : coul(x);
       h.push(esc(`${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
-        `<b><span style="color:#d40000;font-size:1.15em;background:#fff1a8;padding:0 3px;border-radius:3px">${esc(r)}</span></b>` + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
+        '🔴 ' + `<b><span style="color:#d40000;font-size:1.15em;background:#fff1a8;padding:0 3px;border-radius:3px">${esc(grasU(r))}</span></b>` + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
     });
     t.push(''); h.push('');
   }
