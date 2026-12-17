@@ -1172,10 +1172,7 @@ function focusCard(){
   const pct = c => /^Tx/.test(c) && !/^Tx A\./.test(c), f = (c, v) => v == null ? '–' : pct(c) ? (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %' : c === 'Mobile du mois' || c === 'Tx A. Mobile' || c === 'Tx A. Home' ? Number(v).toLocaleString('fr-FR', {maximumFractionDigits: 2}) : Math.round(v).toLocaleString('fr-FR');
   const M = D.magasin, n = D.nb_magasins, C = D.colonnes;
   const rk = r => r == null ? '' : `<span style="color:${r <= n / 4 ? '#4ade80' : r <= n / 2 ? '#fbbf24' : '#f87171'}">${r}<sup>e</sup>/${n}</span>`;
-  D._releve = F.last_ok; el.innerHTML = head + focusTuiles(D) + `<div class="grp">Business Live · ${esc(M.nom)} · aujourd’hui en direct</div><div class="muted" style="font-size:.75rem">ventes de la journée (Focus Business Live) · relevé ${esc(frDT(F.last_ok))}${F.error ? ' · ⚠️ ' + esc(F.error) : ''}</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px">${C.map((c, i) => `<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04)">
-      <div class="muted" style="font-size:.74rem">${esc(c)}</div><div style="font-size:1.25rem;font-weight:700">${f(c, M.valeurs[i])}</div>
-      <div style="font-size:.74rem">${rk(M.rangs[i])}</div><div class="muted" style="font-size:.68rem">moy. magasin : ${D.total && D.total[i] != null ? (pct(c) || /Mobile du mois|Tx A/.test(c) ? f(c, D.total[i]) : f(c, D.total[i] / n)) : '–'}</div></div>`).join('')}</div>
+  D._releve = F.last_ok; el.innerHTML = head + focusTuiles(D) + `
     ${(D.region || []).length ? `<div class="grp">Région de Sébastien Le Bris (${D.region.length} magasins) · aujourd’hui en direct</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
       <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td>${[0, 6, 2, 5, 3, 1, 19, 7].map(i => `<td style="text-align:right;padding:4px">${esc(C[i])}</td>`).join('')}</tr>
       ${D.region.map((r, k) => `<tr style="${/^G587/.test(r.nom) ? 'background:#c084fc22;font-weight:700' : ''};border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(r.nom)}</td>${[0, 6, 2, 5, 3, 1, 19, 7].map(i => `<td style="text-align:right;padding:4px">${f(C[i], r.valeurs[i])}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
