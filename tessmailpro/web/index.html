@@ -1147,7 +1147,8 @@ function objIndivCard(){
   window._objMaj = majInd;
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}${majInd ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· résultats mis à jour le ${majInd}</span>` : ''}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btnMajFocus()}
-    <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button><span id="pdfZone" style="display:contents"></span>
+    <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button>
+    <button class="btn" onclick="copierRappel(this)"><i class="mdi mdi-bell-ring-outline"></i>Rappel brique managériale</button><span id="pdfZone" style="display:contents"></span>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
   const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
@@ -1206,6 +1207,29 @@ function objIndivCard(){
   const cybCell = (x, n, v) => { const p = part(x, n); if (p == null) return `<td style="${th}" class="muted">—</td>`; const r = fait(x, n);
     return tauxCell(v, CIBLE.cyb, (r == null ? '–' : nb0(r)) + '/' + nb(x.obj * p)); };
   const nbInd = Object.keys(IND).length;
+  // rappel Teams « brique managériale » : il faut 2 objectifs sur 3 (RE 9 %, accessoires 2,20, cyber 5 %) ; conseil sur l'item manquant le plus proche
+  { const xCyb = L.find(x => x.k === 'Cybersécurité'), pl = (k, a) => k > 1 ? a + 's' : a;
+    const conseil = (i, n, tx) => {
+      if (i.k === 're'){ if (!tx.te) return 'propose un téléphone reconditionné (RE) à chaque vente de téléphone';
+        const k = Math.max(1, Math.ceil((0.09 * tx.te - Math.round((tx.re || 0) * tx.te)) / 0.91 - 1e-9)); return `vends ${k} ${pl(k, 'téléphone')} ${pl(k, 'reconditionné')} (RE) pour passer à 9 %`; }
+      if (i.k === 'acc'){ if (!tx.te) return 'propose au moins 2 accessoires à chaque vente de téléphone';
+        const k = Math.max(1, Math.ceil(2.2 * tx.te - tx.ac - 1e-9)); return `place ${k} ${pl(k, 'accessoire')} de plus pour atteindre 2,20 par téléphone`; }
+      const q = xCyb ? fait(xCyb, n) || 0 : 0;
+      if (tx.cyb > 0 && q > 0){ const k = Math.max(1, Math.ceil(0.05 * q / tx.cyb - q - 1e-9)); return `vends ${k} ${pl(k, 'cybersécurité')} de plus pour passer à 5 %`; }
+      return 'propose la cybersécurité à tes clients pour passer à 5 %'; };
+    const R = noms.filter(n => indivDe(n)).map(n => { const tx = taux(n);
+      const items = [{k: 're', lib: 'taux de RE', court: 'RE', v: tx.re, c: 0.09}, {k: 'acc', lib: 'taux accessoires', court: 'Acc.', v: tx.acc, c: 2.2, ratio: true}, {k: 'cyb', lib: 'cybersécurité', court: 'Cyber', v: tx.cyb, c: 0.05}];
+      items.forEach(i => { i.ok = i.v != null && i.v >= i.c - 1e-9; i.aff = (i.v == null ? '–' : fTaux(i.v, i.ratio)) + (i.ok ? ' ✅' : ' ❌'); });
+      const nok = items.filter(i => i.ok).length; if (nok >= 2) return null;
+      const cible = items.filter(i => !i.ok).sort((a, b) => (b.v || 0) / b.c - (a.v || 0) / a.c)[0];
+      return {p: prenom(n), nok, items, cible, conseil: conseil(cible, n, tx)}; }).filter(Boolean);
+    const t = ['⭐ Rappel brique managériale · 2 objectifs sur 3 à valider', '(taux de RE 9 % · taux accessoires 2,20 · cybersécurité 5 %)', ''], h = t.map(l => l ? esc(l) : '');
+    h[0] = '<b>' + h[0] + '</b>';
+    R.forEach(r => { const d = r.items.map(i => i.court + ' ' + i.aff).join(' · ');
+      t.push(`@${r.p} : ${r.nok}/3 (${d})`, `👉 Conseil : ${r.cible.lib}, ${r.conseil}.`, '');
+      h.push(`<b>@${esc(r.p)}</b> : <b><span style="color:#d40000">${r.nok}/3</span></b> <span style="color:#6b7280">(${esc(d)})</span>`, `👉 Conseil : <b>${esc(r.cible.lib)}</b>, ${esc(r.conseil)}.`, ''); });
+    while (t.length && t[t.length - 1] === ''){ t.pop(); h.pop(); }
+    window._rappel = R.length ? {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'} : null; }
   // dernière colonne : nombre d'objectifs atteints sur le total (objectifs du mois + taux de RE à 9 %)
   const bilan = (n, tx) => { let ok = 0, tot = 0;
     for (const x of L){ if (x.taux === 'ass'){ if (tx.ass == null) continue; tot++; if (tx.ass >= 0.34) ok++; continue; }
@@ -1233,6 +1257,13 @@ function objIndivCard(){
     </table></div>`;
 }
 /* un seul bouton « Mettre à jour Focus » (onglets Focus et Objectif individuel) : relance le relevé puis rafraîchit les deux onglets */
+function copierRappel(btn){
+  const r = window._rappel;
+  if (!r){ btn.innerHTML = '✅ Tout le monde valide au moins 2 objectifs sur 3'; return; }
+  const fin = () => { btn.innerHTML = '✅ Rappel copié : colle-le dans Teams'; };
+  try { navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([r.html], {type: 'text/html'}), 'text/plain': new Blob([r.plain], {type: 'text/plain'})})]).then(fin, () => navigator.clipboard.writeText(r.plain).then(fin)); }
+  catch (e) { navigator.clipboard.writeText(r.plain).then(fin); }
+}
 function btnMajFocus(){
   return window._focusEnCours
     ? `<button class="btn alt" disabled><i class="mdi mdi-loading mdi-spin"></i>Mise à jour de Focus en cours…</button>`
