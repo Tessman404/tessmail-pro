@@ -872,13 +872,18 @@ function focusTuiles(D){
   const isoAuj = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());   // date locale (minuit heure de Paris)
   if (focusJour == null || focusJour >= JOURS.length) focusJour = JOURS.length - 1;
   const jourSel = JOURS[focusJour], S = jourSel ? H[jourSel] : null;
+  // Focus est mis à jour la nuit : tout relevé du jour J montre l'état à la fin de J-1.
+  // → départ du jour J = relevé de J ; fin du jour J (jusqu'à la fermeture) = premier relevé du jour suivant (même mois)
   const prevKey = jourSel ? Object.keys(H).sort().filter(k => k < jourSel).pop() : null;
-  const Pv = prevKey && prevKey.slice(0, 7) === jourSel.slice(0, 7) ? H[prevKey] : null;
+  const nextKey = jourSel ? Object.keys(H).sort().filter(k => k > jourSel && k.slice(0, 7) === jourSel.slice(0, 7)).shift() : null;
+  const isoAuj0 = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
+  const Snext = jourSel && jourSel !== isoAuj0 && nextKey ? H[nextKey] : null;
+  const Pv = S || (prevKey && prevKey.slice(0, 7) === jourSel.slice(0, 7) ? H[prevKey] : null);
   const restants = iso => { const F = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25']; const d0 = new Date(iso + 'T12:00'); let n = 0;
     for (const x = new Date(d0); x.getMonth() === d0.getMonth(); x.setDate(x.getDate() + 1)){ const k = String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); if (x.getDay() !== 0 && !F.includes(k)) n++; }
     return Math.max(1, n); };
   const Jd = jourSel ? restants(jourSel) : J;
-  const ST = Object.assign({}, S ? S.tuiles : T);
+  const ST = Object.assign({}, Snext ? Snext.tuiles : S ? S.tuiles : T);
   // ventes du jour en direct (Business Live) : seulement pour aujourd'hui
   const MOIS0 = {janv: 0, 'févr': 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, 'août': 7, sept: 8, oct: 9, nov: 10, 'déc': 11};
   const mj0 = /^(\S+?)\.? (\d+), (\d{4})/.exec(D.maj || ''), a0 = new Date();
@@ -896,10 +901,10 @@ function focusTuiles(D){
   const estAuj = !jourSel || jourSel === isoAuj;
   function estAujX(j){ return !j || j === isoAuj; }
   // le relevé de la veille ne sert de point de départ que s'il a été fait en fin de journée (≥ 20 h)
-  const veilleOK = Pv && !Pv.partiel && (Pv.releve || '').slice(11, 13) >= '20';
+  const veilleOK = !!Pv && (Pv === S || (!Pv.partiel && (Pv.releve || '').slice(11, 13) >= '20'));
   const noms = [...TELCO, ...MULTI, ...autres].filter(n => ST[n]);
   // données complémentaires (CA accessoires, trimestre) : relevé du jour choisi, de la veille
-  const EX = (S && S.extra) || (estAujX(jourSel) ? D.extra : null) || null, EXp = Pv && Pv.extra ? Pv.extra : null;
+  const EX = (Snext && Snext.extra) || (S && S.extra) || (estAujX(jourSel) ? D.extra : null) || null, EXp = Pv && Pv.extra ? Pv.extra : null;
   const finTrim = jourSel ? (+jourSel.slice(5, 7)) % 3 === 0 : (new Date().getMonth() + 1) % 3 === 0;
   const rafDe = g => { if (!g) return null; const k = Object.keys(g).find(k => /^RAF/.test(k)); return k ? g[k] : null; };
   // CA des accessoires : objectif de CA du mois (Focus) traité comme un objectif à part
@@ -1007,7 +1012,7 @@ function focusTuiles(D){
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
       <div style="padding:12px 14px 2px;font-weight:700;font-size:1rem">🎯 ${jourSel && jourSel !== isoAuj ? 'Bilan du jour' : 'À faire aujourd’hui pour finir à 100 %'} · <span style="color:#fdba74">${jourSel ? libJour(jourSel) : 'Aujourd’hui'}</span></div>
-      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${estAuj ? (blAuj ? 'fait = ventes du jour du Business Live (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : 'aucune vente enregistrée aujourd’hui pour l’instant : compteurs remis à 0 à minuit') + ' · « – » : pas disponible dans la journée' : JR ? 'fait = résultats exacts de la journée (Focus)' : veilleOK ? 'fait = résultats de la journée (relevé du soir de la veille → relevé du ' + esc(frDT(S.releve)) + ')' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
+      <div class="muted" style="padding:0 14px 6px;font-size:.74rem">${Jd} jour${Jd > 1 ? 's' : ''} d’ouverture restant${Jd > 1 ? 's' : ''} ce jour-là · ${estAuj ? (blAuj ? 'fait = ventes du jour du Business Live (' + esc((D.maj || '').replace(/^.*?\d{4},?\s*/, '').slice(0, 5)) + ')' : 'aucune vente enregistrée aujourd’hui pour l’instant : compteurs remis à 0 à minuit') + ' · « – » : pas disponible dans la journée' : JR ? 'fait = résultats exacts de la journée complète, jusqu’à la fermeture (Focus)' : Snext ? 'fait = journée complète, jusqu’à la fermeture (Focus relevé le ' + esc(frDT(Snext.releve)) + ')' : veilleOK ? 'journée pas encore complète dans Focus (elle le sera après le relevé du lendemain)' : 'pas de relevé de fin de journée la veille : « fait » indisponible'}</div>
       ${curseur}
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.9rem">
         <tr style="font-size:.72rem;color:var(--mut)"><td style="padding:4px 4px 4px 12px" title="Inclure dans le texte Teams">Teams</td><td style="padding:4px 12px"></td><td style="padding:4px 12px;text-align:center">Reste à faire</td><td style="padding:4px 12px;text-align:center">Fait ${jourSel === isoAuj ? 'aujourd’hui' : 'ce jour'}</td><td style="padding:4px 12px;text-align:center;color:#93c5fd;font-weight:700">🎯 Objectif du jour</td><td style="padding:4px 12px;text-align:center">Objectif du mois</td><td style="padding:4px 12px;text-align:center">Mois : fait / objectif</td></tr>
