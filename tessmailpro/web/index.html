@@ -810,7 +810,7 @@ function focusCopier(btn){
     'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
   const u = x => x.euro ? ' €' : '', nm = x => (EMO[x.n] ? EMO[x.n] + ' ' : '') + (x.n === 'Commandes OMP' ? 'Maison Protégée' : x.n) + (x.trim ? ' (rattrapage du trimestre)' : '');
   // accessoires : seulement le chiffre d'affaires dans le point Teams (pas les quantités)
-  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n) && !x.pct);
+  const L = P.lignes.filter(x => x.obj > 0 && !focusExclus.has(x.n) && !/^Accessoires/.test(x.n) && !/^CA /.test(x.n) && !x.pct);   // pas de chiffre d'affaires dans le message Teams (non diffusé)
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
   if (ok.length) t.push('🎉 Objectif du jour atteint : ' + ok.map(nm).join(', '), '');
