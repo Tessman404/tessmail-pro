@@ -921,8 +921,16 @@ function focusTuiles(D){
   const VQ = {'Acq BB': v => v['Acq BB'], 'Acq Mobile': v => v['Acq Mobile'], 'MEV Mobile': v => v['MEV Mobile'], 'Pro BB': v => v['Pro BB'], 'Pro Mobile': v => v['Voix Mobile'],
     'Toute MEV BB': v => (v['MEV BB'] || 0) + (v['Autres Mig'] || 0), 'Terminaux': v => v['Terminaux'], 'Commandes OMP': v => v['MP'], 'Cybersécurité': v => v['Cyber'], 'Services Pro': v => v['Services'],
     'Assurances': v => Math.round((v['Terminaux'] || 0) * (v['Tx Assurances'] || 0))};
-  const quiFait = n => { if (!BC || !VQ[n]) return []; const L = [];
-    for (const [nom, v] of Object.entries(BC)){ const q = VQ[n](v); if (q > 0){ const w = nom.trim().split(/\s+/).slice(-1)[0] || nom; L.push({p: w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(), q}); } }
+  // jour passé : qui a fait quoi d'après Focus (chiffres exacts relus le lendemain), sinon le dernier Business Live de ce jour-là
+  const IJ = (() => { if (!jourSel || jourSel === isoAuj) return null; const src = [D.extra, ...Object.values(W.focus_hist || {}).map(x => x.extra)];
+    for (const e of src) if (e && e.indiv_jour && e.jour_date === jourSel) return e.indiv_jour; return null; })();
+  const BCp = !IJ && jourSel && jourSel !== isoAuj ? ((W.focus_hist || {})[jourSel] || {}).collab || null : null;
+  const prenomDe = nom => { const w = nom.trim().split(/\s+/).slice(-1)[0] || nom; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
+  const quiFait = n => { const L = [];
+    if (IJ){ const k = /^CA /.test(n) ? n.slice(3) : n, champ = /^CA |Photo/.test(n) ? 'CAReel' : 'VolReel';
+      for (const [nom, v] of Object.entries(IJ)){ if (/ludovic/i.test(nom)) continue; const g = v[k]; const q = g ? g[champ] : 0; if (q > 0) L.push({p: prenomDe(nom), q: Math.round(q)}); } }
+    else { const SRC = BC || BCp; if (!SRC || !VQ[n]) return [];
+      for (const [nom, v] of Object.entries(SRC)){ const q = VQ[n](v); if (q > 0) L.push({p: prenomDe(nom), q}); } }
     return L.sort((a, b) => b.q - a.q); };
   const JR = (() => { const cible = jourSel || isoAuj, src = [D.extra, ...Object.values(H).map(x => x.extra)];
     for (const e of src) if (e && e.jour && e.jour_date === cible && Object.values(e.jour).some(g => g.VolReel || g.CAReel)) return e.jour;

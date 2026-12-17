@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.32.2"
+VERSION = "0.32.3"
 
 
 def _options():
@@ -866,6 +866,20 @@ def focus_id(kid, debut, fin):
 FOCUS_IA = "Focus-2025 Protection et Sécurité-IA-IA"
 
 
+def _indiv(brut):
+    """Résultats Focus par conseiller → {NOM PRENOM: {objectif: {VolReel, CAReel, C4A#CALC0}}}."""
+    ind = {}
+    for kpi, rows in (brut or {}).items():
+        if not isinstance(rows, dict):
+            continue
+        for lib, v in rows.items():
+            nom = lib.split(" | ")[0].strip()
+            if not isinstance(v, dict) or not re.search(r"\| G\d+-\d+", lib):
+                continue
+            ind.setdefault(nom, {})[kpi] = {k: v[k] for k in ("VolReel", "CAReel", "C4A#CALC0") if k in v}
+    return ind
+
+
 def focus_extra():
     """Mois en cours + trimestre en cours (CA accessoires, retard trimestriel Photo…)."""
     j = dt.date.today()
@@ -879,18 +893,7 @@ def focus_extra():
         log("Focus IA :", e)
     try:
         # résultats de chaque conseiller sur le mois (niveau CC de Focus)
-        brut = focus_par_cc(j.replace(day=1).isoformat(), fm.isoformat())
-        ind = {}
-        for kpi, rows in brut.items():
-            if not isinstance(rows, dict):
-                continue
-            for lib, v in rows.items():
-                nom = lib.split(" | ")[0].strip()
-                if not isinstance(v, dict) or not re.search(r"\| G\d+-\d+", lib):
-                    continue
-                g = {k: v[k] for k in ("VolReel", "CAReel", "C4A#CALC0") if k in v}
-                ind.setdefault(nom, {})[kpi] = g
-        res["indiv"] = ind
+        res["indiv"] = _indiv(focus_par_cc(j.replace(day=1).isoformat(), fm.isoformat()))
     except Exception as e:
         log("Focus par conseiller :", e)
     try:
@@ -900,6 +903,10 @@ def focus_extra():
             v -= dt.timedelta(days=1)
         res["jour"] = focus_periode(v.isoformat(), v.isoformat())
         res["jour_date"] = v.isoformat()
+        try:   # qui a fait quoi la veille (chiffres exacts de Focus, par conseiller)
+            res["indiv_jour"] = _indiv(focus_par_cc(v.isoformat(), v.isoformat()))
+        except Exception as e:
+            log("Focus par conseiller (veille) :", e)
         try:
             res["jour"]["IA"] = focus_id(FOCUS_IA, v.isoformat(), v.isoformat())
         except Exception as e:
@@ -1000,6 +1007,9 @@ def refresh_bl_collab(force=False):
     with LOCK:
         d = load()
         d["bl_collab"] = {"maj": now_s(), "jour": t.date().isoformat(), "vendeurs": vend}
+        h = (d.get("focus_hist") or {}).get(t.date().isoformat())
+        if isinstance(h, dict):
+            h["collab"] = vend          # dernier relevé par conseiller de la journée (pour revenir dessus avec le curseur)
         save(d)
 
 
