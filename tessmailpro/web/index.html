@@ -825,10 +825,10 @@ function focusCopier(btn){
       const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x);
       const ratio = x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)}` : '';
       const qui = x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
-      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + '🔴 ' + grasU(r) + qui);
+      t.push(`${zero ? '❌ ' : ''}${nm(x)} : ` + (ratio ? ratio + ' ➜ ' : '') + r + qui);
       const c = x.fait == null ? null : coul(x);
-      h.push(esc(`${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? `<span style="color:${c}">${esc(ratio)}</span> ➜ ` : '') +
-        '🔴 ' + `<b><span style="color:#d40000;font-size:1.15em;background:#fff1a8;padding:0 3px;border-radius:3px">${esc(grasU(r))}</span></b>` + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
+      h.push(esc(`${zero ? '❌ ' : ''}${nm(x)} : `) + (ratio ? (zero ? `<span style="color:#d40000">${esc(ratio)}</span>` : `<b>${esc(ratio)}</b>`) + ' ➜ ' : '') +
+        `<b><span style="color:#d40000">${esc(r)}</span></b>` + (qui ? `<span style="color:#6b7280">${esc(qui)}</span>` : ''));
     });
     t.push(''); h.push('');
   }
