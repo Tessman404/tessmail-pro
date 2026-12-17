@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.33.4"
+VERSION = "0.33.5"
 
 
 def _options():
@@ -841,7 +841,7 @@ def bl_comptes(mag="G587 Guérande", attrs=None):
         if not isinstance(dims, list) or not any(d.get("Name") == "Magasin" and d.get("Axis") == "Rows" for d in dims):
             continue
         autres = [d for d in dims if d.get("Name") not in ("Magasin", "Account")]
-        acc = {"Name": "Account", "Axis": "Rows", "ReadMode": "Booked",
+        acc = {"Name": "Account", "Axis": "Rows", "ReadMode": "Booked", "Hierarchy": {"Name": "parentId"},
                "Attributes": [{"Name": x, "Obtainability": "Always"} for x in (attrs or ["[Account].name", "[Account].description"])],
                "ResultStructure": [{"Result": "Members", "Visibility": "Visible"}]}
         sf = {"Name": "SousFamille", "Axis": "Rows", "ReadMode": "Booked",
