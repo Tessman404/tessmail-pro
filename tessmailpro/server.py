@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.35.0"
+VERSION = "0.35.1"
 
 
 def _options():
@@ -262,8 +262,11 @@ def load():
 
 def save(d):
     tmp = DB_PATH + ".tmp"
+    txt = json.dumps(d, ensure_ascii=False, indent=1)
+    # un emoji « cassé » (demi-caractère) dans un texte lu empêchait tout l'enregistrement : on le remplace
+    txt = txt.encode("utf-8", "replace").decode("utf-8")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
+        f.write(txt)
     os.replace(tmp, DB_PATH)
 
 
