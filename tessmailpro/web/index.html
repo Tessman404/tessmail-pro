@@ -1352,19 +1352,24 @@ function incentiveCard(D){
   const vo = (x, v) => x.taux ? pc(v) : n1(v);
   const lignes = L.map(x => `<tr style="${x.sep ? 'border-bottom:2px solid var(--line);' : ''}border-top:1px solid rgba(255,255,255,.06)">
       <td style="padding:8px 10px;font-weight:600">${x.e} ${esc(x.n)}</td>
-      <td style="${th};font-weight:700">${vr(x)}</td><td style="${th}" class="muted">${vo(x, x.o)}</td>
-      <td style="${th};font-weight:800;color:${cc(x.c)}">${pc(x.ro)}</td><td style="${th}" class="muted">${vo(x, x.om)}</td>
+      <td style="${th};font-weight:700">${vr(x)}</td><td style="${th}" class="muted inc-opt">${vo(x, x.o)}</td>
+      <td style="${th};font-weight:800;color:${cc(x.c)}">${pc(x.ro)}</td><td style="${th}" class="muted inc-opt">${vo(x, x.om)}</td>
       <td style="${th};font-weight:800;color:#fb923c">${x.reste > 0 ? x.reste : ''}</td>
       <td style="${th}"><span style="display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:800;background:${cc(x.c)}22;color:${cc(x.c)}">${c2(x.c)}</span></td>
-      <td style="${th};font-size:.8rem" class="muted">${x.next == null ? '🏆 palier max' : x.taux ? 'viser ' + pc(x.next) + ' → ' + c2(x.nextC) : '+' + x.next + ' → ' + c2(x.nextC)}</td></tr>`).join('');
+      <td style="${th};font-size:.8rem" class="muted inc-opt">${x.next == null ? '🏆 palier max' : x.taux ? 'viser ' + pc(x.next) + ' → ' + c2(x.nextC) : '+' + x.next + ' → ' + c2(x.nextC)}</td></tr>`).join('');
   return `<div class="card" style="margin-top:14px">
     <div style="display:flex;justify-content:flex-end;margin-bottom:-6px"><button class="btn" onclick="copierTexte(this, window._incTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div>
     <div class="grp">🏅 Coefficient incentive · estimation ${live ? 'en direct (Focus jusqu’à hier + ventes du jour)' : 'au ' + I.veille.slice(8, 10) + '/' + I.veille.slice(5, 7) + ' au soir (Focus)'}</div>
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.88rem">
-      <thead><tr><th style="${thd};text-align:left">Indicateur</th><th style="${thd}">R</th><th style="${thd}">O à date</th><th style="${thd}">R/O</th><th style="${thd}">O mois</th><th style="${thd};background:#ea580c;color:#fff">Reste à faire</th><th style="${thd}">Coefficient</th><th style="${thd}">Prochain palier</th></tr></thead>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 12px">
+      <div style="padding:8px 18px;border-radius:14px;border:3px solid ${cc(coef)};background:${cc(coef)}22;text-align:center">
+        <div class="muted" style="font-size:.7rem;text-transform:uppercase;letter-spacing:.05em">Coefficient</div>
+        <div style="font-size:2rem;font-weight:900;line-height:1.1;color:${cc(coef)}">${c2(coef)}</div></div>
+      <div class="muted" style="font-size:.8rem;flex:1;min-width:180px">${L.filter(x => x.c >= 1.40).length} indicateur(s) au palier maximum sur 7</div></div>
+    <style>@media (max-width: 700px){ .inc-opt{display:none} .inc-tab td,.inc-tab th{padding:6px 5px!important;font-size:.8rem} }</style>
+    <div style="overflow-x:auto"><table class="inc-tab" style="width:100%;border-collapse:collapse;font-size:.88rem">
+      <thead><tr><th style="${thd};text-align:left">Indicateur</th><th style="${thd}">R</th><th style="${thd}" class="inc-opt">O à date</th><th style="${thd}">R/O</th><th style="${thd}" class="inc-opt">O mois</th><th style="${thd};background:#ea580c;color:#fff">Reste à faire</th><th style="${thd}">Coefficient</th><th style="${thd}" class="inc-opt">Prochain palier</th></tr></thead>
       <tbody>${lignes}</tbody>
-      <tfoot><tr style="border-top:2px solid var(--line)"><td style="padding:10px;font-weight:800">Coefficient</td><td colspan="5"></td>
-        <td style="${th}"><span style="display:inline-block;padding:4px 12px;border-radius:10px;font-weight:900;font-size:1.15rem;background:${cc(coef)}22;color:${cc(coef)};border:2px solid ${cc(coef)}">${c2(coef)}</span></td><td></td></tr></tfoot>
+
     </table></div>
     <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
 }
