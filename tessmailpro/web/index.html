@@ -1262,6 +1262,12 @@ function objIndivCard(){
     </table></div>`;
 }
 /* un seul bouton « Mettre à jour Focus » (onglets Focus et Objectif individuel) : relance le relevé puis rafraîchit les deux onglets */
+function copierTexte(btn, r){
+  if (!r) return;
+  const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
+  try { navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([r.html], {type: 'text/html'}), 'text/plain': new Blob([r.plain], {type: 'text/plain'})})]).then(fin, () => navigator.clipboard.writeText(r.plain).then(fin)); }
+  catch (e) { navigator.clipboard.writeText(r.plain).then(fin); }
+}
 function copierRappel(btn){
   const r = window._rappel;
   if (!r){ btn.innerHTML = '✅ Tout le monde valide au moins 2 objectifs sur 3'; return; }
@@ -1311,6 +1317,25 @@ function incentiveCard(D){
   L.forEach(x => { x.ro = x.o ? x.r / x.o : 0; x.c = palier(x.ro); x.reste = x.taux ? null : Math.round(x.om - x.r);
     const s0 = seuils.find(t => x.ro < t); x.next = s0 == null ? null : x.taux ? s0 * x.o : Math.max(1, Math.ceil(s0 * x.o - x.r - 1e-9)); x.nextC = s0 == null ? null : palier(s0); });
   const coef = L.reduce((a, x) => a + x.c, 0) / L.length;
+  // texte Teams : coefficient, indicateurs au palier max, puis ceux à pousser (le plus proche du palier suivant d'abord)
+  { const n1t = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1}), c2t = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const court = {'Acquisitions Broadband GP': 'Acquisitions Box', 'Acquisitions Forfaits Mobiles GP': 'Acquisitions Mobile', 'MEV Mobile et Broadband GP': 'MEV Mobile et Box',
+      'Broadband, Voix Mobile et Multilignes Pro': 'Pro (Box, Mobile, Multilignes)', 'Taux Assurance': 'Taux d’assurance', 'Terminaux mobiles GP (hors prepaid hors pro)': 'Terminaux', 'Commandes Orange Maison Protégée': 'Maison protégée'};
+    const nm = x => x.e + ' ' + (court[x.n] || x.n), roT = x => n1t(x.ro * 100) + ' %';
+    const hh = (d => String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0'))(new Date());
+    const titre = live ? `🏅 Coefficient incentive · point à ${hh}` : `🏅 Coefficient incentive · au ${I.veille.slice(8, 10)}/${I.veille.slice(5, 7)} au soir`;
+    const t = [titre, '', `Coefficient estimé : ${c2t(coef)}`, ''], h = [`<b>${esc(titre)}</b>`, '', `Coefficient estimé : <b><span style="color:${coef >= 1.25 ? '#1a7f37' : coef >= 1.10 ? '#d97706' : '#d40000'};font-size:1.2em">${c2t(coef)}</span></b>`, ''];
+    // les plus proches de leur palier suivant d'abord
+    const bornes = x => x.nextC === 1.10 ? 1 : x.nextC === 1.25 ? 1.10 : 1.25;
+    const max = L.filter(x => x.next == null), autres = L.filter(x => x.next != null).sort((a, b) => b.ro / bornes(b) - a.ro / bornes(a));
+    if (max.length){ t.push('🏆 Au palier maximum (1,40) :', ''); h.push(esc('🏆 Au palier maximum (1,40) :'), '');
+      max.forEach(x => { t.push(`✅ ${nm(x)} : ${roT(x)}`); h.push(`<b><span style="color:#1a7f37">✅ ${esc(nm(x))} : ${esc(roT(x))}</span></b>`); }); t.push(''); h.push(''); }
+    if (autres.length){ t.push('📈 Pour gagner du coefficient :', ''); h.push(esc('📈 Pour gagner du coefficient :'), '');
+      autres.forEach(x => { const but = x.taux ? `viser ${n1t(x.next * 100)} %` : `encore ${x.next}`;
+        t.push(`${nm(x)} : ${roT(x)} ➜ ${c2t(x.c)} · ${but} pour passer à ${c2t(x.nextC)}`);
+        h.push(`${esc(nm(x))} : <b>${esc(roT(x))}</b> ➜ ${esc(c2t(x.c))} · <b><span style="color:#d40000">${esc(but)}</span></b> pour passer à <b>${esc(c2t(x.nextC))}</b>`); }); }
+    while (t.length && t[t.length - 1] === ''){ t.pop(); h.pop(); }
+    window._incTxt = {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'}; }
   const n1 = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
   const pc = v => n1(v * 100) + ' %', c2 = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const cc = c => c >= 1.40 ? '#4ade80' : c >= 1.25 ? '#a3e635' : c >= 1.10 ? '#fbbf24' : '#f87171';
@@ -1325,6 +1350,7 @@ function incentiveCard(D){
       <td style="${th}"><span style="display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:800;background:${cc(x.c)}22;color:${cc(x.c)}">${c2(x.c)}</span></td>
       <td style="${th};font-size:.8rem" class="muted">${x.next == null ? '🏆 palier max' : x.taux ? 'viser ' + pc(x.next) + ' → ' + c2(x.nextC) : '+' + x.next + ' → ' + c2(x.nextC)}</td></tr>`).join('');
   return `<div class="card" style="margin-top:14px">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:-6px"><button class="btn" onclick="copierTexte(this, window._incTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div>
     <div class="grp">🏅 Coefficient incentive · estimation ${live ? 'en direct (Focus jusqu’à hier + ventes du jour)' : 'au ' + I.veille.slice(8, 10) + '/' + I.veille.slice(5, 7) + ' au soir (Focus)'}</div>
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.88rem">
       <thead><tr><th style="${thd};text-align:left">Indicateur</th><th style="${thd}">R</th><th style="${thd}">O à date</th><th style="${thd}">R/O</th><th style="${thd}">O mois</th><th style="${thd};background:#ea580c;color:#fff">Reste à faire</th><th style="${thd}">Coefficient</th><th style="${thd}">Prochain palier</th></tr></thead>
