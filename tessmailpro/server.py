@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.35.2"
+VERSION = "0.35.3"
 
 
 def _options():
@@ -1922,7 +1922,8 @@ def tool_call(name, args):
         t = json.dumps(r, ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
-    if name == "lire_capture" and args.get("fichier") == "focus_kpi_liste":
+    if name == "lire_capture" and str(args.get("fichier", "")).startswith("focus_kpi_liste"):
+        filtre = str(args["fichier"])[len("focus_kpi_liste"):].lstrip(":") or r"IA|Apple|Studio"
         # liste des objectifs (membres SousKPI) qui ont des ventes ce mois-ci à G587
         body = _focus_modele()
         body.pop("AsyncResponseRequest", None)
@@ -1947,7 +1948,7 @@ def tool_call(name, args):
         i = re.search(r'"Name":"SousKPI_LBH\.ID"[^\]]*"Values":\[([^\]]*)\]', t)
         try:
             ds, ids = json.loads("[" + n.group(1) + "]"), json.loads("[" + i.group(1) + "]")
-            paires = [[a, b] for a, b in zip(ids, ds) if re.search(r"IA|Apple|Studio", b)]
+            paires = [[a, b] for a, b in zip(ids, ds) if re.search(filtre, a + " " + b, re.I)]
         except Exception:
             paires = None
         return {"statut": t[:3], "paires": paires}
