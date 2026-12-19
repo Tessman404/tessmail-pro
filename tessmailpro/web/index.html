@@ -1328,12 +1328,17 @@ function incentiveCard(D){
     // les plus proches de leur palier suivant d'abord
     const bornes = x => x.nextC === 1.10 ? 1 : x.nextC === 1.25 ? 1.10 : 1.25;
     const max = L.filter(x => x.next == null), autres = L.filter(x => x.next != null).sort((a, b) => b.ro / bornes(b) - a.ro / bornes(a));
-    if (max.length){ t.push('🏆 Au palier maximum (1,40) :', ''); h.push(esc('🏆 Au palier maximum (1,40) :'), '');
+    if (max.length){ t.push('🏆 Coefficient incentive :', ''); h.push(esc('🏆 Coefficient incentive :'), '');
       max.forEach(x => { t.push(`✅ ${nm(x)} : ${roT(x)}`); h.push(`<b><span style="color:#1a7f37">✅ ${esc(nm(x))} : ${esc(roT(x))}</span></b>`); }); t.push(''); h.push(''); }
     if (autres.length){ t.push('📈 Pour gagner du coefficient :', ''); h.push(esc('📈 Pour gagner du coefficient :'), '');
+      // par jour : ce qu'il faut faire chaque jour d'ouverture restant pour finir le mois à ce palier
+      const JR = Math.max(1, joursOuvres().rest);
       autres.forEach(x => { const but = x.taux ? `viser ${n1t(x.next * 100)} %` : `encore ${x.next}`;
-        t.push(`${nm(x)} : ${roT(x)} ➜ ${c2t(x.c)} · ${but} pour passer à ${c2t(x.nextC)}`);
-        h.push(`${esc(nm(x))} : <b>${esc(roT(x))}</b> ➜ ${esc(c2t(x.c))} · <b><span style="color:#d40000">${esc(but)}</span></b> pour passer à <b>${esc(c2t(x.nextC))}</b>`); }); }
+        const km = x.taux ? 0 : Math.ceil(({1.10: 1, 1.25: 1.10, 1.40: 1.25})[x.nextC] * x.om - x.r - 1e-9);
+        const pj = !x.taux && km > 0 ? Math.ceil(km / JR - 1e-9) : null;
+        const sj = pj == null ? '' : `, soit ${pj} par jour jusqu’à la fin du mois`;
+        t.push(`${nm(x)} : ${roT(x)} ➜ ${c2t(x.c)} · ${but} pour passer à ${c2t(x.nextC)}${sj}`);
+        h.push(`${esc(nm(x))} : <b>${esc(roT(x))}</b> ➜ ${esc(c2t(x.c))} · <b><span style="color:#d40000">${esc(but)}</span></b> pour passer à <b>${esc(c2t(x.nextC))}</b>${esc(sj)}`); }); }
     while (t.length && t[t.length - 1] === ''){ t.pop(); h.pop(); }
     window._incTxt = {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'}; }
   const n1 = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
