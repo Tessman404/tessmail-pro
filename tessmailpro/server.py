@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.35.3"
+VERSION = "0.36.0"
 
 
 def _options():
@@ -885,6 +885,68 @@ def bl_comptes(mag="G587 Guérande", attrs=None):
     return out or {"brut": txt[:4000], "requete": json.dumps(garde, ensure_ascii=False)[:3000]}
 
 
+def focus_noeud(chemin, debut, fin):
+    """Un nœud de la hiérarchie des objectifs Focus (ex. « 2025 Toute MEV].[2025 MEV ») : {VolReel, VolObj, …} pour G587."""
+    body = _focus_modele()
+    body.pop("AsyncResponseRequest", None)
+    it = body["Batch"][3]
+    for o in _walk(it):
+        if o.get("Comparison") == "BETWEEN" and "High" in o:
+            o["Low"], o["High"] = debut, fin
+        if o.get("FieldName") == "[SousKPI_LBH].key":
+            for e in o.get("Elements") or []:
+                e["Low"] = "[SousKPI_LBH].[Hier_KPI].[(all)].[Focus].[%s]" % chemin
+        if o.get("FieldName") == "[Account].key" and isinstance(o.get("Elements"), list):
+            ref = o["Elements"][0]
+            lows = [e.get("Low") for e in o["Elements"]]
+            for acc in ("VolReel", "VolObj"):
+                u = "[Account].[parentId].&[%s]" % acc
+                if u not in lows:
+                    e2 = dict(ref)
+                    e2["Low"] = u
+                    o["Elements"].append(e2)
+    body["Batch"] = [it]
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=200)
+    st, _, txt = t.partition(" ")
+    if st != "200":
+        return {}
+    for g in (json.loads(txt).get("Batch") or [{}])[0].get("Grids") or []:
+        vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+        cols = next((a for a in g.get("Axes", []) if a.get("Name") == "COLUMNS"), {})
+        dims = [x.get("Name") for x in cols.get("Dimensions", [])]
+        if "Account" not in dims:
+            continue
+        ids = cols["Tuples"][dims.index("Account")]["TupleElementIds"]["Values"]
+        r = {}
+        for i, v in zip(ids, vals):
+            try:
+                r[re.sub(r".*&\[(.*)\]$", r"\1", i)] = round(float(v), 4)
+            except (TypeError, ValueError):
+                pass
+        return r
+    return {}
+
+
+# coefficient incentive : les 7 indicateurs (objectif « à date » = cumul des objectifs jour par jour)
+INC_KPI = ["Acq BB", "Acq Mobile", "Pro BB", "Pro Mobile", "Assurances", "Terminaux", "Commandes OMP"]
+INC_MEV = "2025 Toute MEV].[2025 MEV"   # MEV Mobile et Broadband GP
+
+
+def focus_incentive(v):
+    """Objectifs à date (jusqu'à la veille v, et jusqu'à ce soir) et MEV GP pour le coefficient incentive."""
+    j = dt.date.today()
+    d0 = j.replace(day=1)
+    fm = (j.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    garde = lambda r: {k: {c: (r.get(k) or {}).get(c) for c in ("VolReel", "VolObj")} for k in INC_KPI}
+    res = {"veille": v.isoformat()}
+    res["a_date"] = garde(focus_periode(d0.isoformat(), v.isoformat())) if v >= d0 else {}
+    res["a_auj"] = garde(focus_periode(d0.isoformat(), j.isoformat()))
+    res["mev"] = {"mois": focus_noeud(INC_MEV, d0.isoformat(), fm.isoformat()),
+                  "a_date": focus_noeud(INC_MEV, d0.isoformat(), v.isoformat()) if v >= d0 else {},
+                  "a_auj": focus_noeud(INC_MEV, d0.isoformat(), j.isoformat())}
+    return res
+
+
 def focus_id(kid, debut, fin):
     """Un objectif Focus par son identifiant (ex. IA) : {VolReel, VolObj, CAReel, …} pour G587 entre deux dates."""
     body = _focus_modele()
@@ -977,6 +1039,13 @@ def focus_extra():
             log("Focus IA jour :", e)
     except Exception as e:
         log("Focus jour :", e)
+    try:
+        v = j - dt.timedelta(days=1)
+        while v.weekday() == 6:
+            v -= dt.timedelta(days=1)
+        res["incentive"] = focus_incentive(v)
+    except Exception as e:
+        log("Focus incentive :", e)
     return res
 
 

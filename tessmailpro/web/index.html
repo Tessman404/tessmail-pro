@@ -900,6 +900,7 @@ function focusTuiles(D){
   const blHier = (() => { const ks = Object.keys(W.focus_hist || {}).filter(k => k < isoAuj).sort(); for (let i = ks.length - 1; i >= 0; i--){ const b = (W.focus_hist[ks[i]] || {}).bl; if (b && b.valeurs) return b.valeurs; } return null; })();
   const blPerime = (a0.getHours() * 60 + a0.getMinutes() < 9 * 60) || (blHier && JSON.stringify(blHier) === JSON.stringify((D.magasin || {}).valeurs || []));
   // pas de date Business Live lue : on se fie à la date du relevé
+  window._blAuj = false;
   const blAuj = (mj0 ? MOIS0[mj0[1]] === a0.getMonth() && +mj0[2] === a0.getDate() && +mj0[3] === a0.getFullYear() : ((W.focus || {}).last_ok || '').slice(0, 10) === isoAuj && !!(D.magasin || {}).valeurs) && !blPerime;
   const C0 = D.colonnes || [], V0 = (D.magasin || {}).valeurs || [], bl = k => { const i = C0.indexOf(k); return i < 0 ? null : V0[i]; };
   const term0 = bl('Terminaux');
@@ -1048,6 +1049,7 @@ function focusTuiles(D){
   const assMois = (((ST.Assurances || T.Assurances || {}).taux_liste) || []).map(x => x[1])[0] || null;
   const quiAss = nomsQ(quiFait('Assurances'));
   const reJour = txRE ? txRE.replace(/ \(.*$/, '') : null;
+  window._blAuj = blAuj && !jourSel || blAuj && jourSel === isoAuj;
   window._focusPoint = {assMois, reTxt, quiAss, quiRE, reJour, prog, heure: heureReleve, jour: jourSel ? libJour(jourSel) : 'Aujourd’hui', auj: jourSel === isoAuj || !jourSel, lignes, txAss, fmt, fmtF,
     atteints: [...TELCO, ...MULTI, ...autres].filter(n => ST[n] && (ST[n].ro || 0) >= 100)};
   const pj = lignes.length ? `<div style="margin-top:14px;border-radius:14px;background:rgba(251,146,60,.06);border:1px solid #fb923c55;overflow:hidden">
@@ -1284,6 +1286,54 @@ async function majFocus(){
   }
   window._focusEnCours = false; focusCard(); objIndivCard();
 }
+/* Coefficient incentive (Cap 2025) : 7 indicateurs, coefficient par palier de R/O, coefficient final = moyenne des 7.
+   R = Focus jusqu'à hier + ventes du jour (Business Live) ; O à date = objectifs cumulés jusqu'à hier + part de la journée écoulée. */
+function incentiveCard(D){
+  const EX = D.extra || {}, I = EX.incentive, M = EX.mois || {};
+  if (!I || !I.a_auj) return `<div class="card" style="margin-top:14px"><div class="grp">🏅 Coefficient incentive</div><div class="muted">Clique sur « Mettre à jour Focus » pour calculer le coefficient.</div></div>`;
+  const live = !!window._blAuj, pr = live ? (window._focusPoint || {}).prog || 0 : 0;
+  const bl = {}; (D.colonnes || []).forEach((c, i) => bl[c] = live ? ((D.magasin || {}).valeurs || [])[i] || 0 : 0);
+  const g = (o, k, c) => ((o || {})[k] || {})[c] || 0;
+  const oDate = k => { const h = g(I.a_date, k, 'VolObj'), a = g(I.a_auj, k, 'VolObj'); return h + (a - h) * pr; };
+  const palier = ro => ro < 1 ? 1 : ro < 1.10 ? 1.10 : ro < 1.25 ? 1.25 : 1.40;
+  const seuils = [1, 1.10, 1.25];
+  const te = g(M, 'Terminaux', 'VolReel') + (bl['Terminaux'] || 0);
+  const as = g(M, 'Assurances', 'VolReel') + Math.round((bl['Terminaux'] || 0) * (bl['Tx Assurances'] || 0));
+  const mevH = (I.mev.a_date || {}).VolObj || 0, mevA = (I.mev.a_auj || {}).VolObj || 0;
+  const L = [
+    {n: 'Acquisitions Broadband GP', e: '🏠', r: g(M, 'Acq BB', 'VolReel') + (bl['Acq BB'] || 0), o: oDate('Acq BB'), om: g(M, 'Acq BB', 'VolObj')},
+    {n: 'Acquisitions Forfaits Mobiles GP', e: '📶', r: g(M, 'Acq Mobile', 'VolReel') + (bl['Acq Mobile'] || 0), o: oDate('Acq Mobile'), om: g(M, 'Acq Mobile', 'VolObj')},
+    {n: 'MEV Mobile et Broadband GP', e: '📲', r: ((I.mev.mois || {}).VolReel || 0) + (bl['MEV BB'] || 0) + (bl['MEV Mobile'] || 0), o: mevH + (mevA - mevH) * pr, om: (I.mev.mois || {}).VolObj || 0, sep: true},
+    {n: 'Broadband, Voix Mobile et Multilignes Pro', e: '🏢', r: g(M, 'Pro BB', 'VolReel') + g(M, 'Pro Mobile', 'VolReel') + (bl['Pro BB'] || 0) + (bl['Voix Mobile'] || 0) + (bl['Multiligne'] || 0), o: oDate('Pro BB') + oDate('Pro Mobile'), om: g(M, 'Pro BB', 'VolObj') + g(M, 'Pro Mobile', 'VolObj')},
+    {n: 'Taux Assurance', e: '☂️', taux: true, r: te ? as / te : 0, o: 0.30, om: 0.30},
+    {n: 'Terminaux mobiles GP (hors prepaid hors pro)', e: '📱', r: te, o: oDate('Terminaux'), om: g(M, 'Terminaux', 'VolObj')},
+    {n: 'Commandes Orange Maison Protégée', e: '🔐', r: g(M, 'Commandes OMP', 'VolReel') + (bl['MP'] || 0), o: oDate('Commandes OMP'), om: g(M, 'Commandes OMP', 'VolObj')}];
+  L.forEach(x => { x.ro = x.o ? x.r / x.o : 0; x.c = palier(x.ro); x.reste = x.taux ? null : Math.round(x.om - x.r);
+    const s0 = seuils.find(t => x.ro < t); x.next = s0 == null ? null : x.taux ? s0 * x.o : Math.max(1, Math.ceil(s0 * x.o - x.r - 1e-9)); x.nextC = s0 == null ? null : palier(s0); });
+  const coef = L.reduce((a, x) => a + x.c, 0) / L.length;
+  const n1 = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  const pc = v => n1(v * 100) + ' %', c2 = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const cc = c => c >= 1.40 ? '#4ade80' : c >= 1.25 ? '#a3e635' : c >= 1.10 ? '#fbbf24' : '#f87171';
+  const th = 'padding:8px 10px;text-align:center;white-space:nowrap', thd = th + ';background:#fb923c22;color:#fdba74;font-size:.75rem;text-transform:uppercase;letter-spacing:.03em';
+  const vr = x => x.taux ? pc(x.r) : Math.round(x.r).toLocaleString('fr-FR');
+  const vo = (x, v) => x.taux ? pc(v) : n1(v);
+  const lignes = L.map(x => `<tr style="${x.sep ? 'border-bottom:2px solid var(--line);' : ''}border-top:1px solid rgba(255,255,255,.06)">
+      <td style="padding:8px 10px;font-weight:600">${x.e} ${esc(x.n)}</td>
+      <td style="${th};font-weight:700">${vr(x)}</td><td style="${th}" class="muted">${vo(x, x.o)}</td>
+      <td style="${th};font-weight:800;color:${cc(x.c)}">${pc(x.ro)}</td><td style="${th}" class="muted">${vo(x, x.om)}</td>
+      <td style="${th};font-weight:800;color:#fb923c">${x.reste > 0 ? x.reste : ''}</td>
+      <td style="${th}"><span style="display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:800;background:${cc(x.c)}22;color:${cc(x.c)}">${c2(x.c)}</span></td>
+      <td style="${th};font-size:.8rem" class="muted">${x.next == null ? '🏆 palier max' : x.taux ? 'viser ' + pc(x.next) + ' → ' + c2(x.nextC) : '+' + x.next + ' → ' + c2(x.nextC)}</td></tr>`).join('');
+  return `<div class="card" style="margin-top:14px">
+    <div class="grp">🏅 Coefficient incentive · estimation ${live ? 'en direct (Focus jusqu’à hier + ventes du jour)' : 'au ' + I.veille.slice(8, 10) + '/' + I.veille.slice(5, 7) + ' au soir (Focus)'}</div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.88rem">
+      <thead><tr><th style="${thd};text-align:left">Indicateur</th><th style="${thd}">R</th><th style="${thd}">O à date</th><th style="${thd}">R/O</th><th style="${thd}">O mois</th><th style="${thd};background:#ea580c;color:#fff">Reste à faire</th><th style="${thd}">Coefficient</th><th style="${thd}">Prochain palier</th></tr></thead>
+      <tbody>${lignes}</tbody>
+      <tfoot><tr style="border-top:2px solid var(--line)"><td style="padding:10px;font-weight:800">Coefficient</td><td colspan="5"></td>
+        <td style="${th}"><span style="display:inline-block;padding:4px 12px;border-radius:10px;font-weight:900;font-size:1.15rem;background:${cc(coef)}22;color:${cc(coef)};border:2px solid ${cc(coef)}">${c2(coef)}</span></td><td></td></tr></tfoot>
+    </table></div>
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
+}
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
   // date et heure du dernier relevé réussi, bien visibles ; alerte si le dernier essai a échoué
@@ -1293,7 +1343,7 @@ function focusCard(){
     ${btnMajFocus()}</div>
     ${echec ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ Dernier essai le ${dh(F.last_try)} : ${esc(F.error)}</div>` : ''}`;
   if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : clique sur « Mettre à jour Focus ».'}</div>`; return; }
-  D._releve = F.last_ok; el.innerHTML = head + focusTuiles(D);
+  D._releve = F.last_ok; el.innerHTML = head + focusTuiles(D) + incentiveCard(D);
 }
 function vgCard(){
   const V = W.vg || {}, D = V.data, el = document.getElementById('vg');
