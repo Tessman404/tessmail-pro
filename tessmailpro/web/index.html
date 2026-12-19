@@ -1244,7 +1244,8 @@ function objIndivCard(){
       if (x.taux === 'acc'){ if (tx.acc == null) continue; tot++; if (tx.acc >= CIBLE.acc - 1e-9) ok++; continue; }
       if (x.k === 'Cybersécurité'){ if (tx.cyb == null || part(x, n) == null) continue; tot++; if (tx.cyb >= CIBLE.cyb - 1e-9) ok++; continue; }
       const p = part(x, n); if (p == null) continue; const r = fait(x, n); if (r == null) continue; tot++; if (r >= x.obj * p - 1e-9) ok++; }
-    if (!tot) return `<td style="${th}" class="muted">–</td>`;
+    return bilanCell(ok, tot); };
+  const bilanCell = (ok, tot) => { if (!tot) return `<td style="${th}" class="muted">–</td>`;
     const q = ok / tot, c = q >= 0.75 ? '#22c55e' : q >= RY ? '#4ade80' : q >= 0.25 ? '#fbbf24' : '#f87171';
     return `<td style="${th};background:${c}22"><div style="font-size:1.05rem;font-weight:900;color:${c}">${ok} / ${tot}</div><div class="muted" style="font-size:.7rem">${Math.round(q * 100)} %</div></td>`; };
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem;margin-bottom:10px">Objectif du mois du magasin réparti selon le temps de présence (planning, pauses et absences retirées). Ludovic (directeur) n’a pas d’objectif · Chloé (apprentie) est en stand-by · Jeanne n’est pas comptée sur le pro · IA : objectif global du magasin.
@@ -1260,7 +1261,7 @@ function objIndivCard(){
       if (x.taux === 'acc'){ if (accMag != null){ tot++; if (accMag >= CIBLE.acc - 1e-9) ok++; } continue; }
       if (x.k === 'Cybersécurité'){ if (cybMag != null){ tot++; if (cybMag >= CIBLE.cyb - 1e-9) ok++; } continue; }
       const r = x.champ === 'CAReel' && x.k !== 'Photo' ? (M[x.src] || {}).CAReel : (T[x.src] || {}).reel; if (r == null) continue; tot++; if (r >= x.obj - 1e-9) ok++; }
-      return `<td style="${th}" class="muted"><b>${ok} / ${tot}</b></td>`; })()}</tr>
+      return bilanCell(ok, tot); })()}</tr>
     </table></div>`;
 }
 /* un seul bouton « Mettre à jour Focus » (onglets Focus et Objectif individuel) : relance le relevé puis rafraîchit les deux onglets */
