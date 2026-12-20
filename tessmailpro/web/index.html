@@ -6,7 +6,7 @@
 <title>MyStore</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<link rel="stylesheet" href="mdi/css/materialdesignicons.min.css">
 <style>
 *{box-sizing:border-box}
 html{background:#0d0a17}
@@ -1122,7 +1122,6 @@ async function objPdfPartager(){
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
   // bibliothèques du PDF chargées à l'avance (le bouton répond plus vite)
-  setTimeout(() => { chargerJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js').catch(() => {}); chargerJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js').catch(() => {}); }, 1500);
   const H = W.heures_equipe || {}, P0 = H.personnes || {}, F = (W.focus || {}).data || {}, T0 = (F.resultats || {}).tuiles || {}, EX = F.extra || {}, M0 = EX.mois || {};
   // Focus s'arrête à la veille : on ajoute les ventes du jour (Business Live) si Focus a été relevé aujourd'hui
   const isoA = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());

@@ -1886,8 +1886,16 @@ def wa_debug(page):
 
 def html_pdf(page, html):
     """Transforme une page HTML en PDF A4 paysage (Chromium invisible du mini PC), mis à l'échelle pour tenir en largeur."""
+    # sécurité : on retire tout ce qui pourrait agir (scripts, cadres, liens, actions) et la page ne peut rien charger
+    # depuis Internet ni contacter Outlook / Focus (même session de navigateur)
+    html = re.sub(r"(?is)<(script|iframe|object|embed|frameset)\b.*?</\1\s*>", "", html)
+    html = re.sub(r"(?is)</?(script|iframe|object|embed|frame|frameset|link|base|form)\b[^>]*>", "", html)
+    html = re.sub(r"(?is)<meta[^>]+http-equiv[^>]*>", "", html)
+    html = re.sub(r"(?i)\son[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", html)
+    html = re.sub(r"(?i)(javascript|vbscript)\s*:", "", html)
     p = page.context.new_page()
     try:
+        p.route("**/*", lambda r: r.continue_() if r.request.url.startswith(("data:", "about:")) else r.abort())
         p.set_content(html, wait_until="load", timeout=30000)
         w = p.evaluate("() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)")
         sc = max(0.25, min(1.0, 1075.0 / max(1, w)))

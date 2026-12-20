@@ -7,8 +7,10 @@
   notification part sur l'iPhone.
 - L'appli ne fait que lire : pas d'écran de connexion Outlook ni de clé Claude ici.
 """
+import hashlib
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -23,6 +25,17 @@ LOCK = threading.Lock()
 FAILS = {}          # adresse → [horodatages des échecs]
 ALL_FAILS = []      # tous les échecs (1 h glissante)
 LOCKED_UNTIL = [0.0]
+# politique de sécurité du contenu : la page ne peut charger ni contacter que MyStore lui-même
+# (même si un texte piégé arrivait dans la page, il ne pourrait rien envoyer ailleurs)
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+       "font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+       "form-action 'self'; object-src 'none'")
+MDI_RX = re.compile(r"/mdi/(css|fonts)/materialdesignicons(\.min\.css|-webfont\.woff2?)")
+
+
+def _h(tok):
+    """Les jetons de connexion ne sont jamais enregistrés en clair : seule leur empreinte est gardée."""
+    return "h:" + hashlib.sha256(tok.encode()).hexdigest()
 
 LOGIN_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -71,8 +84,14 @@ def make_handler(ctx):
         def log_message(self, *a):
             pass
 
+        timeout = 30   # une connexion qui traîne est coupée (évite de bloquer l'appli)
+
         def _ip(self):
-            return self.headers.get("CF-Connecting-IP") or self.client_address[0]
+            # l'adresse donnée par Cloudflare n'est crue que si la demande vient bien du tunnel (réseau interne)
+            a = self.client_address[0]
+            if a.startswith(("172.30.", "127.")) and self.headers.get("CF-Connecting-IP"):
+                return self.headers.get("CF-Connecting-IP")
+            return a
 
         def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
             b = body if isinstance(body, bytes) else (body.encode() if isinstance(body, str) else json.dumps(body, ensure_ascii=False).encode())
@@ -84,6 +103,10 @@ def make_handler(ctx):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Strict-Transport-Security", "max-age=31536000")
+            self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+            self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+            if ctype.startswith("text/html"):
+                self.send_header("Content-Security-Policy", CSP)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -96,7 +119,7 @@ def make_handler(ctx):
                 return None
             with LOCK:
                 s = _load()
-                exp = s.get(tok)
+                exp = s.get(_h(tok)) or s.get(tok)      # ancien format accepté jusqu'à expiration
                 if exp and exp > time.time():
                     return tok
             return None
@@ -107,11 +130,23 @@ def make_handler(ctx):
             self._send(200, data, ctype, {"Cache-Control": "public, max-age=86400"})
 
         def _body(self):
-            n = int(self.headers.get("Content-Length") or 0)
             try:
-                return json.loads(self.rfile.read(n) or b"{}") if n < 1500000 else {}
+                n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return {}
+            if n <= 0 or n > 1500000:
+                return {}
+            try:
+                return json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                return {}
+
+        def _origine_ok(self):
+            """Protection contre les envois depuis un autre site : l'origine doit être MyStore lui-même."""
+            o = self.headers.get("Origin")
+            if not o:
+                return True
+            return urlparse(o).netloc == (self.headers.get("Host") or "")
 
         def do_GET(self):
             p = urlparse(self.path).path.rstrip("/") or "/"
@@ -124,6 +159,8 @@ def make_handler(ctx):
                     return self._send(200, f.read(), "application/javascript; charset=utf-8", extra={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
             if p == "/manifest.json":
                 return self._send(200, MANIFEST, "application/manifest+json")
+            if MDI_RX.fullmatch(p):
+                return self._static(p[1:], "text/css; charset=utf-8" if p.endswith(".css") else "font/" + p.rsplit(".", 1)[1])
             if not self._session():
                 if p.startswith("/api/"):
                     return self._send(401, {"ok": False, "error": "Connexion requise"})
@@ -170,6 +207,8 @@ def make_handler(ctx):
 
         def do_POST(self):
             p = urlparse(self.path).path.rstrip("/")
+            if not self._origine_ok():
+                return self._send(403, {"ok": False, "error": "Origine refusée"})
             if p == "/login":
                 return self._login()
             if p == "/logout":
@@ -178,6 +217,7 @@ def make_handler(ctx):
                     with LOCK:
                         s = _load()
                         s.pop(tok, None)
+                        s.pop(_h(tok), None)
                         _save(s)
                 return self._send(200, {"ok": True}, extra={"Set-Cookie": "tw_session=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"})
             if not self._session():
@@ -225,7 +265,8 @@ def make_handler(ctx):
                 if p == "/api/read":
                     return self._send(200, {"ok": True, "texte": ctx["read_mail"](str(b.get("id", "")))})
             except Exception as e:
-                return self._send(200, {"ok": False, "error": str(e)})
+                ctx["log"]("MyStore : erreur sur", p, ":", e)
+                return self._send(200, {"ok": False, "error": "Erreur sur le mini PC : " + str(e)[:160]})
             self._send(404, {"ok": False})
 
         def _login(self):
@@ -244,7 +285,7 @@ def make_handler(ctx):
                 tok = secrets.token_urlsafe(32)
                 with LOCK:
                     s = {k: v for k, v in _load().items() if v > now}
-                    s[tok] = now + DAYS * 86400
+                    s[_h(tok)] = now + DAYS * 86400
                     _save(s)
                     FAILS.pop(ip, None)
                 ctx["log"]("MyStore : nouvelle connexion depuis", ip)

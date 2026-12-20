@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.36.5"
+VERSION = "0.37.0"
 
 
 def _options():
@@ -2161,6 +2161,7 @@ def mcp_handle(msg):
 
 class McpHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 60
 
     def log_message(self, *a):
         pass
@@ -2187,8 +2188,11 @@ class McpHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._ok_path():
             return self._send(404, {"error": "introuvable"})
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 200000:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0 or n > 200000:
             return self._send(413)
         try:
             msg = json.loads(self.rfile.read(n) or b"{}")
@@ -2204,6 +2208,8 @@ class McpHandler(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- page dans Home Assistant (propriétaire seulement)
 class PageHandler(BaseHTTPRequestHandler):
+    timeout = 30
+
     def log_message(self, *a):
         pass
 
@@ -2219,13 +2225,23 @@ class PageHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if ctype.startswith("text/html"):
+            # affichée dans Home Assistant (cadre de la même origine) : seul HA peut l'encadrer
+            self.send_header("Content-Security-Policy", appli.CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'"))
         self.end_headers()
         self.wfile.write(b)
 
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
         try:
-            return json.loads(self.rfile.read(n) or b"{}") if n < 20000 else {}
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return {}
+        if n <= 0 or n >= 20000:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n) or b"{}")
         except ValueError:
             return {}
 
@@ -2246,6 +2262,9 @@ class PageHandler(BaseHTTPRequestHandler):
         if p in ("/favicon-32.png", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):
             with open(os.path.join(BASE, "web", p[1:]), "rb") as f:
                 return self._send(200, f.read(), "image/png")
+        if appli.MDI_RX.fullmatch(p):
+            with open(os.path.join(BASE, "web", p[1:]), "rb") as f:
+                return self._send(200, f.read(), "text/css; charset=utf-8" if p.endswith(".css") else "font/" + p.rsplit(".", 1)[1])
         if p == "/api/team":
             from urllib.parse import parse_qs
             return self._send(200, team_api((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
@@ -2358,6 +2377,13 @@ def main():
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))
+    if 0 < len(APP_PASSWORD) < 12:   # rappel une seule fois par version
+        with LOCK:
+            d = load()
+            if d.get("alerte_mdp") != VERSION:
+                d["alerte_mdp"] = VERSION
+                save(d)
+                notify("🔐 MyStore", "Ton mot de passe MyStore est court : choisis-en un de 12 caractères ou plus dans les réglages du module.")
     ThreadingHTTPServer(("0.0.0.0", 8099), PageHandler).serve_forever()
 
 
