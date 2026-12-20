@@ -1,5 +1,5 @@
 name: MyStore
-version: "0.37.0"
+version: "0.37.1"
 slug: tessmailpro
 description: "MyStore — mon appli de travail Orange : planning, congés, salaire, mails pro, Teams et WhatsApp (privé)"
 arch: [aarch64, amd64]
@@ -16,8 +16,8 @@ ports:
   8100/tcp: 8100
   8101/tcp: 8101
 ports_description:
-  8100/tcp: Accès Claude (MCP) — protégé par une clé secrète
-  8101/tcp: MyStore (travail.tesswoods.fr) — protégée par mot de passe
+  8100/tcp: Accès Claude (MCP) — clé secrète, seulement via le tunnel Cloudflare
+  8101/tcp: MyStore (travail.tesswoods.fr) — mot de passe, seulement via le tunnel Cloudflare
 options:
   email: "thomas.tesson@orange-store.com"
   password: ""

@@ -33,6 +33,12 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
 MDI_RX = re.compile(r"/mdi/(css|fonts)/materialdesignicons(\.min\.css|-webfont\.woff2?)")
 
 
+def interne(addr):
+    """Vrai si la connexion vient du réseau interne de Home Assistant (tunnel Cloudflare, Home Assistant).
+    Un appareil du réseau de la maison qui viserait directement le port du mini PC est refusé."""
+    return addr.startswith(("172.30.", "127."))
+
+
 def _h(tok):
     """Les jetons de connexion ne sont jamais enregistrés en clair : seule leur empreinte est gardée."""
     return "h:" + hashlib.sha256(tok.encode()).hexdigest()
@@ -147,6 +153,13 @@ def make_handler(ctx):
             if not o:
                 return True
             return urlparse(o).netloc == (self.headers.get("Host") or "")
+
+        def handle_one_request(self):
+            # accès direct depuis le réseau de la maison (sans passer par le tunnel sécurisé) : connexion coupée
+            if not interne(self.client_address[0]):
+                self.close_connection = True
+                return
+            return super().handle_one_request()
 
         def do_GET(self):
             p = urlparse(self.path).path.rstrip("/") or "/"

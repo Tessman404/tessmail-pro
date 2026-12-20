@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.37.0"
+VERSION = "0.37.1"
 
 
 def _options():
@@ -2175,6 +2175,12 @@ class McpHandler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(b)
+
+    def handle_one_request(self):
+        if not appli.interne(self.client_address[0]):   # seulement via le tunnel sécurisé
+            self.close_connection = True
+            return
+        return super().handle_one_request()
 
     def _ok_path(self):
         return secrets.compare_digest(urlparse(self.path).path.rstrip("/"), "/mcp/" + KEY)
