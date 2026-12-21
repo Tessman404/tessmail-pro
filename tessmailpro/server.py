@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.38.0"
+VERSION = "0.38.1"
 
 
 def _options():
@@ -1333,7 +1333,12 @@ def refresh_apple(force=False):
             save(d)
         depuis = (t.date() - dt.timedelta(days=14)).isoformat()
         msgs = BROWSER.call(owa.teams_history, "Apple Champion", depuis, timeout=300)
-        cand = [(m, f) for m in msgs for f in (m.get("fichiers") or []) if apple_dl(f.get("lien"))]
+        cand = []
+        for m in msgs:
+            for f in (m.get("fichiers") or []):
+                u = re.search(r"https://[a-z0-9-]+\.sharepoint\.com/:x:/[^\s\"']+", (f.get("lien") or "") + " " + (f.get("nom") or ""))
+                if u and apple_dl(u.group(0)):
+                    cand.append((m, {"lien": u.group(0), "nom": (f.get("nom") or "").split("\n")[0].strip()}))
         if not cand:
             raise RuntimeError("Pas de fichier Excel publié dans « Apple Champion » depuis le " + depuis[8:10] + "/" + depuis[5:7])
         m, f = cand[-1]
