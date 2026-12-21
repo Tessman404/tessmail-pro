@@ -1355,7 +1355,10 @@ function incentiveCard(D){
       <td style="${th};font-weight:800;color:${cc(x.c)}">${pc(x.ro)}</td><td style="${th}" class="muted inc-opt">${vo(x, x.om)}</td>
       <td style="${th};font-weight:800;color:#fb923c">${x.reste > 0 ? x.reste : ''}</td>
       <td style="${th}"><span style="display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:800;background:${cc(x.c)}22;color:${cc(x.c)}">${c2(x.c)}</span></td>
-      <td style="${th};font-size:.8rem" class="muted inc-opt">${x.next == null ? '🏆 palier max' : x.taux ? 'viser ' + pc(x.next) + ' → ' + c2(x.nextC) : '+' + x.next + ' → ' + c2(x.nextC)}</td></tr>`).join('');
+      ${[1, 1.10, 1.25].map(s0 => { const cible = palier(s0);
+        if (x.c >= cible) return `<td style="${th};color:#4ade80" class="muted">${x.c === 1.40 && cible === 1.40 ? '🏆' : '✓'}</td>`;
+        const v = x.taux ? pc(s0 * x.o) : '+' + Math.max(1, Math.ceil(s0 * x.o - x.r - 1e-9));
+        return `<td style="${th};font-weight:800;color:${cible === x.nextC ? '#fb923c' : 'var(--mut)'}">${v}</td>`; }).join('')}</tr>`).join('');
   return `<div class="card" style="margin-top:14px">
     <div style="display:flex;justify-content:flex-end;margin-bottom:-6px"><button class="btn" onclick="copierTexte(this, window._incTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div>
     <div class="grp">🏅 Coefficient incentive · estimation ${live ? 'en direct (Focus jusqu’à hier + ventes du jour)' : 'au ' + I.veille.slice(8, 10) + '/' + I.veille.slice(5, 7) + ' au soir (Focus)'}</div>
@@ -1366,11 +1369,11 @@ function incentiveCard(D){
       <div class="muted" style="font-size:.8rem;flex:1;min-width:180px">${L.filter(x => x.c >= 1.40).length} indicateur(s) au palier maximum sur 7</div></div>
     <style>@media (max-width: 700px){ .inc-opt{display:none} .inc-tab td,.inc-tab th{padding:6px 5px!important;font-size:.8rem} }</style>
     <div style="overflow-x:auto"><table class="inc-tab" style="width:100%;border-collapse:collapse;font-size:.88rem">
-      <thead><tr><th style="${thd};text-align:left">Indicateur</th><th style="${thd}">R</th><th style="${thd}" class="inc-opt">O à date</th><th style="${thd}">R/O</th><th style="${thd}" class="inc-opt">O mois</th><th style="${thd};background:#ea580c;color:#fff">Reste à faire</th><th style="${thd}">Coefficient</th><th style="${thd}" class="inc-opt">Prochain palier</th></tr></thead>
+      <thead><tr><th style="${thd};text-align:left">Indicateur</th><th style="${thd}">R</th><th style="${thd}" class="inc-opt">O à date</th><th style="${thd}">R/O</th><th style="${thd}" class="inc-opt">O mois</th><th style="${thd};background:#ea580c;color:#fff">Reste à faire</th><th style="${thd}">Coefficient</th><th style="${thd}">Pour 1,10</th><th style="${thd}">Pour 1,25</th><th style="${thd}">Pour 1,40</th></tr></thead>
       <tbody>${lignes}</tbody>
 
     </table></div>
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %. Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier).${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
 }
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
