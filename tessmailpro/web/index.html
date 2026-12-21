@@ -726,7 +726,7 @@ function waCard(){
 }
 function briefParts(texte){
   // le repère [TABLEAU] devient le tableau des magasins (HTML pour Teams, lignes pour le texte simple)
-  const b = (W.briefs || [])[0] || {}, M = b.magasins || [];
+  const b = (W.briefs || [])[0] || {}, M = (b.magasins || []).length ? b.magasins : ((W.apple_region || {}).magasins || []);
   const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const nom = m => (m.nom || '').replace(/^G\d+\s+/, '');
   const R = M.map((m, i) => ({m, r: i + 1}));
@@ -758,6 +758,38 @@ async function briefReload(btn){
   const cur = document.getElementById('brieftxt'); if (cur) delete cur.dataset.dirty;
   W = await api('work'); briefCard(true);
 }
+function regionApple(b){
+  // tableau des magasins SEL lu par le mini PC dans le dernier Excel de Fabien (ou celui du brouillon déjà envoyé)
+  const A = W.apple_region || {}, M = b && b.envoye && (b.magasins || []).length ? b.magasins : ((A.magasins || []).length ? A.magasins : ((b || {}).magasins || []));
+  const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR'),
+    col = v => v == null ? '' : v >= 0.3 ? '#4ade80' : v >= 0.2 ? '#fbbf24' : '#f87171';
+  const dh = x => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '';
+  const pub = A.publie ? dh(new Date(A.publie).toLocaleString('sv-SE', {timeZone: 'Europe/Paris'})) : '';
+  const info = A.maj ? `<div class="muted" style="font-size:.75rem;margin-bottom:6px">📊 ${esc(A.fichier || 'Excel de Fabien')}${pub ? ' · publié le ' + esc(pub) : ''} · lu le ${esc(dh(A.maj))}</div>` : '';
+  const err = A.error ? `<div style="margin:4px 0 8px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : '';
+  const S = A.sel, Nat = A.national;
+  const resume = S ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 10px">
+      <div style="padding:8px 14px;border-radius:12px;background:${col(S.tx)}22;border:1px solid ${col(S.tx)}"><div class="muted" style="font-size:.7rem">Région SEL · TW + montres</div><div style="font-size:1.4rem;font-weight:800;color:${col(S.tx)}">${P(S.tx)}</div></div>
+      ${A.rang ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Classement des régions</div><div style="font-size:1.4rem;font-weight:800">${A.rang}<sup>e</sup> <span class="muted" style="font-size:.8rem">/ ${A.nb_regions}</span></div></div>` : ''}
+      <div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Apple vendus SEL</div><div style="font-size:1.4rem;font-weight:800">${N(S.apple)}</div></div>
+      ${Nat ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">National · TW + montres</div><div style="font-size:1.4rem;font-weight:800">${P(Nat.tx)}</div></div>` : ''}</div>` : '';
+  if (!M.length) return `<div class="grp">Résultats Apple de la région SEL</div>${err}<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Mettre à jour le tableau » pour lire le dernier fichier Excel de Fabien (groupe Apple Champion). Le mini PC le fait aussi tout seul le lundi soir et le mardi matin.</div>`;
+  return `<div class="grp">Résultats Apple de la région SEL (Excel de Fabien)</div>${info}${err}${resume}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
+    <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">FSM</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
+    ${M.map((m, k) => `<tr style="border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`;
+}
+async function majApple(btn){
+  const avant = (W.apple_region || {}).essai || '';
+  btn.disabled = true; btn.innerHTML = '⏳ Lecture du fichier de Fabien…';
+  await api('apple-refresh', {});
+  for (let i = 0; i < 60; i++){
+    await new Promise(r => setTimeout(r, 5000));
+    W = await api('work');
+    const A = W.apple_region || {};
+    if (A.essai && A.essai !== avant && (A.maj === A.essai || A.error)) break;
+  }
+  briefCard(true);
+}
 function briefCard(force){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
   const cur = document.getElementById('brieftxt');
@@ -769,16 +801,12 @@ function briefCard(force){
     return;
   }
   if (b) el.dataset.cree = b.cree || '';
-  const head = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Team Apple #GoOuest</h2><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div>`;
-  if (!b){ el.innerHTML = head + '<div class="muted">Le brouillon arrive chaque mardi matin : résultats de Fabien du lundi (groupe Apple Champion), infos Apple du Cap Info, chiffres Focus et Ventes Gagnantes. Tu le relis, tu le modifies et tu l’envoies d’ici.</div>'; return; }
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" id="btnApple" onclick="majApple(this)"><i class="mdi mdi-microsoft-excel"></i>Mettre à jour le tableau</button><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div></div>`;
+  if (!b){ el.innerHTML = head + regionApple(null) + '<div class="muted" style="margin-top:10px">Le brouillon du brief arrive le lundi soir. Tu le relis, tu le modifies et tu l’envoies d’ici.</div>'; return; }
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem">Semaine du ${esc(dfrl(b.semaine) || '')} · préparé ${esc(frDT(b.cree))}${b.envoye ? ' · <b style="color:#4ade80">envoyé ' + esc(frDT(b.envoye)) + '</b>' : ''}</div>
     ${(b.points_cles || []).length ? `<div class="grp">Points clés</div>${b.points_cles.map(x => `<div style="font-size:.86rem">• ${esc(x)}</div>`).join('')}` : ''}
-    ${(b.magasins || []).length ? (() => { const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR'),
-        col = v => v == null ? '' : v >= 0.3 ? '#4ade80' : v >= 0.2 ? '#fbbf24' : '#f87171';
-      return `<div class="grp">Résultats Apple des magasins de la région (Excel de Fabien)</div><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-      <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">FSM</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
-      ${b.magasins.map((m, k) => `<tr style="border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`; })() : ''}
-    <div class="grp">Brief à envoyer (modifiable)</div>${(b.magasins || []).length && /\[TABLEAU\]/.test(b.texte) ? '<div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] sera remplacée par le tableau des magasins dans Teams.</div>' : ''}
+    ${regionApple(b)}
+    <div class="grp">Brief à envoyer (modifiable)</div>${((b.magasins || []).length || ((W.apple_region || {}).magasins || []).length) && /\[TABLEAU\]/.test(b.texte) ? '<div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] sera remplacée par le tableau des magasins dans Teams.</div>' : ''}
     <textarea id="brieftxt" oninput="this.dataset.dirty=1" style="width:100%;min-height:340px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.65">${esc(b.texte)}</textarea>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
       <button class="btn alt" onclick="api('brief-save',{texte:document.getElementById('brieftxt').value}).then(()=>this.innerHTML='✅ Enregistré')"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>

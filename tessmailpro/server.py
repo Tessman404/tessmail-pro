@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.37.3"
+VERSION = "0.38.0"
 
 
 def _options():
@@ -1283,6 +1283,91 @@ def sel_magasins():
     return out
 
 
+def sel_resume():
+    """Ligne totale SEL, rang de SEL parmi les régions (taux TW + montres) et total national, depuis « KPI RR »."""
+    try:
+        with open(os.path.join(owa.DATA, "explore", "dernier_classeur.json"), encoding="utf-8") as f:
+            F = json.load(f)["feuilles"]
+    except Exception:
+        return {}
+    num = lambda x: float(x) if re.fullmatch(r"-?[0-9.]+", x or "") else None
+    lig = lambda c: {"apple": num(c[4]), "tw": num(c[5]), "montres": num(c[6]), "tx": num(c[7]), "fsm": num(c[2]), "pdm": num(c[3]), "ca": num(c[8])}
+    regions, nat, sel = [], None, None
+    for l in F.get("KPI RR", []):
+        c = [x.strip() for x in l.split("|")]
+        if len(c) < 9:
+            continue
+        if re.fullmatch(r"[A-Z]{3}", c[0]):
+            regions.append((c[0], lig(c)))
+            if c[0] == "SEL":
+                sel = lig(c)
+        elif nat is None and re.search(r"total|national|france", c[0], re.I):
+            nat = lig(c)
+    rk = sorted([r for r in regions if r[1]["tx"] is not None], key=lambda r: -r[1]["tx"])
+    rang = next((i + 1 for i, r in enumerate(rk) if r[0] == "SEL"), None)
+    return {"sel": sel, "national": nat, "rang": rang, "nb_regions": len(rk)}
+
+
+def apple_dl(lien):
+    """Lien de partage SharePoint « /:x:/g/personal/<dossier>/<code> » → lien de téléchargement (lecture seule)."""
+    m = re.match(r"(https://[a-z0-9-]+\.sharepoint\.com)/:x:/[a-z]/personal/([^/]+)/([^/?#]+)", lien or "")
+    return "%s/personal/%s/_layouts/15/download.aspx?share=%s" % m.groups() if m else ""
+
+
+def refresh_apple(force=False):
+    """Tableau des résultats Apple de la région SEL : lit le dernier Excel de Fabien (groupe « Apple Champion »),
+    téléchargé en mémoire et jamais modifié. Fait par le mini PC seul (aucun crédit Claude)."""
+    with LOCK:
+        A = load().get("apple_region") or {}
+    t = dt.datetime.now()
+    if not force:
+        # automatique : le lundi après 19 h et le mardi matin, une seule fois par nouveau fichier
+        if not ((t.weekday() == 0 and t.hour >= 19) or (t.weekday() == 1 and t.hour < 12)):
+            return A
+        if (A.get("essai") or "")[:10] == t.date().isoformat():   # un seul essai par jour (lundi soir, mardi matin)
+            return A
+    try:
+        with LOCK:
+            d = load()
+            d.setdefault("apple_region", {})["essai"] = now_s()
+            save(d)
+        depuis = (t.date() - dt.timedelta(days=14)).isoformat()
+        msgs = BROWSER.call(owa.teams_history, "Apple Champion", depuis, timeout=300)
+        cand = [(m, f) for m in msgs for f in (m.get("fichiers") or []) if apple_dl(f.get("lien"))]
+        if not cand:
+            raise RuntimeError("Pas de fichier Excel publié dans « Apple Champion » depuis le " + depuis[8:10] + "/" + depuis[5:7])
+        m, f = cand[-1]
+        if not force and A.get("lien") == f["lien"] and A.get("magasins"):
+            return A
+        BROWSER.call(owa.web_explore, f["lien"], ["excel:" + apple_dl(f["lien"])], 5, ("", ""), timeout=600)
+        mags = sel_magasins()
+        if not mags:
+            raise RuntimeError("Fichier lu mais aucun magasin SEL trouvé (onglets « KPI RR » / « Synth Apple »)")
+        R = dict(sel_resume(), magasins=mags, maj=now_s(), essai=now_s(), lien=f["lien"], fichier=(f.get("nom") or "")[:120],
+                 publie=m.get("heure") or "", auteur=m.get("auteur") or "", error="")
+        with LOCK:
+            d = load()
+            d["apple_region"] = R
+            b = (d["briefs"] or [{}])[0]
+            if b and not b.get("envoye"):   # le brouillon en cours prend le tableau à jour
+                b["magasins"] = mags
+            save(d)
+        log("Apple : tableau SEL lu (%d magasins) depuis %s" % (len(mags), R["fichier"]))
+        return R
+    except Exception as e:
+        log("Apple : tableau SEL :", e)
+        with LOCK:
+            d = load()
+            d.setdefault("apple_region", {})["error"] = str(e)[:300]
+            save(d)
+            return d["apple_region"]
+
+
+def apple_refresh_bg():
+    threading.Thread(target=refresh_apple, kwargs={"force": True}, daemon=True).start()
+    return {"ok": True, "message": "Lecture du fichier de Fabien lancée (2 à 3 minutes)"}
+
+
 def brief_html(texte, mags):
     """Brief en HTML pour Teams : le repère [TABLEAU] devient le tableau des magasins."""
     import html as H
@@ -1658,7 +1743,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -1685,6 +1770,7 @@ def loop():
                 refresh_capinfo()
                 refresh_vg()
                 refresh_focus()
+                refresh_apple()
                 try:
                     refresh_bl_collab()
                 except Exception as e:
@@ -2053,6 +2139,8 @@ def tool_call(name, args):
         t = json.dumps(bl_comptes(attrs=at.split(",") if at else None), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 6000)]}
+    if name == "lire_capture" and args.get("fichier") == "apple_region":
+        return refresh_apple(force=True)
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
         refresh_bl_collab(force=True)
         with LOCK:
@@ -2366,6 +2454,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, brief_save(str(b.get("texte", ""))))
             elif p == "/api/focus-refresh":
                 return self._send(200, focus_refresh_bg())
+            elif p == "/api/apple-refresh":
+                return self._send(200, apple_refresh_bg())
             else:
                 return self._send(404, {"ok": False})
         except Exception as e:
@@ -2378,7 +2468,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
