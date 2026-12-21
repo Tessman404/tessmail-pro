@@ -1935,7 +1935,7 @@ def _date_rel(s, now=None):
     return (now - datetime.timedelta(days=jours)).date().isoformat()
 
 
-def google_avis(page, requete, depuis):
+def google_avis(page, requete, depuis, _essai=1):
     """Avis Google de la fiche du magasin, triés « Plus récents », jusqu'à la date « depuis » (AAAA-MM-JJ).
     Dates exactes lues dans les réponses de Google Maps quand c'est possible, sinon date approximative."""
     gp = page.context.new_page()
@@ -1943,11 +1943,8 @@ def google_avis(page, requete, depuis):
 
     def on_resp(r):
         try:
-            if r.request.resource_type in ("xhr", "fetch", "document", "script") and "google.com" in r.url and \
-                    not re.search(r"\.(png|jpe?g|webp|woff2?|css)(\?|$)|/vt/|/kh/|gen_204|/log\?", r.url) and len(corps) < 300:
-                t = r.text()
-                urls.append("%s %d" % (r.url[:140], len(t)))
-                corps.append(t)
+            if "listugcposts" in r.url and len(corps) < 100:
+                corps.append(r.text())
         except Exception:
             pass
     gp.on("response", on_resp)
@@ -1973,7 +1970,7 @@ def google_avis(page, requete, depuis):
             return {nom: (document.querySelector('h1') || {}).innerText || '', adresse: a ? (a.getAttribute('aria-label') || a.innerText || '') : '',
                     note: n ? n.innerText.replace(/\s+/g, ' ') : ''}; }""")
         tab.first.click()
-        gp.wait_for_timeout(4000)
+        gp.wait_for_timeout(6000)
         fiche["boutons"] = gp.evaluate(r"""() => [...document.querySelectorAll('button,[role=tab],[role=radio],[role=menuitemradio]')].map(b => (b.getAttribute('role') || 'b') + ':' + (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 50))
             .filter(x => /avis|trier|récent|pertin|tab:/i.test(x)).slice(0, 40)""")
         fiche["onglet"] = tab.count()
@@ -2020,19 +2017,23 @@ def google_avis(page, requete, depuis):
                 if (el) el.scrollTop = el.scrollHeight; }""")
             gp.wait_for_timeout(2500)
         brut = "\n".join(corps)
-        try:
-            with open(os.path.join(DATA, "explore", "avis_reseau.json"), "w", encoding="utf-8") as fh:
-                json.dump({"requete": "\n".join(urls), "reponse": brut[:6000000], "ids": list(avis)[:40]}, fh, ensure_ascii=False)
-        except Exception:
-            pass
         for a in avis.values():
-            a["date"], a["exacte"] = _date_rel(a["date_rel"]), False
+            a["date"], a["exacte"] = _date_rel(a["date_rel"]), bool(re.search(r"minute|heure|jour", a["date_rel"] or ""))   # au jour près
             i = brut.find(a["id"])
             if i >= 0:
                 m = re.search(r"\b(1[6-9]\d{14})\b", brut[i:i + 4000])
                 if m:
                     a["date"] = datetime.datetime.fromtimestamp(int(m.group(1)) / 1e6).date().isoformat()
                     a["exacte"] = True
+        if not trie and _essai < 3:   # tri raté (page pas encore prête) : on recommence
+            try:
+                gp.close()
+            except Exception:
+                pass
+            r2 = google_avis(page, requete, depuis, _essai + 1)
+            ids = {a["id"] for a in r2["avis"]}
+            r2["avis"] += [a for a in avis.values() if a["id"] not in ids]
+            return r2
         return {"avis": list(avis.values()), "reponses_reseau": len(corps), "fiche": fiche, "trie": trie}
     finally:
         try:
