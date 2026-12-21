@@ -1970,19 +1970,28 @@ def google_avis(page, requete, depuis):
         fiche["boutons"] = gp.evaluate(r"""() => [...document.querySelectorAll('button,[role=tab],[role=radio],[role=menuitemradio]')].map(b => (b.getAttribute('role') || 'b') + ':' + (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 50))
             .filter(x => /avis|trier|récent|pertin|tab:/i.test(x)).slice(0, 40)""")
         fiche["onglet"] = tab.count()
+        plus = gp.locator('button:has-text("Voir plus d\'avis"), button[aria-label^="Voir plus d\'avis"]')
+        if plus.count():   # vue limitée : la liste complète s'ouvre avec ce bouton
+            try:
+                plus.first.click(timeout=10000)
+                gp.wait_for_timeout(5000)
+            except Exception as e:
+                log("avis Google : voir plus", e)
+        fiche["voir_plus"] = plus.count()
         trie = False
         for _ in range(3):
             try:
-                tri = gp.locator('button[aria-label*="Trier"], button[data-value="Trier"], button:has-text("Trier")')
-                tri.first.click(timeout=8000)
+                tri = gp.locator('button[aria-label="Trier les avis"]:visible, button[aria-label*="Trier"]:visible, button:has-text("Trier"):visible')
+                tri.first.click(timeout=8000, force=True)
                 gp.wait_for_timeout(1500)
-                it = gp.locator('[role="menuitemradio"]:has-text("récents"), [role="menuitem"]:has-text("récents"), div[data-index="1"][role="menuitemradio"]')
-                it.first.click(timeout=8000)
+                it = gp.locator('[role="menuitemradio"]:has-text("récents"):visible, [role="menuitem"]:has-text("récents"):visible, [role="option"]:has-text("récents"):visible, li:has-text("Plus récents"):visible')
+                it.first.click(timeout=8000, force=True)
                 gp.wait_for_timeout(4000)
                 trie = True
                 break
             except Exception as e:
                 log("avis Google : tri", e)
+                fiche["menu"] = gp.evaluate(r"""() => [...document.querySelectorAll('[role=menuitemradio],[role=menuitem],[role=option],[role=menu] *')].map(x => (x.getAttribute('role') || x.tagName) + ':' + (x.innerText || '').trim().slice(0, 30)).filter(x => x.length > 4).slice(0, 15)""")
                 gp.keyboard.press("Escape")
                 gp.wait_for_timeout(2000)
         avis, stable = {}, 0

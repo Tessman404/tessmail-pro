@@ -96,6 +96,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 .nav a.on i{color:#fff}
 .nav a b{position:absolute;top:-5px;right:-5px;background:#ec4899;color:#fff;font-size:.65rem;border-radius:999px;padding:1px 6px}
 .nav .navsep{width:1px;align-self:stretch;margin:6px 4px;background:var(--line)}
+.nav .navbr{flex-basis:100%;height:0}
 .sec{display:none}.sec.on{display:block}
 .kstrip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
 .kstrip .kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px}
@@ -137,7 +138,7 @@ code{background:rgba(0,0,0,.4);padding:6px 8px;border-radius:8px;word-break:brea
 @media (max-width:980px){.kstrip{display:flex;overflow-x:auto;scrollbar-width:none}.kstrip::-webkit-scrollbar{display:none}.kstrip .kpi{flex:0 0 auto;min-width:120px}.main .col{display:contents}#lancement{order:0}#digest{order:1}#nextev{order:2}#nextleave{order:3}#hist{order:4}#taches{order:5}.main{grid-template-columns:1fr}.grid3{grid-template-columns:1fr 1fr}.grid3 .wk{grid-column:1/-1}}
 @media (max-width:560px){.nav{position:fixed;bottom:0;left:0;right:0;z-index:20;margin:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:rgba(13,10,23,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);flex-wrap:nowrap;justify-content:space-around}
 .nav a{flex-direction:column;gap:2px;font-size:.65rem;padding:6px 4px;background:none;border:0;flex:1;justify-content:center}.nav a.on{background:rgba(168,85,247,.3)}
-.nav a.sec2,.nav .navsep{display:none}#more{display:flex!important}
+.nav a.sec2,.nav .navsep,.nav .navbr{display:none}#more{display:flex!important}
 .kstrip{gap:8px;margin:0 -10px 10px;padding:0 10px}.kstrip .kpi{padding:8px 12px;border-radius:14px;min-width:104px}.kstrip .kpi b{font-size:1.1rem}
 .top{gap:6px 10px;margin-bottom:10px}.top h1{order:1}#btnreload{order:1;width:28px;height:28px}.top .date{order:2;font-size:.8rem}#btnref{order:3;margin-left:auto;padding:7px 10px}#btnref span{display:none}#logout{order:4}
 .chips{order:5;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips>*{flex:0 0 auto;font-size:.68rem!important;padding:3px 8px!important}
@@ -179,6 +180,7 @@ input,select,textarea{font-size:16px!important}
     <a data-s="wa" class="sec2"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
     <span class="navsep"></span>
     <a data-s="capinfo" class="sec2"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
+    <span class="navbr"></span>
     <a data-s="brief" class="sec2"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
