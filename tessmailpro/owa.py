@@ -1962,9 +1962,9 @@ def google_avis(page, requete, depuis):
             tab = gp.locator('button[aria-label*="avis"], button:has-text("avis")')
         if not tab.count():
             raise RuntimeError("Onglet Avis introuvable sur Google Maps : " + gp.inner_text("body")[:300].replace("\n", " "))
-        fiche = gp.evaluate("""() => ({nom: (document.querySelector('h1') || {}).innerText || '',
-            adresse: ((document.querySelector('button[data-item-id="address"]') || {}).getAttribute || (() => ''))('aria-label') || '',
-            note: ((document.querySelector('div.F7nice') || {}).innerText || '').replace(/\s+/g, ' ')})""")
+        fiche = gp.evaluate(r"""() => { const a = document.querySelector('button[data-item-id="address"]'), n = document.querySelector('div.F7nice');
+            return {nom: (document.querySelector('h1') || {}).innerText || '', adresse: a ? (a.getAttribute('aria-label') || a.innerText || '') : '',
+                    note: n ? n.innerText.replace(/\s+/g, ' ') : ''}; }""")
         tab.first.click()
         gp.wait_for_timeout(4000)
         trie = False
