@@ -2017,6 +2017,11 @@ def google_avis(page, requete, depuis):
                 if (el) el.scrollTop = el.scrollHeight; }""")
             gp.wait_for_timeout(2500)
         brut = "\n".join(corps)
+        try:
+            with open(os.path.join(DATA, "explore", "avis_reseau.json"), "w", encoding="utf-8") as fh:
+                json.dump({"requete": "", "reponse": brut[:3000000], "ids": list(avis)[:40]}, fh, ensure_ascii=False)
+        except Exception:
+            pass
         for a in avis.values():
             a["date"], a["exacte"] = _date_rel(a["date_rel"]), False
             i = brut.find(a["id"])
