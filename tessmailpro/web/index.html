@@ -183,6 +183,7 @@ input,select,textarea{font-size:16px!important}
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
+    <a data-s="avis" class="sec2"><i class="mdi mdi-google"></i>Avis Google</a>
     <a id="more" onclick="moreOpen()"><i class="mdi mdi-dots-grid"></i>Plus<b id="nbmore" style="display:none"></b></a>
   </nav>
   <div id="moresheet" onclick="if(event.target===this)moreClose()"><div class="sheet"><div class="grab"></div><div id="moregrid"></div></div></div>
@@ -231,6 +232,7 @@ input,select,textarea{font-size:16px!important}
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
   <section class="sec" id="s-objindiv"><div class="card" id="objindiv"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
+  <section class="sec" id="s-avis"><div class="card" id="avis"></div></section>
   <section class="sec" id="s-wa"><div class="card" id="wa"></div></section>
   <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
 
@@ -757,6 +759,62 @@ async function briefReload(btn){
   if (btn){ btn.disabled = true; btn.innerHTML = '⏳ Actualisation…'; }
   const cur = document.getElementById('brieftxt'); if (cur) delete cur.dataset.dirty;
   W = await api('work'); briefCard(true);
+}
+let avisMois = null;
+function avisNav(d){
+  const [y, m] = avisMois.split('-').map(Number), x = new Date(y, m - 1 + d, 1);
+  avisMois = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); avisCard();
+}
+async function avisMaj(btn, depuis){
+  const avant = (W.avis_google || {}).maj || '';
+  btn.disabled = true; btn.innerHTML = '⏳ Lecture des avis Google…';
+  await api('avis-refresh', depuis ? {depuis} : {});
+  for (let i = 0; i < 90; i++){
+    await new Promise(r => setTimeout(r, 5000));
+    W = await api('work');
+    const A = W.avis_google || {};
+    if (!A.en_cours && (A.maj !== avant || A.error)) break;
+  }
+  avisCard();
+}
+function avisCard(){
+  const A = W.avis_google || {}, el = document.getElementById('avis'); if (!el) return;
+  const items = Object.values(A.items || {}), now = new Date();
+  if (!avisMois) avisMois = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const [y, m] = avisMois.split('-').map(Number), lib = MOIS[m - 1] + ' ' + y;
+  const L = items.filter(a => (a.date || '').startsWith(avisMois)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const eq = A.equipe || [], cpt = {}; eq.forEach(p => cpt[p] = 0); let sans = 0;
+  L.forEach(a => { (a.prenoms || []).forEach(p => cpt[p] = (cpt[p] || 0) + 1); if (!(a.prenoms || []).length) sans++; });
+  const moy = L.filter(a => a.note).length ? L.reduce((s, a) => s + (a.note || 0), 0) / L.filter(a => a.note).length : null;
+  const rows = Object.entries(cpt).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const mx = Math.max(1, ...rows.map(r => r[1]));
+  const dh = x => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '';
+  const etoiles = n => n ? '<span style="color:#fbbf24">' + '★'.repeat(n) + '</span><span class="muted">' + '★'.repeat(5 - n) + '</span>' : '';
+  const surl = (t, P) => { let h = esc(t || ''); (P || []).forEach(p => { (({Mikael: ['Mikael', 'Mickael', 'Mickaël', 'Mikaël', 'Mika', 'Micka'], Kevin: ['Kevin', 'Kévin'], Chloe: ['Chloe', 'Chloé'], Nicolas: ['Nicolas', 'Nico'], Maxence: ['Maxence', 'Max']})[p] || [p]).forEach(v => { h = h.replace(new RegExp('(^|[^\\p{L}])(' + v + ')(?![\\p{L}])', 'giu'), '$1<b style="color:#fb923c">$2</b>'); }); }); return h; };
+  const futur = avisMois >= now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  el.innerHTML = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-google"></i>Avis Google${A.maj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· relevés le ${esc(dh(A.maj))}</span>` : ''}</h2>
+      <button class="btn alt" onclick="avisMaj(this)"><i class="mdi mdi-refresh"></i>Relever les avis</button></div>
+    ${A.error ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : ''}
+    <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 12px">
+      <button class="btn alt" onclick="avisNav(-1)" aria-label="Mois précédent"><i class="mdi mdi-chevron-left"></i></button>
+      <div style="font-size:1.15rem;font-weight:800;min-width:170px;text-align:center;text-transform:capitalize">${lib}</div>
+      <button class="btn alt" onclick="avisNav(1)" aria-label="Mois suivant" ${futur ? 'disabled' : ''}><i class="mdi mdi-chevron-right"></i></button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Avis du mois</div><div style="font-size:1.4rem;font-weight:800">${L.length}</div></div>
+      ${moy != null ? `<div style="padding:8px 14px;border-radius:12px;background:#fbbf2422;border:1px solid #fbbf24"><div class="muted" style="font-size:.7rem">Note moyenne</div><div style="font-size:1.4rem;font-weight:800;color:#fbbf24">${moy.toLocaleString('fr-FR', {maximumFractionDigits: 1})} ★</div></div>` : ''}
+      <div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Sans prénom</div><div style="font-size:1.4rem;font-weight:800">${sans}</div></div></div>
+    <div class="grp">Avis par conseiller</div>
+    <table style="width:100%;border-collapse:collapse;font-size:.88rem;margin-bottom:12px">
+      ${rows.map(([p, n]) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 8px;font-weight:${p === 'Thomas' ? 800 : 600};width:110px">${esc(p)}</td><td style="padding:6px 8px"><div style="height:10px;border-radius:6px;background:rgba(255,255,255,.06)"><div style="width:${n / mx * 100}%;height:100%;border-radius:6px;background:${n ? '#fb923c' : 'transparent'}"></div></div></td><td style="padding:6px 8px;text-align:right;font-weight:800;width:40px">${n}</td></tr>`).join('')}
+      <tr style="border-top:2px solid var(--line)"><td style="padding:6px 8px" class="muted">Sans prénom</td><td></td><td style="padding:6px 8px;text-align:right;font-weight:800">${sans}</td></tr></table>
+    <div class="grp">Les avis de ${lib} (${L.length})</div>
+    ${L.length ? L.map(a => `<div style="padding:10px 0;border-top:1px solid var(--line)">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>${esc(a.auteur || 'Client')}</b> ${etoiles(a.note)}</span><span class="muted" style="font-size:.75rem">${esc((a.date || '').split('-').reverse().join('/'))}${a.exacte ? '' : ' (environ)'}</span></div>
+        ${(a.prenoms || []).length ? `<div style="margin:4px 0">${a.prenoms.map(p => `<span style="display:inline-block;padding:1px 8px;border-radius:999px;background:#fb923c22;color:#fdba74;font-size:.72rem;font-weight:700;margin-right:4px">${esc(p)}</span>`).join('')}</div>` : ''}
+        <div style="font-size:.86rem;line-height:1.5">${a.texte ? surl(a.texte, a.prenoms) : '<span class="muted">(note sans commentaire)</span>'}</div></div>`).join('')
+      : `<div class="muted">Aucun avis relevé pour ${lib}.${futur ? '' : ` <button class="btn alt" style="margin-left:6px" onclick="avisMaj(this, '${avisMois}-01')"><i class="mdi mdi-download"></i>Relever ce mois</button>`}</div>`}
+    <div class="muted" style="font-size:.72rem;margin-top:10px">Avis lus sur la fiche Google du magasin par le mini PC, une fois par jour. Un avis compte pour chaque conseiller dont le prénom apparaît dans le commentaire.</div>`;
 }
 function regionApple(b){
   // tableau des magasins SEL lu par le mini PC dans le dernier Excel de Fabien (ou celui du brouillon déjà envoyé)
@@ -1576,7 +1634,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); waCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); waCard(); avisCard();
   pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }

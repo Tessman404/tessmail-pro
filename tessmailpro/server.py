@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.39.0"
+VERSION = "0.39.1"
 
 
 def _options():
@@ -234,6 +234,9 @@ def load():
     d.setdefault("last_ok", "")
     d.setdefault("last_error", "")
     d.setdefault("avis", {})        # avis clients lus dans les mails « La voix du client »
+    for k in ("essai", "en_cours", "error", "maj", "items", "equipe", "lus", "depuis"):   # nettoyage du 21/12 (avis Google rangés à part)
+        if not isinstance(d["avis"].get(k, {}), dict) or k in ("items", "equipe"):
+            d["avis"].pop(k, None)
     d.setdefault("plus_tard", {})   # mails mis de côté pour plus tard
     d.setdefault("controles", [])
     d.setdefault("agenda", {"events": [], "last_ok": "", "error": ""})   # calendrier Outlook pro
@@ -1412,22 +1415,22 @@ def refresh_avis(force=False, depuis=None):
     """Avis Google du magasin : relevé une fois par jour par le mini PC (aucun crédit Claude), gardés mois par mois."""
     t = dt.datetime.now()
     with LOCK:
-        A = load().get("avis") or {}
+        A = load().get("avis_google") or {}
     if not force and (t.hour < 8 or (A.get("essai") or "")[:10] == t.date().isoformat()):
         return A
     if not depuis:
         depuis = (t.date() - dt.timedelta(days=21)).isoformat() if A.get("items") else "2026-11-01"
     with LOCK:
         d = load()
-        d.setdefault("avis", {})["essai"] = now_s()
-        d["avis"]["en_cours"] = True
+        d.setdefault("avis_google", {})["essai"] = now_s()
+        d["avis_google"]["en_cours"] = True
         save(d)
     try:
         r = BROWSER.call(owa.google_avis, AVIS_REQUETE, depuis, timeout=900)
         eq = avis_equipe()
         with LOCK:
             d = load()
-            A = d.setdefault("avis", {})
+            A = d.setdefault("avis_google", {})
             items = A.setdefault("items", {})
             for a in r["avis"]:
                 old = items.get(a["id"]) or {}
@@ -1446,9 +1449,9 @@ def refresh_avis(force=False, depuis=None):
         log("Avis Google :", e)
         with LOCK:
             d = load()
-            d.setdefault("avis", {}).update(error=str(e)[:300], en_cours=False)
+            d.setdefault("avis_google", {}).update(error=str(e)[:300], en_cours=False)
             save(d)
-            return d["avis"]
+            return d["avis_google"]
 
 
 def avis_refresh_bg(depuis=None):
@@ -1839,7 +1842,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "avis": d.get("avis") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,

@@ -1954,10 +1954,12 @@ def google_avis(page, requete, depuis):
                     b.first.click()
                     break
             gp.wait_for_timeout(5000)
-        if gp.locator("a.hfpxzc").count() and not gp.get_by_role("tab", name=re.compile("Avis")).count():
+        if gp.locator("a.hfpxzc").count() and not gp.locator('[role="tab"]').count():
             gp.locator("a.hfpxzc").first.click()
             gp.wait_for_timeout(5000)
-        tab = gp.get_by_role("tab", name=re.compile(r"^Avis"))
+        tab = gp.locator('button[role="tab"][aria-label*="Avis"], button[role="tab"]:has-text("Avis"), [role="tab"]:has-text("Avis")')
+        if not tab.count():
+            tab = gp.locator('button[aria-label*="avis"], button:has-text("avis")')
         if not tab.count():
             raise RuntimeError("Onglet Avis introuvable sur Google Maps : " + gp.inner_text("body")[:300].replace("\n", " "))
         tab.first.click()
