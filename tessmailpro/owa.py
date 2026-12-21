@@ -1967,6 +1967,9 @@ def google_avis(page, requete, depuis):
                     note: n ? n.innerText.replace(/\s+/g, ' ') : ''}; }""")
         tab.first.click()
         gp.wait_for_timeout(4000)
+        fiche["boutons"] = gp.evaluate(r"""() => [...document.querySelectorAll('button,[role=tab],[role=radio],[role=menuitemradio]')].map(b => (b.getAttribute('role') || 'b') + ':' + (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 50))
+            .filter(x => /avis|trier|récent|pertin|tab:/i.test(x)).slice(0, 40)""")
+        fiche["onglet"] = tab.count()
         trie = False
         for _ in range(3):
             try:
