@@ -806,9 +806,7 @@ function avisCard(){
   }
   const futur = avisMois >= now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
   el.innerHTML = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-google"></i>Avis Google${A.maj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· relevés le ${esc(dh(A.maj))}</span>` : ''}</h2>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copierTexte(this, window._avisTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button><button class="btn alt" onclick="avisMaj(this)"><i class="mdi mdi-refresh"></i>Relever les avis</button></div></div>
-    ${A.error ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : ''}
-    ${A.maj && (A.lus || 0) <= 5 ? `<div style="margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#fbbf2422;border:1px solid #fbbf24;font-size:.8rem">🔑 Google ne montre que 5 avis tant que le navigateur du mini PC n’est pas connecté à un compte Google. Dans Home Assistant : MyStore → Mails → Réglages → « Écran de connexion » → « Connexion Google (avis) », connecte-toi, puis « Ouvrir Outlook » et « Relever les avis ».</div>` : ''}
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copierTexte(this, window._avisTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div></div>
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 12px">
       <button class="btn alt" onclick="avisNav(-1)" aria-label="Mois précédent"><i class="mdi mdi-chevron-left"></i></button>
       <div style="font-size:1.15rem;font-weight:800;min-width:170px;text-align:center;text-transform:capitalize">${lib}</div>
@@ -826,8 +824,8 @@ function avisCard(){
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>${esc(a.auteur || 'Client')}</b> ${etoiles(a.note)}</span><span class="muted" style="font-size:.75rem">${esc((a.date || '').split('-').reverse().join('/'))}${a.exacte ? '' : ' (environ)'}</span></div>
         ${(a.prenoms || []).length ? `<div style="margin:4px 0">${a.prenoms.map(p => `<span style="display:inline-block;padding:1px 8px;border-radius:999px;background:#fb923c22;color:#fdba74;font-size:.72rem;font-weight:700;margin-right:4px">${esc(p)}</span>`).join('')}</div>` : ''}
         <div style="font-size:.86rem;line-height:1.5">${a.texte ? surl(a.texte, a.prenoms) : '<span class="muted">(note sans commentaire)</span>'}</div></div>`).join('')
-      : `<div class="muted">Aucun avis relevé pour ${lib}.${futur ? '' : ` <button class="btn alt" style="margin-left:6px" onclick="avisMaj(this, '${avisMois}-01')"><i class="mdi mdi-download"></i>Relever ce mois</button>`}</div>`}
-    <div class="muted" style="font-size:.72rem;margin-top:10px">Avis lus sur la fiche Google du magasin par le mini PC, une fois par jour. Un avis compte pour chaque conseiller dont le prénom apparaît dans le commentaire.</div>`;
+      : `<div class="muted">Aucun avis relevé pour ${lib}.</div>`}
+    <div class="muted" style="font-size:.72rem;margin-top:10px">Avis lus sur la fiche Google du magasin. Un avis compte pour chaque conseiller dont le prénom apparaît dans le commentaire. « (environ) » : Google n'affiche que « il y a X semaines ».</div>`;
 }
 function regionApple(b){
   // tableau des magasins SEL lu par le mini PC dans le dernier Excel de Fabien (ou celui du brouillon déjà envoyé)
