@@ -1985,6 +1985,10 @@ def google_avis(page, requete, depuis, _essai=1):
         trie = False
         for _ in range(3):
             try:
+                ign = gp.locator('button:has-text("Ignorer"):visible, button[aria-label="Fermer"]:visible')
+                if ign.count():   # fenêtre « Connectez-vous pour profiter de Google Maps » : on la ferme
+                    ign.first.click(timeout=5000)
+                    gp.wait_for_timeout(1500)
                 tri = gp.locator('button[aria-label="Trier les avis"]:visible, button[aria-label*="Trier"]:visible, button:has-text("Trier"):visible')
                 tri.first.click(timeout=8000, force=True)
                 gp.wait_for_timeout(1500)
