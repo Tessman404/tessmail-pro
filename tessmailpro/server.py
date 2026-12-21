@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.38.1"
+VERSION = "0.38.2"
 
 
 def _options():
@@ -2144,6 +2144,14 @@ def tool_call(name, args):
         t = json.dumps(bl_comptes(attrs=at.split(",") if at else None), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 6000)]}
+    if name == "lire_capture" and str(args.get("fichier", "")).startswith("classeur"):
+        with open(os.path.join(DATA, "explore", "dernier_classeur.json"), encoding="utf-8") as fh:
+            F = json.load(fh)["feuilles"]
+        q = str(args["fichier"])[len("classeur"):].lstrip(":")
+        if q in F:
+            a0 = int(args.get("debut") or 0)
+            return {"feuille": q, "lignes": len(F[q]), "texte": F[q][a0:a0 + int(args.get("longueur") or 60)]}
+        return {"feuilles": {k: len(v) for k, v in F.items()}, "lignes_sel": {k: [l for l in v if re.search(q or "SEL", l)][:25] for k, v in F.items()}}
     if name == "lire_capture" and args.get("fichier") == "apple_region":
         return refresh_apple(force=True)
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
