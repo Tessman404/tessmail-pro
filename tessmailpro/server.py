@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.38.2"
+VERSION = "0.38.3"
 
 
 def _options():
@@ -1274,6 +1274,16 @@ def sel_magasins():
         if len(c) > 3 and c[2] == "SEL" and c[3] and c[3] != "SEL":
             noms.add(c[3])
     num = lambda x: float(x) if re.fullmatch(r"-?[0-9.]+", x or "") else (0 if x == "" else None)
+    if not noms:   # nouveau format (un seul onglet) : les magasins sont juste au-dessus de la ligne totale de leur région
+        bloc = []
+        for l in F.get("KPI RR", []):
+            c0 = l.split("|")[0].strip()
+            if re.match(r"[A-Z]\d{3}\b", c0):
+                bloc.append(c0)
+            elif re.fullmatch(r"[A-Z]{3}", c0) or re.match(r"(Total|Grand |Ile de)", c0):
+                if c0 == "SEL":
+                    noms.update(bloc)
+                bloc = []
     out = []
     for l in F.get("KPI RR", []):
         c = [x.strip() for x in l.split("|")]
@@ -1304,8 +1314,10 @@ def sel_resume():
         elif nat is None and re.search(r"total|national|france", c[0], re.I):
             nat = lig(c)
     rk = sorted([r for r in regions if r[1]["tx"] is not None], key=lambda r: -r[1]["tx"])
+    h = [x.strip() for x in (F.get("KPI RR") or [""])[0].split("|")]
+    lib = h[2] if len(h) > 2 and h[2] and not re.match(r"-?[0-9.]+$", h[2]) else "FSM"
     rang = next((i + 1 for i, r in enumerate(rk) if r[0] == "SEL"), None)
-    return {"sel": sel, "national": nat, "rang": rang, "nb_regions": len(rk)}
+    return {"sel": sel, "national": nat, "rang": rang, "nb_regions": len(rk), "lib_fsm": lib}
 
 
 def apple_dl(lien):
@@ -1373,12 +1385,12 @@ def apple_refresh_bg():
     return {"ok": True, "message": "Lecture du fichier de Fabien lancée (2 à 3 minutes)"}
 
 
-def brief_html(texte, mags):
+def brief_html(texte, mags, lib="FSM"):
     """Brief en HTML pour Teams : le repère [TABLEAU] devient le tableau des magasins."""
     import html as H
     P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
     N = lambda v: "–" if v is None else "{:,}".format(int(round(v))).replace(",", " ")
-    th = "".join("<th>%s</th>" % t for t in ("#", "Magasin", "Apple", "AirPods", "Montres", "TW + montres", "FSM"))
+    th = "".join("<th>%s</th>" % t for t in ("#", "Magasin", "Apple", "AirPods", "Montres", "TW + montres", lib))
     rows = []
     for k, m in enumerate(mags, 1):
         nom = re.sub(r"^G\d+\s+", "", m.get("nom") or "")
@@ -1403,12 +1415,15 @@ def brief_send(texte):
         raise RuntimeError("Brief vide")
     with LOCK:
         b0 = (load()["briefs"] or [{}])[0]
-    mags = b0.get("magasins") or []
-    html = brief_html(texte, mags) if mags and "[TABLEAU]" in texte else None
+    with LOCK:
+        A = load().get("apple_region") or {}
+    mags = b0.get("magasins") or A.get("magasins") or []
+    lib = A.get("lib_fsm") or "FSM"
+    html = brief_html(texte, mags, lib) if mags and "[TABLEAU]" in texte else None
     plain = texte
     if mags and "[TABLEAU]" in texte:
         P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
-        lignes = ["%s %s : %s TW + montres (%d Apple · FSM %s)" % (i + 1, re.sub(r"^G\d+\s+", "", m["nom"]), P(m.get("tx")), int(m.get("apple") or 0), P(m.get("fsm"))) for i, m in enumerate(mags)]
+        lignes = [("%s %s : %s TW + montres (%d Apple · " + lib.replace("%", "%%") + " %s)") % (i + 1, re.sub(r"^G\d+\s+", "", m["nom"]), P(m.get("tx")), int(m.get("apple") or 0), P(m.get("fsm"))) for i, m in enumerate(mags)]
         plain = texte.replace("[TABLEAU]", "\n".join(lignes))
     BROWSER.call(owa.teams_send_chat, BRIEF_CHAT, plain[:6000], html, timeout=240)
     with LOCK:

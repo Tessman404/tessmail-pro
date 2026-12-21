@@ -731,9 +731,9 @@ function briefParts(texte){
   const nom = m => (m.nom || '').replace(/^G\d+\s+/, '');
   const R = M.map((m, i) => ({m, r: i + 1}));
   const td = 'style="border:1px solid #999;padding:5px 10px"';
-  const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'TW + montres', 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+  const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'TW + montres', (W.apple_region || {}).lib_fsm || 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     R.map(({m, r}) => `<tr><td ${td}>${r}</td><td ${td}>${esc(nom(m))}</td><td ${td}>${N(m.apple)}</td><td ${td}>${N(m.tw)}</td><td ${td}>${N(m.montres)}</td><td ${td}><b>${P(m.tx)}</b></td><td ${td}>${P(m.fsm)}</td></tr>`).join('') + '</table>' : '';
-  const plainTab = R.map(({m, r}) => `${r}. ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · FSM ${P(m.fsm)})`).join('\n');
+  const plainTab = R.map(({m, r}) => `${r}. ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · ${(W.apple_region || {}).lib_fsm || 'FSM'} ${P(m.fsm)})`).join('\n');
   const lines = texte.split('\n');
   return {
     html: lines.map(l => l.trim() === '[TABLEAU]' ? `<div style="margin:6px 0 10px">${table}</div>` : l.trim() ? `<p style="margin:0 0 4px;line-height:1.5">${esc(l)}</p>` : '<p style="margin:0;line-height:1">&nbsp;</p>').join(''),
@@ -775,7 +775,7 @@ function regionApple(b){
       ${Nat ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">National · TW + montres</div><div style="font-size:1.4rem;font-weight:800">${P(Nat.tx)}</div></div>` : ''}</div>` : '';
   if (!M.length) return `<div class="grp">Résultats Apple de la région SEL</div>${err}<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Mettre à jour le tableau » pour lire le dernier fichier Excel de Fabien (groupe Apple Champion). Le mini PC le fait aussi tout seul le lundi soir et le mardi matin.</div>`;
   return `<div class="grp">Résultats Apple de la région SEL (Excel de Fabien)</div>${info}${err}${resume}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-    <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">FSM</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
+    <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">${esc(A.lib_fsm || 'FSM')}</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
     ${M.map((m, k) => `<tr style="border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`;
 }
 async function majApple(btn){
