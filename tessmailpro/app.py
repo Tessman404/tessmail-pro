@@ -253,6 +253,8 @@ def make_handler(ctx):
                     return self._send(200, ctx["vg_refresh"]())
                 if p == "/api/apple-refresh":
                     return self._send(200, ctx["apple_refresh"]())
+                if p == "/api/avis-refresh":
+                    return self._send(200, ctx["avis_refresh"](str(b.get("depuis") or "")[:10] or None))
                 if p == "/api/markread":
                     return self._send(200, ctx["markread"](str(b.get("id", ""))))
                 if p == "/api/ctl":

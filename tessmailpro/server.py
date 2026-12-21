@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.38.3"
+VERSION = "0.39.0"
 
 
 def _options():
@@ -1380,6 +1380,82 @@ def refresh_apple(force=False):
             return d["apple_region"]
 
 
+AVIS_REQUETE = "Boutique Orange Guérande 3 rue de la Fuie 44350 Guérande"
+AVIS_VARIANTES = {"Mikael": ["Mikael", "Mickael", "Mickaël", "Mikaël", "Mika", "Micka"], "Kevin": ["Kevin", "Kévin"],
+                  "Chloe": ["Chloe", "Chloé"], "Roman": ["Roman"], "Nicolas": ["Nicolas", "Nico"], "Maxence": ["Maxence", "Max"]}
+
+
+def _sans_accent(t):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", t or "") if unicodedata.category(c) != "Mn").lower()
+
+
+def avis_equipe():
+    """Prénoms des conseillers du magasin (planning de l'équipe), avec leurs variantes d'écriture."""
+    with LOCK:
+        P = ((load().get("heures_equipe") or {}).get("personnes") or {})
+    out = {}
+    for nom in P:
+        pr = nom.split()[-1].capitalize() if nom.split() else ""
+        if pr:
+            out[pr] = AVIS_VARIANTES.get(pr, [pr])
+    out.setdefault("Thomas", ["Thomas"])
+    return out
+
+
+def avis_prenoms(texte, equipe):
+    t = " " + _sans_accent(texte) + " "
+    return sorted(p for p, vs in equipe.items() if any(re.search(r"(?<![a-z])" + re.escape(_sans_accent(v)) + r"(?![a-z])", t) for v in vs))
+
+
+def refresh_avis(force=False, depuis=None):
+    """Avis Google du magasin : relevé une fois par jour par le mini PC (aucun crédit Claude), gardés mois par mois."""
+    t = dt.datetime.now()
+    with LOCK:
+        A = load().get("avis") or {}
+    if not force and (t.hour < 8 or (A.get("essai") or "")[:10] == t.date().isoformat()):
+        return A
+    if not depuis:
+        depuis = (t.date() - dt.timedelta(days=21)).isoformat() if A.get("items") else "2026-11-01"
+    with LOCK:
+        d = load()
+        d.setdefault("avis", {})["essai"] = now_s()
+        d["avis"]["en_cours"] = True
+        save(d)
+    try:
+        r = BROWSER.call(owa.google_avis, AVIS_REQUETE, depuis, timeout=900)
+        eq = avis_equipe()
+        with LOCK:
+            d = load()
+            A = d.setdefault("avis", {})
+            items = A.setdefault("items", {})
+            for a in r["avis"]:
+                old = items.get(a["id"]) or {}
+                if old.get("exacte") and not a.get("exacte"):
+                    a["date"], a["exacte"] = old["date"], True   # on garde la date exacte déjà connue
+                elif old.get("date") and not a.get("exacte"):
+                    a["date"] = old["date"]                      # première date vue = la plus juste
+                a["prenoms"] = avis_prenoms(a.get("texte"), eq)
+                a["vu"] = old.get("vu") or now_s()
+                items[a["id"]] = a
+            A.update(maj=now_s(), error="", en_cours=False, equipe=sorted(eq), lus=len(r["avis"]), depuis=depuis)
+            save(d)
+        log("Avis Google : %d avis lus depuis le %s" % (len(r["avis"]), depuis))
+        return A
+    except Exception as e:
+        log("Avis Google :", e)
+        with LOCK:
+            d = load()
+            d.setdefault("avis", {}).update(error=str(e)[:300], en_cours=False)
+            save(d)
+            return d["avis"]
+
+
+def avis_refresh_bg(depuis=None):
+    threading.Thread(target=refresh_avis, kwargs={"force": True, "depuis": depuis}, daemon=True).start()
+    return {"ok": True, "message": "Lecture des avis Google lancée (2 à 5 minutes)"}
+
+
 def apple_refresh_bg():
     threading.Thread(target=refresh_apple, kwargs={"force": True}, daemon=True).start()
     return {"ok": True, "message": "Lecture du fichier de Fabien lancée (2 à 3 minutes)"}
@@ -1763,7 +1839,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "avis": d.get("avis") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -1791,6 +1867,7 @@ def loop():
                 refresh_vg()
                 refresh_focus()
                 refresh_apple()
+                refresh_avis()
                 try:
                     refresh_bl_collab()
                 except Exception as e:
@@ -2167,6 +2244,11 @@ def tool_call(name, args):
             a0 = int(args.get("debut") or 0)
             return {"feuille": q, "lignes": len(F[q]), "texte": F[q][a0:a0 + int(args.get("longueur") or 60)]}
         return {"feuilles": {k: len(v) for k, v in F.items()}, "lignes_sel": {k: [l for l in v if re.search(q or "SEL", l)][:25] for k, v in F.items()}}
+    if name == "lire_capture" and str(args.get("fichier", "")).startswith("avis_google"):
+        dep = str(args["fichier"])[len("avis_google"):].lstrip(":") or None
+        A = refresh_avis(force=True, depuis=dep)
+        its = sorted((A.get("items") or {}).values(), key=lambda a: a.get("date") or "", reverse=True)
+        return {k: v for k, v in A.items() if k != "items"} | {"nb": len(its), "exactes": sum(1 for a in its if a.get("exacte")), "apercu": its[:6]}
     if name == "lire_capture" and args.get("fichier") == "apple_region":
         return refresh_apple(force=True)
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
@@ -2484,6 +2566,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, focus_refresh_bg())
             elif p == "/api/apple-refresh":
                 return self._send(200, apple_refresh_bg())
+            elif p == "/api/avis-refresh":
+                return self._send(200, avis_refresh_bg(str(b.get("depuis") or "")[:10] or None))
             else:
                 return self._send(404, {"ok": False})
         except Exception as e:
@@ -2496,7 +2580,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

@@ -1903,3 +1903,102 @@ def html_pdf(page, html):
                      margin={"top": "6mm", "bottom": "6mm", "left": "6mm", "right": "6mm"})
     finally:
         p.close()
+
+
+# ---------------------------------------------------------------- avis Google du magasin (lecture publique de la fiche Google Maps)
+AVIS_JS = r"""() => [...document.querySelectorAll('div[data-review-id][jsaction]')].map(e => {
+  const q = s => e.querySelector(s);
+  const stars = q('[role="img"][aria-label*="étoile"]') || q('[aria-label*="étoile"]');
+  const note = stars ? parseInt((stars.getAttribute('aria-label') || '').match(/\d/)?.[0] || '0') : null;
+  const txt = q('.wiI7pd') || q('[class*="MyEned"] span');
+  const nom = q('.d4r55') || q('[class*="d4r55"]');
+  const date = q('.rsqaWe') || q('[class*="rsqaWe"]') || q('.xRkPPb');
+  const rep = e.querySelector('.CDe7pd') || null;
+  return {id: e.getAttribute('data-review-id'), auteur: nom ? nom.innerText.trim() : '', note, date_rel: date ? date.innerText.trim() : '',
+          texte: txt ? txt.innerText.trim() : '', reponse: rep ? rep.innerText.trim().slice(0, 600) : ''};
+}).filter((x, i, a) => x.id && a.findIndex(y => y.id === x.id) === i)"""
+
+
+def _date_rel(s, now=None):
+    """« il y a 3 semaines » → date approximative (AAAA-MM-JJ)."""
+    now = now or datetime.datetime.now()
+    s = (s or "").lower().replace("modifié", "").strip()
+    m = re.search(r"(\d+|un|une)\s+(minute|heure|jour|semaine|mois|an)", s)
+    if not m:
+        return now.date().isoformat()
+    n = 1 if m.group(1) in ("un", "une") else int(m.group(1))
+    jours = {"minute": 0, "heure": 0, "jour": n, "semaine": 7 * n, "mois": 30 * n, "an": 365 * n}[m.group(2)]
+    return (now - datetime.timedelta(days=jours)).date().isoformat()
+
+
+def google_avis(page, requete, depuis):
+    """Avis Google de la fiche du magasin, triés « Plus récents », jusqu'à la date « depuis » (AAAA-MM-JJ).
+    Dates exactes lues dans les réponses de Google Maps quand c'est possible, sinon date approximative."""
+    gp = page.context.new_page()
+    corps = []
+
+    def on_resp(r):
+        try:
+            if ("listugcposts" in r.url or "review" in r.url) and r.request.resource_type in ("xhr", "fetch") and len(corps) < 200:
+                corps.append(r.text())
+        except Exception:
+            pass
+    gp.on("response", on_resp)
+    try:
+        gp.goto("https://www.google.com/maps/search/" + urllib.parse.quote(requete) + "?hl=fr", wait_until="domcontentloaded", timeout=90000)
+        gp.wait_for_timeout(4000)
+        if "consent." in gp.url:   # bandeau cookies : on refuse tout (choix le plus respectueux)
+            for t in ("Tout refuser", "Reject all"):
+                b = gp.get_by_role("button", name=t)
+                if b.count():
+                    b.first.click()
+                    break
+            gp.wait_for_timeout(5000)
+        if gp.locator("a.hfpxzc").count() and not gp.get_by_role("tab", name=re.compile("Avis")).count():
+            gp.locator("a.hfpxzc").first.click()
+            gp.wait_for_timeout(5000)
+        tab = gp.get_by_role("tab", name=re.compile(r"^Avis"))
+        if not tab.count():
+            raise RuntimeError("Onglet Avis introuvable sur Google Maps : " + gp.inner_text("body")[:300].replace("\n", " "))
+        tab.first.click()
+        gp.wait_for_timeout(4000)
+        try:
+            tri = gp.locator('button[aria-label*="Trier"], button[data-value="Trier"]')
+            tri.first.click()
+            gp.wait_for_timeout(1500)
+            gp.get_by_role("menuitemradio", name=re.compile("récents")).first.click()
+            gp.wait_for_timeout(4000)
+        except Exception as e:
+            log("avis Google : tri", e)
+        avis, stable = {}, 0
+        for _ in range(80):
+            gp.evaluate("""() => document.querySelectorAll('button.w8nwRe, button[aria-label="Voir plus"], button[jsaction*="review.expandReview"]').forEach(b => { try { b.click(); } catch (e) {} })""")
+            n0 = len(avis)
+            for a in gp.evaluate(AVIS_JS):
+                if a["id"] not in avis or len(a["texte"]) > len(avis[a["id"]]["texte"]):
+                    avis[a["id"]] = a
+            vieux = min((_date_rel(a["date_rel"]) for a in avis.values()), default="9999")
+            if vieux < depuis:
+                break
+            stable = stable + 1 if len(avis) == n0 else 0
+            if stable >= 5:
+                break
+            gp.evaluate("""() => { const r = document.querySelector('div[data-review-id]'); let el = r;
+                while (el && !(el.scrollHeight > el.clientHeight + 50 && getComputedStyle(el).overflowY !== 'visible')) el = el.parentElement;
+                if (el) el.scrollTop = el.scrollHeight; }""")
+            gp.wait_for_timeout(2200)
+        brut = "\n".join(corps)
+        for a in avis.values():
+            a["date"], a["exacte"] = _date_rel(a["date_rel"]), False
+            i = brut.find(a["id"])
+            if i >= 0:
+                m = re.search(r"\b(1[6-9]\d{14})\b", brut[i:i + 4000])
+                if m:
+                    a["date"] = datetime.datetime.fromtimestamp(int(m.group(1)) / 1e6).date().isoformat()
+                    a["exacte"] = True
+        return {"avis": list(avis.values()), "reponses_reseau": len(corps)}
+    finally:
+        try:
+            gp.close()
+        except Exception:
+            pass
