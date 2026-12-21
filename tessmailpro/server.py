@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.39.5"
+VERSION = "0.39.6"
 
 
 def _options():
@@ -2517,6 +2517,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 BROWSER.call(owa.press, k, timeout=20)
             elif p == "/api/home":
                 BROWSER.call(owa.goto_mail, timeout=90)
+            elif p == "/api/google":   # page de connexion Google : Thomas se connecte lui-même (avis Google complets)
+                BROWSER.call(owa.goto_google, timeout=90)
             elif p == "/api/tool-async":   # outil long : lancé en arrière-plan, résultat via /api/tool-result
                 jid = str(int(time.time() * 1000))
                 JOBS[jid] = {"etat": "en cours"}

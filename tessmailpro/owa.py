@@ -172,6 +172,10 @@ def goto_mail(page):
     page.goto(MAIL_URL, wait_until="domcontentloaded", timeout=60000)
 
 
+def goto_google(page):
+    page.goto("https://accounts.google.com/ServiceLogin?hl=fr&continue=https%3A%2F%2Fwww.google.com%2Fmaps%3Fhl%3Dfr", wait_until="domcontentloaded", timeout=60000)
+
+
 def state(page):
     url = page.url
     try:
