@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.39.13"
+VERSION = "0.39.14"
 
 
 def _options():
@@ -1455,6 +1455,35 @@ def refresh_avis(force=False, depuis=None):
             return d["avis_google"]
 
 
+def avis_import(items):
+    """Avis relevés ailleurs (Chrome de Thomas) : ajoutés ou complétés, sans écraser une date déjà connue."""
+    eq = avis_equipe()
+    n = 0
+    with LOCK:
+        d = load()
+        A = d.setdefault("avis_google", {})
+        its = A.setdefault("items", {})
+        for a in (items or [])[:300]:
+            if not isinstance(a, dict) or not a.get("id"):
+                continue
+            a = {k: a.get(k) for k in ("id", "auteur", "note", "date_rel", "texte")}
+            if re.match(r"bonjour\s+" + re.escape((a.get("auteur") or "").lower()), (a.get("texte") or "").lower()):
+                a["texte"] = ""   # pas de commentaire : c'était la réponse du magasin
+            old = its.get(a["id"]) or {}
+            a["date"] = old.get("date") or owa._date_rel(a.get("date_rel"))
+            a["exacte"] = old.get("exacte") or bool(re.search(r"minute|heure|jour", a.get("date_rel") or ""))
+            a["prenoms"] = avis_prenoms(a.get("texte"), eq)
+            a["vu"] = old.get("vu") or now_s()
+            n += not old
+            its[a["id"]] = a
+        for a in its.values():   # même correction pour les avis déjà enregistrés
+            if a.get("texte") and re.match(r"bonjour\s+" + re.escape((a.get("auteur") or "").lower()), a["texte"].lower()):
+                a["texte"], a["prenoms"] = "", []
+        A.update(maj=now_s(), error="", equipe=sorted(eq))
+        save(d)
+    return {"ok": True, "nouveaux": n}
+
+
 def avis_refresh_bg(depuis=None):
     threading.Thread(target=refresh_avis, kwargs={"force": True, "depuis": depuis}, daemon=True).start()
     return {"ok": True, "message": "Lecture des avis Google lancée (2 à 5 minutes)"}
@@ -2572,6 +2601,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, focus_refresh_bg())
             elif p == "/api/apple-refresh":
                 return self._send(200, apple_refresh_bg())
+            elif p == "/api/avis-import":
+                return self._send(200, avis_import(b.get("items")))
             elif p == "/api/avis-refresh":
                 return self._send(200, avis_refresh_bg(str(b.get("depuis") or "")[:10] or None))
             else:
