@@ -1995,6 +1995,11 @@ def google_avis(page, requete, depuis, _essai=1):
                 break
             except Exception as e:
                 log("avis Google : tri", e)
+                try:
+                    os.makedirs(CAP_IMG_DIR, exist_ok=True)
+                    gp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_8_%d.png" % _essai))
+                except Exception:
+                    pass
                 fiche["menu"] = gp.evaluate(r"""() => [...document.querySelectorAll('[role=menuitemradio],[role=menuitem],[role=option],[role=menu] *')].map(x => (x.getAttribute('role') || x.tagName) + ':' + (x.innerText || '').trim().slice(0, 30)).filter(x => x.length > 4).slice(0, 15)""")
                 gp.keyboard.press("Escape")
                 gp.wait_for_timeout(2000)
