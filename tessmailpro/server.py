@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.39.1"
+VERSION = "0.39.2"
 
 
 def _options():
@@ -1441,7 +1441,8 @@ def refresh_avis(force=False, depuis=None):
                 a["prenoms"] = avis_prenoms(a.get("texte"), eq)
                 a["vu"] = old.get("vu") or now_s()
                 items[a["id"]] = a
-            A.update(maj=now_s(), error="", en_cours=False, equipe=sorted(eq), lus=len(r["avis"]), depuis=depuis)
+            A.update(maj=now_s(), error="" if r.get("trie") else "Tri « Plus récents » non appliqué : relevé partiel", en_cours=False, equipe=sorted(eq), lus=len(r["avis"]), depuis=depuis,
+                     fiche=r.get("fiche") or {}, reseau=r.get("reponses_reseau"))
             save(d)
         log("Avis Google : %d avis lus depuis le %s" % (len(r["avis"]), depuis))
         return A

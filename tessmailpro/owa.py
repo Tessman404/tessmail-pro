@@ -1962,16 +1962,26 @@ def google_avis(page, requete, depuis):
             tab = gp.locator('button[aria-label*="avis"], button:has-text("avis")')
         if not tab.count():
             raise RuntimeError("Onglet Avis introuvable sur Google Maps : " + gp.inner_text("body")[:300].replace("\n", " "))
+        fiche = gp.evaluate("""() => ({nom: (document.querySelector('h1') || {}).innerText || '',
+            adresse: ((document.querySelector('button[data-item-id="address"]') || {}).getAttribute || (() => ''))('aria-label') || '',
+            note: ((document.querySelector('div.F7nice') || {}).innerText || '').replace(/\s+/g, ' ')})""")
         tab.first.click()
         gp.wait_for_timeout(4000)
-        try:
-            tri = gp.locator('button[aria-label*="Trier"], button[data-value="Trier"]')
-            tri.first.click()
-            gp.wait_for_timeout(1500)
-            gp.get_by_role("menuitemradio", name=re.compile("récents")).first.click()
-            gp.wait_for_timeout(4000)
-        except Exception as e:
-            log("avis Google : tri", e)
+        trie = False
+        for _ in range(3):
+            try:
+                tri = gp.locator('button[aria-label*="Trier"], button[data-value="Trier"], button:has-text("Trier")')
+                tri.first.click(timeout=8000)
+                gp.wait_for_timeout(1500)
+                it = gp.locator('[role="menuitemradio"]:has-text("récents"), [role="menuitem"]:has-text("récents"), div[data-index="1"][role="menuitemradio"]')
+                it.first.click(timeout=8000)
+                gp.wait_for_timeout(4000)
+                trie = True
+                break
+            except Exception as e:
+                log("avis Google : tri", e)
+                gp.keyboard.press("Escape")
+                gp.wait_for_timeout(2000)
         avis, stable = {}, 0
         for _ in range(80):
             gp.evaluate("""() => document.querySelectorAll('button.w8nwRe, button[aria-label="Voir plus"], button[jsaction*="review.expandReview"]').forEach(b => { try { b.click(); } catch (e) {} })""")
@@ -1979,16 +1989,17 @@ def google_avis(page, requete, depuis):
             for a in gp.evaluate(AVIS_JS):
                 if a["id"] not in avis or len(a["texte"]) > len(avis[a["id"]]["texte"]):
                     avis[a["id"]] = a
-            vieux = min((_date_rel(a["date_rel"]) for a in avis.values()), default="9999")
-            if vieux < depuis:
-                break
+            if trie and avis:   # triés du plus récent au plus ancien : on s'arrête quand on dépasse la date voulue
+                dern = list(avis.values())[-1]
+                if _date_rel(dern["date_rel"]) < depuis:
+                    break
             stable = stable + 1 if len(avis) == n0 else 0
             if stable >= 5:
                 break
             gp.evaluate("""() => { const r = document.querySelector('div[data-review-id]'); let el = r;
                 while (el && !(el.scrollHeight > el.clientHeight + 50 && getComputedStyle(el).overflowY !== 'visible')) el = el.parentElement;
                 if (el) el.scrollTop = el.scrollHeight; }""")
-            gp.wait_for_timeout(2200)
+            gp.wait_for_timeout(2500)
         brut = "\n".join(corps)
         for a in avis.values():
             a["date"], a["exacte"] = _date_rel(a["date_rel"]), False
@@ -1998,7 +2009,7 @@ def google_avis(page, requete, depuis):
                 if m:
                     a["date"] = datetime.datetime.fromtimestamp(int(m.group(1)) / 1e6).date().isoformat()
                     a["exacte"] = True
-        return {"avis": list(avis.values()), "reponses_reseau": len(corps)}
+        return {"avis": list(avis.values()), "reponses_reseau": len(corps), "fiche": fiche, "trie": trie}
     finally:
         try:
             gp.close()

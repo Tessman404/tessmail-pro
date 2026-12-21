@@ -792,9 +792,18 @@ function avisCard(){
   const dh = x => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '';
   const etoiles = n => n ? '<span style="color:#fbbf24">' + '★'.repeat(n) + '</span><span class="muted">' + '★'.repeat(5 - n) + '</span>' : '';
   const surl = (t, P) => { let h = esc(t || ''); (P || []).forEach(p => { (({Mikael: ['Mikael', 'Mickael', 'Mickaël', 'Mikaël', 'Mika', 'Micka'], Kevin: ['Kevin', 'Kévin'], Chloe: ['Chloe', 'Chloé'], Nicolas: ['Nicolas', 'Nico'], Maxence: ['Maxence', 'Max']})[p] || [p]).forEach(v => { h = h.replace(new RegExp('(^|[^\\p{L}])(' + v + ')(?![\\p{L}])', 'giu'), '$1<b style="color:#fb923c">$2</b>'); }); }); return h; };
+  { // texte Teams du mois : total, note, classement des conseillers, sans prénom
+    const md = ['🥇', '🥈', '🥉'], cl = rows.filter(r => r[1] > 0), mt = lib.charAt(0).toUpperCase() + lib.slice(1);
+    const t = [`⭐ Avis Google du magasin · ${mt}`, '', `${L.length} avis${moy != null ? ' · note moyenne ' + moy.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' ★' : ''}`, ''];
+    const h = [`<b>${esc(t[0])}</b>`, '', `<b>${L.length} avis</b>${moy != null ? ' · note moyenne <b><span style="color:#d97706">' + moy.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' ★</span></b>' : ''}`, ''];
+    if (cl.length){ t.push('👏 Avis qui citent un conseiller :', ''); h.push('👏 Avis qui citent un conseiller :', '');
+      cl.forEach(([p, n], i) => { const e = md[i] || '✅'; t.push(`${e} ${p} : ${n} avis`); h.push(`${e} <b>${esc(p)}</b> : <b><span style="color:#1a7f37">${n} avis</span></b>`); }); t.push(''); h.push(''); }
+    t.push(`💬 Avis sans prénom : ${sans}`); h.push(`💬 Avis sans prénom : <b>${sans}</b>`);
+    window._avisTxt = {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'};
+  }
   const futur = avisMois >= now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
   el.innerHTML = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-google"></i>Avis Google${A.maj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· relevés le ${esc(dh(A.maj))}</span>` : ''}</h2>
-      <button class="btn alt" onclick="avisMaj(this)"><i class="mdi mdi-refresh"></i>Relever les avis</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copierTexte(this, window._avisTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button><button class="btn alt" onclick="avisMaj(this)"><i class="mdi mdi-refresh"></i>Relever les avis</button></div></div>
     ${A.error ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : ''}
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 12px">
       <button class="btn alt" onclick="avisNav(-1)" aria-label="Mois précédent"><i class="mdi mdi-chevron-left"></i></button>
