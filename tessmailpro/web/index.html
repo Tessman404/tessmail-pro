@@ -1347,6 +1347,7 @@ function incentiveCard(D){
   const pc = v => n1(v * 100) + ' %', c2 = v => v.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const cc = c => c >= 1.40 ? '#4ade80' : c >= 1.25 ? '#a3e635' : c >= 1.10 ? '#fbbf24' : '#f87171';
   const th = 'padding:8px 10px;text-align:center;white-space:nowrap', thd = th + ';background:#fb923c22;color:#fdba74;font-size:.75rem;text-transform:uppercase;letter-spacing:.03em';
+  const JRt = Math.max(1, joursOuvres().rest);
   const vr = x => x.taux ? pc(x.r) : Math.round(x.r).toLocaleString('fr-FR');
   const vo = (x, v) => x.taux ? pc(v) : n1(v);
   const lignes = L.map(x => `<tr style="${x.sep ? 'border-bottom:2px solid var(--line);' : ''}border-top:1px solid rgba(255,255,255,.06)">
@@ -1358,7 +1359,10 @@ function incentiveCard(D){
       ${[1, 1.10, 1.25].map(s0 => { const cible = palier(s0);
         if (x.c >= cible) return `<td style="${th};color:#4ade80" class="muted">${x.c === 1.40 && cible === 1.40 ? '🏆' : '✓'}</td>`;
         const v = x.taux ? pc(s0 * x.o) : '+' + Math.max(1, Math.ceil(s0 * x.o - x.r - 1e-9));
-        return `<td style="${th};font-weight:800;color:${cible === x.nextC ? '#fb923c' : 'var(--mut)'}">${v}</td>`; }).join('')}</tr>`).join('');
+        // par jour : ventes à faire chaque jour d'ouverture restant pour finir le mois à ce palier
+        const km = x.taux ? 0 : Math.ceil(s0 * x.om - x.r - 1e-9), pj = km > 0 ? Math.ceil(km / JRt - 1e-9) : 0;
+        const sj = x.taux ? '' : `<div style="font-size:.72rem;font-weight:600;margin-top:2px">${pj > 0 ? pj + ' / jour' : '—'}</div>`;
+        return `<td style="${th};font-weight:800;color:${cible === x.nextC ? '#fb923c' : 'var(--mut)'}">${v}${sj}</td>`; }).join('')}</tr>`).join('');
   return `<div class="card" style="margin-top:14px">
     <div style="display:flex;justify-content:flex-end;margin-bottom:-6px"><button class="btn" onclick="copierTexte(this, window._incTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div>
     <div class="grp">🏅 Coefficient incentive · estimation ${live ? 'en direct (Focus jusqu’à hier + ventes du jour)' : 'au ' + I.veille.slice(8, 10) + '/' + I.veille.slice(5, 7) + ' au soir (Focus)'}</div>
@@ -1373,7 +1377,7 @@ function incentiveCard(D){
       <tbody>${lignes}</tbody>
 
     </table></div>
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %. Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier).${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %. Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier), et en dessous, combien par jour d’ouverture restant pour finir le mois à ce palier.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
 }
 function focusCard(){
   const F = W.focus || {}, D = F.data, el = document.getElementById('focus');
