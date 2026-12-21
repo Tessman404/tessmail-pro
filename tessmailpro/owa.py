@@ -1985,7 +1985,7 @@ def google_avis(page, requete, depuis, _essai=1):
         trie = False
         for _ in range(3):
             try:
-                ign = gp.locator('button:has-text("Ignorer"):visible, button[aria-label="Fermer"]:visible')
+                ign = gp.locator('[role="dialog"] button:has-text("Ignorer"):visible, button:text-is("Ignorer"):visible')
                 if ign.count():   # fenêtre « Connectez-vous pour profiter de Google Maps » : on la ferme
                     ign.first.click(timeout=5000)
                     gp.wait_for_timeout(1500)
