@@ -1939,12 +1939,15 @@ def google_avis(page, requete, depuis):
     """Avis Google de la fiche du magasin, triés « Plus récents », jusqu'à la date « depuis » (AAAA-MM-JJ).
     Dates exactes lues dans les réponses de Google Maps quand c'est possible, sinon date approximative."""
     gp = page.context.new_page()
-    corps = []
+    corps, urls = [], []
 
     def on_resp(r):
         try:
-            if ("listugcposts" in r.url or "review" in r.url) and r.request.resource_type in ("xhr", "fetch") and len(corps) < 200:
-                corps.append(r.text())
+            if r.request.resource_type in ("xhr", "fetch", "document", "script") and "google.com" in r.url and \
+                    not re.search(r"\.(png|jpe?g|webp|woff2?|css)(\?|$)|/vt/|/kh/|gen_204|/log\?", r.url) and len(corps) < 300:
+                t = r.text()
+                urls.append("%s %d" % (r.url[:140], len(t)))
+                corps.append(t)
         except Exception:
             pass
     gp.on("response", on_resp)
@@ -2019,7 +2022,7 @@ def google_avis(page, requete, depuis):
         brut = "\n".join(corps)
         try:
             with open(os.path.join(DATA, "explore", "avis_reseau.json"), "w", encoding="utf-8") as fh:
-                json.dump({"requete": "", "reponse": brut[:3000000], "ids": list(avis)[:40]}, fh, ensure_ascii=False)
+                json.dump({"requete": "\n".join(urls), "reponse": brut[:6000000], "ids": list(avis)[:40]}, fh, ensure_ascii=False)
         except Exception:
             pass
         for a in avis.values():
