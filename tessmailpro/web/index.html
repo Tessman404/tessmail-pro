@@ -883,10 +883,10 @@ function briefCard(force){
       <button class="btn" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
     ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
 }
-function joursOuvres(){
+function joursOuvres(ref){
   // jours d'ouverture du magasin (mardi → samedi : fermé le dimanche et le lundi, et les jours fériés) : total et restants (aujourd'hui compris)
   const F = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'];
-  const d = new Date(), m = d.getMonth(); let tot = 0, rest = 0;
+  const d = ref ? new Date(ref + 'T12:00') : new Date(), m = d.getMonth(); let tot = 0, rest = 0;
   { // Ascension (jeudi, 39 jours après Pâques) : seul férié mobile qui ne tombe pas un lundi
     const Y = d.getFullYear(), a = Y % 19, b = Math.floor(Y / 100), c = Y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30,
       l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451),
@@ -996,9 +996,7 @@ function focusTuiles(D){
   const isoAuj0 = (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   const Snext = jourSel && jourSel !== isoAuj0 && nextKey ? H[nextKey] : null;
   const Pv = S || (prevKey && prevKey.slice(0, 7) === jourSel.slice(0, 7) ? H[prevKey] : null);
-  const restants = iso => { const F = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25']; const d0 = new Date(iso + 'T12:00'); let n = 0;
-    for (const x = new Date(d0); x.getMonth() === d0.getMonth(); x.setDate(x.getDate() + 1)){ const k = String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); if (x.getDay() !== 0 && !F.includes(k)) n++; }
-    return Math.max(1, n); };
+  const restants = iso => joursOuvres(iso).rest;   // même règle partout : fermé dimanche et lundi (sauf planning), fériés, jours retirés
   const Jd = jourSel ? restants(jourSel) : J;
   const ST = Object.assign({}, Snext ? Snext.tuiles : S ? S.tuiles : T);
   // ventes du jour en direct (Business Live) : seulement pour aujourd'hui
