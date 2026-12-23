@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.39.15"
+VERSION = "0.40.0"
 
 
 def _options():
@@ -234,6 +234,8 @@ def load():
     d.setdefault("last_ok", "")
     d.setdefault("last_error", "")
     d.setdefault("avis", {})        # avis clients lus dans les mails « La voix du client »
+    if "jours_exclus" not in d:
+        d["jours_exclus"] = ["2026-12-31"]   # demandé par Thomas le 23/12 : journée exceptionnelle
     for k in ("essai", "en_cours", "error", "maj", "items", "equipe", "lus", "depuis"):   # nettoyage du 21/12 (avis Google rangés à part)
         if not isinstance(d["avis"].get(k, {}), dict) or k in ("items", "equipe"):
             d["avis"].pop(k, None)
@@ -1455,6 +1457,19 @@ def refresh_avis(force=False, depuis=None):
             return d["avis_google"]
 
 
+def set_jour_exclu(jour, on):
+    """Jour du mois retiré du calcul « reste à faire par jour » (journée exceptionnelle, ex. 31/12)."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", jour or ""):
+        return {"ok": False, "error": "Date invalide"}
+    with LOCK:
+        d = load()
+        J = set(d.get("jours_exclus") or [])
+        (J.add if on else J.discard)(jour)
+        d["jours_exclus"] = sorted(j for j in J if j >= (dt.date.today() - dt.timedelta(days=62)).isoformat())
+        save(d)
+        return {"ok": True, "jours_exclus": d["jours_exclus"]}
+
+
 def avis_import(items):
     """Avis relevés ailleurs (Chrome de Thomas) : ajoutés ou complétés, sans écraser une date déjà connue."""
     eq = avis_equipe()
@@ -1872,7 +1887,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+    out = {"etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "jours_exclus": d.get("jours_exclus") or [], "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -2601,6 +2616,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, focus_refresh_bg())
             elif p == "/api/apple-refresh":
                 return self._send(200, apple_refresh_bg())
+            elif p == "/api/jour-exclu":
+                return self._send(200, set_jour_exclu(str(b.get("jour") or ""), bool(b.get("on"))))
             elif p == "/api/avis-import":
                 return self._send(200, avis_import(b.get("items")))
             elif p == "/api/avis-refresh":
@@ -2617,7 +2634,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

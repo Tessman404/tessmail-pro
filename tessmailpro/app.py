@@ -253,6 +253,8 @@ def make_handler(ctx):
                     return self._send(200, ctx["vg_refresh"]())
                 if p == "/api/apple-refresh":
                     return self._send(200, ctx["apple_refresh"]())
+                if p == "/api/jour-exclu":
+                    return self._send(200, ctx["jour_exclu"](str(b.get("jour") or ""), bool(b.get("on"))))
                 if p == "/api/avis-refresh":
                     return self._send(200, ctx["avis_refresh"](str(b.get("depuis") or "")[:10] or None))
                 if p == "/api/markread":
