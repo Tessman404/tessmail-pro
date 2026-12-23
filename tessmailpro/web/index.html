@@ -923,7 +923,7 @@ function focusCopier(btn){
   const h = t.map(l => l ? esc(l) : '');
   // objectifs du jour atteints : un par ligne, ✅ en vert et en gras (prénoms en gris)
   if (ok.length){ t.push('🎉 Objectif du jour atteint :', ''); h.push(esc('🎉 Objectif du jour atteint :'), '');
-    ok.forEach(x => { t.push('✅ ' + nm(x) + quiTxt(x)); h.push(`<b><span style="color:#1a7f37">✅ ${esc(nm(x))}</span></b>` + (quiTxt(x) ? `<span style="color:#6b7280">${esc(quiTxt(x))}</span>` : '')); });
+    ok.forEach((x, i) => { if (i) { t.push(''); h.push(''); } t.push('✅ ' + nm(x) + quiTxt(x)); h.push(`<b><span style="color:#1a7f37">✅ ${esc(nm(x))}</span></b>` + (quiTxt(x) ? `<span style="color:#6b7280">${esc(quiTxt(x))}</span>` : '')); });
     t.push(''); h.push(''); }
   if (reste.length) {
     const tit = '🎯 Reste à faire ' + (P.auj ? 'aujourd’hui' : 'ce jour-là') + ' :';
@@ -934,7 +934,8 @@ function focusCopier(btn){
     // couleur selon l'avancement de la journée (9h30 → 19h) : vert = en avance, orange = proche, rouge = en retard
     const pr = P.prog || 1;
     const coul = x => { if (!x.fait) return '#d40000'; const a = x.fait / x.obj; return a >= pr ? '#1a7f37' : a >= 0.7 * pr ? '#d97706' : '#d40000'; };
-    reste.forEach(x => {
+    reste.forEach((x, i) => {
+      if (i) { t.push(''); h.push(''); }   // une ligne vide entre chaque item
       const zero = x.fait === 0, r = P.fmt(x.reste, false) + u(x);
       const ratio = x.fait != null ? `${P.fmtF(x.fait)}/${P.fmt(x.obj, false)}${u(x)}` : '';
       const qui = x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
