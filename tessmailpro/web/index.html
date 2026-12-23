@@ -895,7 +895,9 @@ function joursOuvres(){
   }
   for (const x = new Date(d.getFullYear(), m, 1); x.getMonth() === m; x.setDate(x.getDate() + 1)){
     const k = String(m + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
-    if (x.getDay() === 0 || x.getDay() === 1 || F.includes(k) || ((typeof W !== 'undefined' && W && W.jours_exclus) || []).includes(x.getFullYear() + '-' + k)) continue;
+    const iso = x.getFullYear() + '-' + k, WW = (typeof W !== 'undefined' && W) || {};
+    // lundi : fermé, sauf si le planning de l'équipe y met quelqu'un (ouverture exceptionnelle)
+    if (x.getDay() === 0 || (x.getDay() === 1 && !(WW.lundis_ouverts || []).includes(iso)) || F.includes(k) || (WW.jours_exclus || []).includes(iso)) continue;
     tot++; if (x.getDate() >= d.getDate()) rest++;
   }
   return {tot, rest: Math.max(1, rest), rythme: Math.round(100 * (tot - rest) / tot)};
@@ -917,6 +919,7 @@ function focusCopier(btn){
   const fait = L.filter(x => x.fait > 0), reste = L.filter(x => x.fait == null || x.reste > 0.05), ok = L.filter(x => x.fait != null && x.reste <= 0.05);
   const t = [P.auj ? `📊 Point de la journée${P.heure ? ' · à ' + P.heure : ''}` : `📊 Point du jour · ${P.jour}${P.heure ? ' à ' + P.heure : ''}`, ''];
   const quiTxt = x => x.qui && x.qui.length ? ' (' + x.qui.map(y => y.p + ' ' + P.fmtF(y.q) + u(x)).join(', ') + ')' : '';
+  { const n = joursOuvres().rest, l = `📅 Plus que ${n} jour${n > 1 ? 's' : ''} d’ouverture ce mois-ci (aujourd’hui compris)`; t.splice(1, 0, l); }
   const h = t.map(l => l ? esc(l) : '');
   // objectifs du jour atteints : un par ligne, ✅ en vert et en gras (prénoms en gris)
   if (ok.length){ t.push('🎉 Objectif du jour atteint :', ''); h.push(esc('🎉 Objectif du jour atteint :'), '');
@@ -1432,7 +1435,8 @@ function incentiveCard(D){
     const nm = x => x.e + ' ' + (court[x.n] || x.n), roT = x => n1t(x.ro * 100) + ' %';
     const hh = (d => String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0'))(new Date());
     const titre = live ? `🏅 Coefficient incentive · point à ${hh}` : `🏅 Coefficient incentive · au ${I.veille.slice(8, 10)}/${I.veille.slice(5, 7)} au soir`;
-    const t = [titre, '', `Coefficient estimé : ${c2t(coef)}`, ''], h = [`<b>${esc(titre)}</b>`, '', `Coefficient estimé : <b><span style="color:${coef >= 1.25 ? '#1a7f37' : coef >= 1.10 ? '#d97706' : '#d40000'};font-size:1.2em">${c2t(coef)}</span></b>`, ''];
+    const nJ = joursOuvres().rest, lJ = `📅 Plus que ${nJ} jour${nJ > 1 ? 's' : ''} d’ouverture ce mois-ci (aujourd’hui compris)`;
+    const t = [titre, lJ, '', `Coefficient estimé : ${c2t(coef)}`, ''], h = [`<b>${esc(titre)}</b>`, esc(lJ), '', `Coefficient estimé : <b><span style="color:${coef >= 1.25 ? '#1a7f37' : coef >= 1.10 ? '#d97706' : '#d40000'};font-size:1.2em">${c2t(coef)}</span></b>`, ''];
     // les plus proches de leur palier suivant d'abord
     const bornes = x => x.nextC === 1.10 ? 1 : x.nextC === 1.25 ? 1.10 : 1.25;
     const max = L.filter(x => x.next == null), autres = L.filter(x => x.next != null).sort((a, b) => b.ro / bornes(b) - a.ro / bornes(a));
@@ -1489,8 +1493,8 @@ function joursRestants(){
   // jours d'ouverture qui restent ce mois-ci ; un clic retire un jour (journée exceptionnelle) ou le remet
   const d = new Date(), m = d.getMonth(), X = W.jours_exclus || [], J = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'], out = [];
   for (const x = new Date(d.getFullYear(), m, d.getDate()); x.getMonth() === m; x.setDate(x.getDate() + 1)){
-    if (x.getDay() === 0 || x.getDay() === 1 || (x.getMonth() === 11 && x.getDate() === 25)) continue;
     const iso = x.getFullYear() + '-' + String(m + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'), off = X.includes(iso);
+    if (x.getDay() === 0 || (x.getDay() === 1 && !(W.lundis_ouverts || []).includes(iso)) || ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'].includes(iso.slice(5))) continue;
     out.push(`<button class="btn alt" title="${off ? 'Remettre ce jour' : 'Retirer ce jour du calcul'}" onclick="jourExclu('${iso}', ${!off})" style="padding:3px 9px;font-size:.75rem;${off ? 'opacity:.5;text-decoration:line-through' : ''}">${J[x.getDay()]} ${x.getDate()}</button>`);
   }
   return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px;font-size:.8rem"><span class="muted">📅 Jours restants : <b style="color:var(--txt)">${joursOuvres().rest}</b></span>${out.join('')}<span class="muted" style="font-size:.7rem">(clic pour retirer ou remettre un jour)</span></div>`;
