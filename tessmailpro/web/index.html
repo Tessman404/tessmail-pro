@@ -884,12 +884,18 @@ function briefCard(force){
     ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
 }
 function joursOuvres(){
-  // jours d'ouverture du mois (lundi → samedi, sans les jours fériés) : total et restants (aujourd'hui compris)
+  // jours d'ouverture du magasin (mardi → samedi : fermé le dimanche et le lundi, et les jours fériés) : total et restants (aujourd'hui compris)
   const F = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'];
   const d = new Date(), m = d.getMonth(); let tot = 0, rest = 0;
+  { // Ascension (jeudi, 39 jours après Pâques) : seul férié mobile qui ne tombe pas un lundi
+    const Y = d.getFullYear(), a = Y % 19, b = Math.floor(Y / 100), c = Y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30,
+      l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451),
+      paq = new Date(Y, Math.floor((h + l - 7 * mm + 114) / 31) - 1, ((h + l - 7 * mm + 114) % 31) + 1), asc = new Date(paq.getFullYear(), paq.getMonth(), paq.getDate() + 39);
+    F.push(String(asc.getMonth() + 1).padStart(2, '0') + '-' + String(asc.getDate()).padStart(2, '0'));
+  }
   for (const x = new Date(d.getFullYear(), m, 1); x.getMonth() === m; x.setDate(x.getDate() + 1)){
     const k = String(m + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
-    if (x.getDay() === 0 || F.includes(k)) continue;
+    if (x.getDay() === 0 || x.getDay() === 1 || F.includes(k)) continue;
     tot++; if (x.getDate() >= d.getDate()) rest++;
   }
   return {tot, rest: Math.max(1, rest), rythme: Math.round(100 * (tot - rest) / tot)};
