@@ -293,7 +293,10 @@ if (window.TW_APP){ document.getElementById('settings').style.display = 'none'; 
 async function api(p, body){
   const r = await fetch(B + '/api/' + p, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   if (r.status === 401) { location.reload(); return {}; }
-  return r.json();
+  const j = await r.json();
+  // nouvelle version de MyStore installée : on recharge la page pour avoir les calculs à jour (appli iPhone restée ouverte)
+  if (p === 'work' && j && j.version){ if (window._ver && window._ver !== j.version) { location.reload(); return j; } window._ver = j.version; }
+  return j;
 }
 async function post(p, body){ const r = await api(p, body || {}); if (r && r.ok === false && r.error) alert(r.error); load(); }
 async function refreshAll(b){ b.disabled = true; try { await api('refresh', {}); } finally { b.disabled = false; load(); } }
@@ -1677,6 +1680,9 @@ async function load(){
 }
 /* pastille de l'icône et notifications (appli installée sur l'écran d'accueil de l'iPhone) */
 const STANDALONE = window.TW_APP && (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+// appli remise au premier plan après un moment : on relit les données (et on recharge si MyStore a été mis à jour)
+let _cache = Date.now();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _cache = Date.now(); else if (Date.now() - _cache > 60000) load(); });
 if (window.TW_APP && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.show) show(e.data.show); });
 if (location.hash.length > 1) setTimeout(() => show(location.hash.slice(1)), 500);
