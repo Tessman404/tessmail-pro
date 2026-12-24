@@ -1259,7 +1259,7 @@ function objIndivCard(){
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}${majInd ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· résultats mis à jour le ${majInd}</span>` : ''}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btnMajFocus()}
     <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button>
-    <button class="btn" onclick="copierRappel(this)"><i class="mdi mdi-bell-ring-outline"></i>Rappel brique managériale</button><span id="pdfZone" style="display:contents"></span>
+    <button class="btn" onclick="copierRappel(this)"><i class="mdi mdi-bell-ring-outline"></i>Brique managériale pour Teams</button><span id="pdfZone" style="display:contents"></span>
     <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
   const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
@@ -1331,12 +1331,12 @@ function objIndivCard(){
       const q = xCyb ? fait(xCyb, n) || 0 : 0;
       if (tx.cyb > 0 && q > 0){ const k = Math.max(1, Math.ceil(0.05 * q / tx.cyb - q - 1e-9)); return `vends ${k} ${pl(k, 'cybersécurité')} de plus pour passer à 5 %`; }
       return 'propose la cybersécurité à tes clients pour passer à 5 %'; };
-    const R = noms.filter(n => indivDe(n)).map(n => { const tx = taux(n);
+    const tous = noms.filter(n => indivDe(n)).map(n => { const tx = taux(n);
       const items = [{k: 're', lib: 'taux de RE', court: 'RE', v: tx.re, c: 0.09}, {k: 'acc', lib: 'taux accessoires', court: 'Acc.', v: tx.acc, c: 2.2, ratio: true}, {k: 'cyb', lib: 'cybersécurité', court: 'Cyber', v: tx.cyb, c: 0.05}];
       items.forEach(i => { i.ok = i.v != null && i.v >= i.c - 1e-9; i.aff = (i.v == null ? '–' : fTaux(i.v, i.ratio)) + (i.ok ? ' ✅' : ' ❌'); });
-      const nok = items.filter(i => i.ok).length; if (nok >= 2) return null;
+      const nok = items.filter(i => i.ok).length; if (nok >= 2) return {p: prenom(n), nok, items};
       const cible = items.filter(i => !i.ok).sort((a, b) => (b.v || 0) / b.c - (a.v || 0) / a.c)[0];
-      return {p: prenom(n), nok, items, cible, conseil: conseil(cible, n, tx)}; }).filter(Boolean);
+      return {p: prenom(n), nok, items, cible, conseil: conseil(cible, n, tx)}; }), R = tous.filter(r => r.nok < 2);
     const t = ['⭐ Rappel brique managériale · 2 objectifs sur 3 à valider', '(taux de RE 9 % · taux accessoires 2,20 · cybersécurité 5 %)', ''], h = t.map(l => l ? esc(l) : '');
     h[0] = '<b>' + h[0] + '</b>';
     // un item par ligne : d'abord le(s) validé(s), puis les non validés
@@ -1346,7 +1346,12 @@ function objIndivCard(){
         h.push(i.ok ? `<b><span style="color:#1a7f37">✅ ${esc(Maj(i.lib))} : ${esc(valeur(i))}</span></b>` : `❌ ${esc(Maj(i.lib))} : <span style="color:#d40000">${esc(valeur(i))}</span>`); });
       t.push(`👉 Conseil : ${r.cible.lib}, ${r.conseil}.`, ''); h.push(`👉 Conseil : <b>${esc(r.cible.lib)}</b>, ${esc(r.conseil)}.`, ''); });
     while (t.length && t[t.length - 1] === ''){ t.pop(); h.pop(); }
-    window._rappel = R.length ? {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'} : null; }
+    // tout le monde est à 2/3 ou plus : on copie quand même le point de l'équipe
+    if (tous.length && !R.length){ t.length = h.length = 0;
+      t.push('⭐ Brique managériale · toute l’équipe valide au moins 2 objectifs sur 3', '(taux de RE 9 % · taux accessoires 2,20 · cybersécurité 5 %)', ''); h.push('<b>' + esc(t[0]) + '</b>', esc(t[1]), '');
+      tous.forEach(r => { t.push(`${r.p} : ${r.nok}/3 (${r.items.map(i => i.court + ' ' + i.aff).join(' · ')})`);
+        h.push(`<b>${esc(r.p)}</b> : <b><span style="color:#1a7f37">${r.nok}/3</span></b> (${r.items.map(i => `${esc(i.court)} <span style="color:${i.ok ? '#1a7f37' : '#d40000'}">${esc(i.aff)}</span>`).join(' · ')})`); }); }
+    window._rappel = tous.length ? {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'} : null; }
   // dernière colonne : nombre d'objectifs atteints sur le total (objectifs du mois + taux de RE à 9 %)
   const bilan = (n, tx) => { let ok = 0, tot = 0;
     for (const x of L){ if (x.taux === 'ass'){ if (tx.ass == null) continue; tot++; if (tx.ass >= 0.34) ok++; continue; }
@@ -1375,18 +1380,23 @@ function objIndivCard(){
     </table></div>`;
 }
 /* un seul bouton « Mettre à jour Focus » (onglets Focus et Objectif individuel) : relance le relevé puis rafraîchit les deux onglets */
-function copierTexte(btn, r){
+// copie mise en forme ; si le navigateur la refuse : copie par sélection, puis texte simple
+async function ecrireCopie(r){
+  try { await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([r.html], {type: 'text/html'}), 'text/plain': new Blob([r.plain], {type: 'text/plain'})})]); return; } catch (e) {}
+  const d = document.createElement('div'); d.innerHTML = r.html; d.style.cssText = 'position:fixed;left:-9999px;top:0;background:#fff;color:#000'; document.body.appendChild(d);
+  let ok = false;
+  try { const g = document.createRange(); g.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(g); ok = document.execCommand('copy'); sel.removeAllRanges(); } catch (e) {}
+  d.remove();
+  if (!ok) await navigator.clipboard.writeText(r.plain);
+}
+async function copierTexte(btn, r, msg){
   if (!r) return;
-  const fin = () => { btn.innerHTML = '✅ Copié : colle-le dans Teams'; };
-  try { navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([r.html], {type: 'text/html'}), 'text/plain': new Blob([r.plain], {type: 'text/plain'})})]).then(fin, () => navigator.clipboard.writeText(r.plain).then(fin)); }
-  catch (e) { navigator.clipboard.writeText(r.plain).then(fin); }
+  try { await ecrireCopie(r); btn.innerHTML = msg || '✅ Copié : colle-le dans Teams'; }
+  catch (e) { btn.innerHTML = '⚠️ Copie refusée par le navigateur : reclique'; }
 }
 function copierRappel(btn){
-  const r = window._rappel;
-  if (!r){ btn.innerHTML = '✅ Tout le monde valide au moins 2 objectifs sur 3'; return; }
-  const fin = () => { btn.innerHTML = '✅ Rappel copié : colle-le dans Teams'; };
-  try { navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([r.html], {type: 'text/html'}), 'text/plain': new Blob([r.plain], {type: 'text/plain'})})]).then(fin, () => navigator.clipboard.writeText(r.plain).then(fin)); }
-  catch (e) { navigator.clipboard.writeText(r.plain).then(fin); }
+  if (!window._rappel){ btn.innerHTML = '⚠️ Pas encore de résultats par conseiller : mets à jour Focus'; return; }
+  return copierTexte(btn, window._rappel, '✅ Brique managériale copiée : colle-la dans Teams');
 }
 function btnMajFocus(){
   return window._focusEnCours
