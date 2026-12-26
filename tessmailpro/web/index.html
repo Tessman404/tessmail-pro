@@ -771,17 +771,32 @@ function avisNav(d){
   const [y, m] = avisMois.split('-').map(Number), x = new Date(y, m - 1 + d, 1);
   avisMois = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); avisCard();
 }
-async function avisMaj(btn, depuis){
-  const avant = (W.avis_google || {}).maj || '';
-  btn.disabled = true; btn.innerHTML = '⏳ Lecture des avis Google…';
-  await api('avis-refresh', depuis ? {depuis} : {});
-  for (let i = 0; i < 90; i++){
-    await new Promise(r => setTimeout(r, 5000));
-    W = await api('work');
+let avisLecture = false, avisMsg = '';
+async function avisMaj(){
+  if (avisLecture) return;
+  const avant = (W.avis_google || {}).essai || '';
+  avisLecture = true; avisMsg = ''; avisCard();
+  let fini = false;
+  try {
+    const r = await api('avis-refresh', {});
+    if (r && r.ok === false) throw new Error(r.error || '');
+    for (let i = 0; i < 120 && !fini; i++){
+      await new Promise(r => setTimeout(r, 4000));
+      try { const w = await api('work'); if (w && w.avis_google) W = w; } catch (e) { continue; }
+      const A = W.avis_google || {};
+      fini = !A.en_cours && (A.essai || '') !== avant;
+    }
     const A = W.avis_google || {};
-    if (!A.en_cours && (A.maj !== avant || A.error)) break;
-  }
-  avisCard();
+    if (!fini) avisMsg = "La lecture prend plus de temps que prévu : reviens voir dans quelques minutes.";
+    else if (!A.error) avisMsg = A.nouveaux ? `✅ ${A.nouveaux} ${A.nouveaux > 1 ? 'nouveaux avis' : 'nouvel avis'}` : '✅ À jour, aucun nouvel avis';
+  } catch (e) { avisMsg = "⚠️ Le mini PC n'a pas répondu, réessaie."; }
+  avisLecture = false; avisCard();
+}
+function avisConnexion(){   // écran de connexion Google (réglages, réservé à la maison) : Thomas se connecte lui-même
+  document.querySelector('[data-s="mails"]')?.click();
+  const d = document.querySelector('#settings details'), b = document.getElementById('loginbox'); if (!d || !b) return;
+  d.open = true; if (b.style.display === 'none') toggleScreen();
+  post('google').then(() => setTimeout(refreshShot, 2500)); b.scrollIntoView({behavior: 'smooth'});
 }
 function avisCard(){
   const A = W.avis_google || {}, el = document.getElementById('avis'); if (!el) return;
@@ -808,8 +823,14 @@ function avisCard(){
     window._avisTxt = {plain: t.join('\n'), html: '<div>' + h.join('<br>') + '</div>'};
   }
   const futur = avisMois >= now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-  el.innerHTML = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-google"></i>Avis Google${A.maj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· relevés le ${esc(dh(A.maj))}</span>` : ''}</h2>
-      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="copierTexte(this, window._avisTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div></div>
+  // dernier relevé complet (à défaut : dernier avis récent ajouté)
+  const rel = A.releve || items.filter(a => (a.date || '') >= '2026-12-01').map(a => a.vu || '').sort().pop();
+  const maison = !!W.cle;
+  el.innerHTML = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-google"></i>Avis Google${rel ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· relevés le ${esc(dh(rel))}</span>` : ''}</h2>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" onclick="avisMaj()" ${avisLecture ? 'disabled' : ''}>${avisLecture ? '⏳ Lecture des avis…' : '<i class="mdi mdi-refresh"></i>Actualiser'}</button>
+        <button class="btn alt" onclick="copierTexte(this, window._avisTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div></div>
+    ${avisMsg && !avisLecture ? `<div class="muted" style="font-size:.8rem;margin-top:6px">${esc(avisMsg)}</div>` : ''}
+    ${A.error && !avisLecture ? `<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}${A.connexion ? (maison ? `<div style="margin-top:8px"><button class="btn alt" onclick="avisConnexion()"><i class="mdi mdi-google"></i>Se connecter à Google</button></div>` : '<br>Pour te reconnecter, ouvre MyStore depuis Home Assistant, onglet Avis Google.') : ''}</div>` : ''}
     <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 12px">
       <button class="btn alt" onclick="avisNav(-1)" aria-label="Mois précédent"><i class="mdi mdi-chevron-left"></i></button>
       <div style="font-size:1.15rem;font-weight:800;min-width:170px;text-align:center;text-transform:capitalize">${lib}</div>

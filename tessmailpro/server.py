@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.40.5"
+VERSION = "0.40.6"
 
 
 def _options():
@@ -1424,8 +1424,8 @@ def refresh_avis(force=False, depuis=None):
         depuis = (t.date() - dt.timedelta(days=21)).isoformat() if A.get("items") else "2026-11-01"
     with LOCK:
         d = load()
-        d.setdefault("avis_google", {})["essai"] = now_s()
-        d["avis_google"]["en_cours"] = True
+        d.setdefault("avis_google", {})["essai"] = dt.datetime.now().isoformat(timespec="seconds")
+        d["avis_google"].update(en_cours=True, error="")
         save(d)
     try:
         r = BROWSER.call(owa.google_avis, AVIS_REQUETE, depuis, timeout=900)
@@ -1434,6 +1434,7 @@ def refresh_avis(force=False, depuis=None):
             d = load()
             A = d.setdefault("avis_google", {})
             items = A.setdefault("items", {})
+            nouveaux = sum(1 for a in r["avis"] if a["id"] not in items)
             for a in r["avis"]:
                 old = items.get(a["id"]) or {}
                 if old.get("exacte") and not a.get("exacte"):
@@ -1443,16 +1444,21 @@ def refresh_avis(force=False, depuis=None):
                 a["prenoms"] = avis_prenoms(a.get("texte"), eq)
                 a["vu"] = old.get("vu") or now_s()
                 items[a["id"]] = a
-            A.update(maj=now_s(), error="", en_cours=False, equipe=sorted(eq), lus=len(r["avis"]), depuis=depuis,
+            if r.get("trie"):   # date affichée seulement si la liste a vraiment été lue du plus récent au plus ancien
+                A.update(releve=now_s(), nouveaux=nouveaux, connexion=False)
+            A.update(maj=now_s(), error="" if r.get("trie") else "Liste incomplète : Google n'a pas laissé trier les avis par date. Réessaie dans quelques minutes.", en_cours=False, equipe=sorted(eq), lus=len(r["avis"]), depuis=depuis,
                      fiche=r.get("fiche") or {}, reseau=r.get("reponses_reseau"))
             save(d)
         log("Avis Google : %d avis lus depuis le %s" % (len(r["avis"]), depuis))
         return A
     except Exception as e:
         log("Avis Google :", e)
+        msg = str(e)[:300]
+        if "CONNEXION_GOOGLE" in msg:
+            msg = "Le mini PC n'est plus connecté à Google : sans connexion, Google cache les avis récents."
         with LOCK:
             d = load()
-            d.setdefault("avis_google", {}).update(error=str(e)[:300], en_cours=False)
+            d.setdefault("avis_google", {}).update(error=msg, connexion="CONNEXION_GOOGLE" in str(e), en_cours=False)
             save(d)
             return d["avis_google"]
 
@@ -1494,7 +1500,7 @@ def avis_import(items):
         for a in its.values():   # même correction pour les avis déjà enregistrés
             if a.get("texte") and re.match(r"bonjour\s+" + re.escape((a.get("auteur") or "").lower()), a["texte"].lower()):
                 a["texte"], a["prenoms"] = "", []
-        A.update(maj=now_s(), error="", equipe=sorted(eq))
+        A.update(maj=now_s(), releve=now_s(), nouveaux=n, error="", equipe=sorted(eq))
         save(d)
     return {"ok": True, "nouveaux": n}
 

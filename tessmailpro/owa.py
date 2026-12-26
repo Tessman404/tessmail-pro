@@ -1958,6 +1958,10 @@ def google_avis(page, requete, depuis, _essai=1):
                     b.first.click()
                     break
             gp.wait_for_timeout(5000)
+        # sans compte connecté, Google ne montre que 5 anciens avis et refuse le tri : on s'arrête tout de suite
+        # (réponse claire en quelques secondes, et la boîte Outlook n'est pas bloquée pour rien)
+        if gp.locator('a[href*="accounts.google.com/ServiceLogin"]').count():
+            raise RuntimeError("CONNEXION_GOOGLE")
         if gp.locator("a.hfpxzc").count() and not gp.locator('[role="tab"]').count():
             gp.locator("a.hfpxzc").first.click()
             gp.wait_for_timeout(5000)
