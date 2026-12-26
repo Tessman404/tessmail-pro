@@ -1463,7 +1463,7 @@ function incentiveCard(D){
     {n: 'Taux Assurance', e: '☂️', taux: true, r: te ? as / te : 0, o: 0.30, om: 0.30},
     {n: 'Terminaux mobiles GP (hors prepaid hors pro)', e: '📱', r: te, o: oDate('Terminaux'), om: g(M, 'Terminaux', 'VolObj')},
     {n: 'Commandes Orange Maison Protégée', e: '🔐', r: g(M, 'Commandes OMP', 'VolReel') + (bl['MP'] || 0), o: oDate('Commandes OMP'), om: g(M, 'Commandes OMP', 'VolObj')}];
-  L.forEach(x => { x.ro = x.o ? x.r / x.o : 0; x.c = palier(x.ro); x.reste = x.taux ? null : Math.round(x.om - x.r);
+  L.forEach(x => { x.ro = x.o ? x.r / x.o : 0; x.c = palier(x.ro); x.reste = x.taux ? null : Math.ceil(x.om - x.r - 1e-9);
     const s0 = seuils.find(t => x.ro < t); x.next = s0 == null ? null : x.taux ? s0 * x.o : Math.max(1, Math.ceil(s0 * x.o - x.r - 1e-9)); x.nextC = s0 == null ? null : palier(s0); });
   const coef = L.reduce((a, x) => a + x.c, 0) / L.length;
   // texte Teams : coefficient, indicateurs au palier max, puis ceux à pousser (le plus proche du palier suivant d'abord)
