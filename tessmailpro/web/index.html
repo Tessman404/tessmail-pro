@@ -807,6 +807,20 @@ async function cmdRelance(num, on){
   try { const r = await api('commande-relance', {num, on}); if (!r || !r.ok) throw 0; if (r.relance) c.relance = r.relance; else delete c.relance; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
   cmdCard();
 }
+async function cmdAuto(on){
+  try { const r = await api('relances-actif', {on}); if (!r || !r.ok) throw 0; W.relances.actif = r.actif; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  cmdCard();
+}
+let cmdApOuvert = false;
+function cmdEnvoi(N){   // envoi automatique du mardi : état, dernier envoi, aperçu des messages
+  const R = W.relances; if (!R) return '';
+  const E = Object.entries(R.envois || {}), ko = E.filter(x => x[1].etat !== 'envoyé'), pn = n => N[n] || bmPrenom(n);
+  return `<div style="margin:14px 0 4px;padding:10px 12px;border-radius:12px;border:1px solid ${R.actif ? '#4ade8055' : 'var(--line)'};background:${R.actif ? '#4ade8010' : 'rgba(255,255,255,.04)'};font-size:.85rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><i class="mdi mdi-microsoft-teams"></i> <b>Relances Teams du mardi à 8h30</b> · ${R.actif ? 'prochain envoi le ' + cmdJ(R.prochain) : '<b style="color:#fbbf24">en pause</b>'}</span>
+    <button class="btn alt" onclick="cmdAuto(${!R.actif})">${R.actif ? 'Mettre en pause' : 'Réactiver'}</button></div>
+    ${R.jour ? `<div class="muted" style="margin-top:6px">Dernier envoi, ${cmdJ(R.jour)} : ${R.erreur ? esc(R.erreur) : `${E.length - ko.length} message${E.length - ko.length > 1 ? 's' : ''} envoyé${E.length - ko.length > 1 ? 's' : ''}`}${ko.length ? ` · <b style="color:#fbbf24">à vérifier : ${ko.map(x => esc(pn(x[0]))).join(', ')}</b>` : ''}</div>` : ''}
+    ${(R.apercu || []).length ? `<details ${cmdApOuvert ? 'open' : ''} ontoggle="cmdApOuvert=this.open" style="margin-top:6px"><summary style="cursor:pointer" class="muted">Voir les ${R.apercu.length} messages prévus</summary>${R.apercu.map(a => `<div style="margin-top:8px"><b>${esc(pn(a.nom))}</b> (${a.n})<div style="white-space:pre-wrap;margin-top:4px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.28);overflow-wrap:anywhere">${esc(a.texte)}</div></div>`).join('')}</details>` : ''}</div>`;
+}
 async function cmdCopie(b, num){ const t = b.innerHTML; try { await navigator.clipboard.writeText(num); b.innerHTML = '✅ Copié'; } catch (e) { b.innerHTML = '⚠️ Copie refusée'; } setTimeout(() => b.innerHTML = t, 1500); }
 function cmdNoms(L){   // prénom, avec l'initiale du nom si deux conseillers ont le même
   const U = [...new Set(L)], pr = U.map(bmPrenom); return Object.fromEntries(U.map((n, i) => [n, pr.filter(p => p === pr[i]).length > 1 ? pr[i] + ' ' + n.trim().charAt(0) + '.' : pr[i]]));
@@ -845,6 +859,7 @@ function cmdCard(){
     ${!mc ? `<div class="empty">${occupe ? 'Première lecture en cours…' : 'Aucune commande lue. Clique sur « Mettre à jour ».'}</div>` : `
     <div class="grp">${ml(mc)}</div>
     <div class="cmdk" style="margin-top:0">${tuile('predy', 'Questionnaire PREDY', '≥ 70 %', `${m.com || 0}/${m.eli || 0}`)}${tuile('pto', 'Commandes sans PTO', '≤ 25 %', `${m.non || 0}/${(m.non || 0) + (m.pto || 0)}`)}${tuile('ann', 'Annulations', '≤ 2 %', `${m.ann || 0}/${m.fib || 0}`)}${tuile('adr', 'Problèmes d’adresse', '≤ 0,9 %', `${m.adr || 0}/${m.fib || 0}`)}</div>
+    ${cmdEnvoi(N)}
     <div class="grp">Suivi des commandes (30 derniers jours)</div>
     <div class="filters">${Object.entries(F).map(([k, f]) => `<span class="f ${cmdVue === k ? 'on' : ''}" onclick="cmdVue='${k}';cmdCard()">${f[0]} <em>${T.filter(c => f[1](c) && qui(c)).length}</em></span>`).join('')}
       <select class="f" aria-label="Conseiller" onchange="cmdQui=this.value;cmdCard()"><option value="">Tous les conseillers</option>${[...new Set(T.map(c => c.c))].sort((a, b) => N[a].localeCompare(N[b])).map(n => `<option value="${esc(n)}" ${cmdQui === n ? 'selected' : ''} style="color:#000">${esc(N[n])}</option>`).join('')}</select></div>

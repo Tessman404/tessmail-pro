@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.56.0"
+VERSION = "0.57.0"
 
 
 def _options():
@@ -1915,6 +1915,147 @@ def refresh_commandes():
     return X
 
 
+# ---------- Relances PREDY : chaque mardi à 8 h 30, un message privé Teams à chaque conseiller avec ses commandes (demandé par Thomas le 30/12/2026)
+MOI = "TESSON THOMAS"
+
+
+def relance_email(nom):
+    """« GEFFROY NICOLAS » → nicolas.geffroy@orange-store.com (le titre de la conversation est vérifié avant d'écrire)."""
+    p = [_sans_accent(x).lower() for x in str(nom).split()]
+    return "%s.%s@orange-store.com" % (p[-1], "-".join(p[:-1])) if len(p) > 1 else ""
+
+
+def relance_messages(X, jour):
+    """{conseiller: (message, nombre)} : commandes sans questionnaire PREDY complété. Un client coché « relancé » il y a moins de 7 jours n'est pas redemandé."""
+    recent = (dt.date.fromisoformat(jour) - dt.timedelta(days=7)).isoformat()
+    G = {}
+    for num, c in (X.get("liste") or {}).items():
+        if c.get("focus") and c.get("eli") and not c.get("com") and not c.get("ann") and c.get("c") and (c.get("relance") or "") <= recent:
+            G.setdefault(c["c"], []).append((c["d"], num, c))
+    j = lambda d: d[8:10] + "/" + d[5:7]
+    out = {}
+    for nom, L in G.items():
+        L.sort(key=lambda x: x[:2])
+        n, prenom = len(L), nom.split()[-1].capitalize()
+        T = ["Bonjour %s 👋" % prenom, "",
+             "Point du mardi %s : %s." % (j(jour), "%d de tes commandes fibre n'ont pas encore leur questionnaire PREDY complété" % n if n > 1
+                                           else "une de tes commandes fibre n'a pas encore son questionnaire PREDY complété"), ""]
+        T += ["• %s du %s%s" % (num, j(d), " (sans PTO)" if c.get("non") and not c.get("pp") else "") for d, num, c in L[:35]]
+        if n > 35:
+            T.append("… et %d autres" % (n - 35))
+        T += ["", "Si le rendez-vous du technicien n'est pas encore passé, peux-tu relancer %s ? Ça aide à bien préparer l'installation. Merci !" % ("ces clients" if n > 1 else "ce client"),
+              "", "(Message automatique du mardi, données Focus%s)" % (" au " + j(X["au"]) if X.get("au") else "")]
+        out[nom] = ("\n".join(T), n)
+    return out
+
+
+def _relance_note(jour, **kv):
+    with LOCK:
+        d = load()
+        R = d.setdefault("relances", {})
+        if R.get("jour") != jour:
+            R.update(jour=jour, envois={}, erreur="", fini="")
+        for k, v in kv.items():
+            if k == "envoi":
+                R["envois"][v[0]] = v[1]
+            else:
+                R[k] = v
+        save(d)
+        return R
+
+
+def relances_envoyer(jour):
+    """Envoie les messages du jour. Chaque personne est notée AVANT l'envoi : en cas de doute ou de redémarrage, jamais de doublon."""
+    with LOCK:
+        d = load()
+    M = relance_messages(d.get("commandes") or {}, jour)
+    deja = (d.get("relances") or {}).get("envois") or {} if (d.get("relances") or {}).get("jour") == jour else {}
+    for nom in sorted(M):
+        if nom == MOI or nom in deja:
+            continue
+        with LOCK:
+            if not (load().get("relances") or {}).get("actif", True):   # mis en pause pendant l'envoi
+                break
+        msg, n = M[nom]
+        _relance_note(jour, envoi=(nom, {"n": n, "etat": "à vérifier", "heure": now_s()}))
+        etat, err = "envoyé", ""
+        for essai in (1, 2):
+            try:
+                BROWSER.call(owa.teams_send, relance_email(nom), msg, True, nom, "Point du mardi %s/%s" % (jour[8:10], jour[5:7]), timeout=300)
+                err = ""
+                break
+            except Exception as e:
+                err = str(e)[:200]
+                log("Relance PREDY", nom, ":", err)
+                # nouvel essai seulement si on est sûr que rien n'a été écrit
+                if not re.search("introuvable|rien n'a été écrit", err):
+                    etat = "à vérifier"
+                    break
+                etat = "échec"
+        if not err:
+            etat = "envoyé"
+        _relance_note(jour, envoi=(nom, {"n": n, "etat": etat, "erreur": err, "heure": now_s()}))
+    E = _relance_note(jour, fini=now_s())["envois"]
+    ok, ko = [n for n, e in E.items() if e["etat"] == "envoyé"], [n for n, e in E.items() if e["etat"] != "envoyé"]
+    pr = lambda L: ", ".join(n.split()[-1].capitalize() for n in L)
+    txt = "Envoyées à %d conseiller%s." % (len(ok), "s" if len(ok) > 1 else "")
+    if ko:
+        txt += " À vérifier dans Teams : %s." % pr(ko)
+    if MOI in M:
+        txt += " Pour toi : %d commande%s à relancer (onglet Commandes)." % (M[MOI][1], "s" if M[MOI][1] > 1 else "")
+    notify("Relances PREDY du mardi", txt)
+
+
+def relance_a_faire(R, t):
+    """Mardi, entre 8 h 20 et 9 h 30, si l'envoi est actif et pas encore terminé aujourd'hui."""
+    return t.weekday() == 1 and "08:20" <= t.strftime("%H:%M") < "09:30" and R.get("actif", True) and not (R.get("jour") == t.date().isoformat() and R.get("fini"))
+
+
+def relances_loop():
+    """8 h 20 : lecture de Focus (nouvel essai toutes les 5 min si besoin) ; 8 h 30 : envoi. Sans chiffres du jour, rien ne part et Thomas est prévenu."""
+    BROWSER.ready.wait(120)
+    suivant = 0
+    while True:
+        try:
+            t = dt.datetime.now()
+            jour = t.date().isoformat()
+            with LOCK:
+                d = load()
+            R, X = d.get("relances") or {}, d.get("commandes") or {}
+            if relance_a_faire(R, t):
+                frais = not X.get("error") and (X.get("maj") or "") >= jour + " 08:00"
+                if not frais and time.time() >= suivant:
+                    suivant = time.time() + 300
+                    refresh_commandes()
+                elif frais and t.strftime("%H:%M") >= "08:30":
+                    relances_envoyer(jour)
+                elif not frais and t.strftime("%H:%M") >= "09:20":
+                    _relance_note(jour, fini=now_s(), erreur="Focus n'a pas répondu : aucun message envoyé.")
+                    notify("Relances PREDY non envoyées", "Focus n'a pas répondu ce matin : aucun message n'est parti.")
+        except Exception as e:
+            log("Relances PREDY :", e)
+        time.sleep(20)
+
+
+def relances_actif(on):
+    with LOCK:
+        d = load()
+        d.setdefault("relances", {})["actif"] = bool(on)
+        save(d)
+    return {"ok": True, "actif": bool(on)}
+
+
+def relances_page(d):
+    """Ce que l'onglet Commandes affiche : état de l'envoi automatique et aperçu des messages du prochain mardi."""
+    t = dt.datetime.now()
+    R = d.get("relances") or {}
+    j = t.date() + dt.timedelta(days=(1 - t.weekday()) % 7)
+    if j == t.date() and (t.strftime("%H:%M") >= "09:30" or (R.get("jour") == j.isoformat() and R.get("fini"))):
+        j += dt.timedelta(days=7)
+    M = relance_messages(d.get("commandes") or {}, j.isoformat())
+    return dict(R, actif=R.get("actif", True), prochain=j.isoformat(), apercu=[{"nom": n, "n": M[n][1], "texte": M[n][0]} for n in sorted(M, key=lambda n: (-M[n][1], n)) if n != MOI])
+
+
 def commandes_bg(auto=False):
     """Bouton « Mettre à jour » de l'onglet Commandes (auto : première ouverture, tant qu'il n'y a encore rien)."""
     with LOCK:
@@ -2455,7 +2596,7 @@ def work_payload(public=False):
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
     out = {"version": VERSION, "etat": _status(), "taches": taches, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
-                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "relances": relances_page(d), "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -2914,6 +3055,17 @@ def tool_call(name, args):
         t = json.dumps(refresh_apple_mag(), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "relances":   # messages prévus ; partie « test » : ouvre chaque conversation, n'écrit rien
+        with LOCK:
+            P = relances_page(load())
+        if args.get("partie") == "test":
+            for a in P["apercu"]:
+                try:
+                    a["conversation"] = BROWSER.call(owa.teams_send, relance_email(a["nom"]), "", False, a["nom"], timeout=240).get("conversation")
+                except Exception as e:
+                    a["conversation"] = "ERREUR " + str(e)[:200]
+                a.pop("texte")
+        return P
     if name == "lire_capture" and args.get("fichier") == "commandes":   # suivi des commandes fibre (partie « actualiser » : relit Focus)
         if args.get("partie") == "actualiser":
             refresh_commandes()
@@ -3245,6 +3397,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, set_jour_exclu(str(b.get("jour") or ""), bool(b.get("on"))))
             elif p == "/api/commandes":
                 return self._send(200, commandes_bg(bool(b.get("auto"))))
+            elif p == "/api/relances-actif":
+                return self._send(200, relances_actif(bool(b.get("on"))))
             elif p == "/api/commande-relance":
                 return self._send(200, commande_relance(str(b.get("num") or ""), bool(b.get("on"))))
             elif p == "/api/avis-import":
@@ -3263,8 +3417,9 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
+    threading.Thread(target=relances_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))

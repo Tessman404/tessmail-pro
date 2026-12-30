@@ -731,9 +731,18 @@ def teams_read(page, nom):
     return msgs[-15:]
 
 
-def teams_send(page, email, message, envoyer=True):
+def _titre_ok(hdr, titre):
+    """Le titre de la conversation contient tous les mots attendus (prénom et nom) et ne désigne pas un groupe."""
+    import unicodedata
+    net = lambda x: re.findall(r"[a-z]+", unicodedata.normalize("NFD", x or "").encode("ascii", "ignore").decode().lower())
+    H = net(hdr)
+    return bool(H) and all(m in H for m in net(titre)) and "et" not in H and "," not in (hdr or "")
+
+
+def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
     """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli).
-    Vérifie que le message apparaît bien dans la conversation, sinon lève une erreur."""
+    Vérifie que le message apparaît bien dans la conversation, sinon lève une erreur.
+    titre : mots à retrouver dans le titre de la conversation, sinon rien n'est écrit ; preuve : bout de texte propre à ce message."""
     tp = _teams_page(page)
     prenom, nom = (email.split("@")[0].split(".") + [""])[:2]
     # 1) conversation privée déjà dans la liste (« Ludovic NOURRY ») : la plus fiable
@@ -781,6 +790,17 @@ def teams_send(page, email, message, envoyer=True):
             pass
         _teams_neutral(tp)
         raise RuntimeError("Teams : zone de saisie introuvable (capture 0_6_0.png)")
+    if titre:   # envoi automatique : on n'écrit que si la conversation ouverte est bien celle de cette personne, et d'elle seule
+        hdr = ""
+        for _ in range(10):
+            hdr = tp.evaluate("() => (document.querySelector('[data-tid=\"chat-title\"], h2') || {}).innerText || ''")
+            if _titre_ok(hdr, titre):
+                break
+            tp.wait_for_timeout(1500)
+        else:
+            tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_0.png"))
+            _teams_neutral(tp)
+            raise RuntimeError("Teams : conversation non reconnue (« %s »), rien n'a été écrit" % hdr[:60].replace("\n", " "))
     if not envoyer:   # test : la conversation s'ouvre bien, rien n'est écrit ni envoyé
         tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_1.png"))
         hdr = tp.evaluate("() => (document.querySelector('[data-tid=\"chat-title\"], h2') || {}).innerText || ''")
@@ -803,7 +823,7 @@ def teams_send(page, email, message, envoyer=True):
         sent_btn.first.click()
     else:
         tp.keyboard.press("Enter")
-    probe = re.sub(r"\s+", " ", message.strip())[:40]
+    probe = re.sub(r"\s+", " ", (preuve or message).strip())[:40]
     ok = False
     for _ in range(10):
         tp.wait_for_timeout(1500)
