@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.58.0"
+VERSION = "0.58.1"
 
 
 def _options():
@@ -1925,6 +1925,12 @@ def relance_email(nom):
     return "%s.%s@orange-store.com" % (p[-1], "-".join(p[:-1])) if len(p) > 1 else ""
 
 
+def relance_point(jour):
+    """« Point du mardi 05/01 » : début du message, et preuve qu'il est bien arrivé dans la conversation."""
+    d = dt.date.fromisoformat(jour)
+    return "Point du %s %02d/%02d" % (("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")[d.weekday()], d.day, d.month)
+
+
 def relance_messages(X, jour):
     """{conseiller: (message, nombre)} : commandes sans questionnaire PREDY complété. Un client coché « relancé » il y a moins de 7 jours n'est pas redemandé."""
     recent = (dt.date.fromisoformat(jour) - dt.timedelta(days=7)).isoformat()
@@ -1938,15 +1944,44 @@ def relance_messages(X, jour):
         L.sort(key=lambda x: x[:2])
         n, prenom = len(L), nom.split()[-1].capitalize()
         T = ["Bonjour %s 👋" % prenom, "",
-             "Point du mardi %s : %s." % (j(jour), "%d de tes commandes fibre n'ont pas encore leur questionnaire PREDY complété" % n if n > 1
+             "%s : %s." % (relance_point(jour), "%d de tes commandes fibre n'ont pas encore leur questionnaire PREDY complété" % n if n > 1
                                            else "une de tes commandes fibre n'a pas encore son questionnaire PREDY complété"), ""]
         T += ["• %s du %s%s" % (num, j(d), " (sans PTO)" if c.get("non") and not c.get("pp") else "") for d, num, c in L[:35]]
         if n > 35:
             T.append("… et %d autres" % (n - 35))
         T += ["", "Si le rendez-vous du technicien n'est pas encore passé, peux-tu relancer %s ? Ça aide à bien préparer l'installation. Merci !" % ("ces clients" if n > 1 else "ce client"),
-              "", "(Message automatique du mardi, données Focus%s)" % (" au " + j(X["au"]) if X.get("au") else "")]
+              "", "(Message automatique envoyé chaque mardi, données Focus%s)" % (" au " + j(X["au"]) if X.get("au") else "")]
         out[nom] = ("\n".join(T), n)
     return out
+
+
+def relance_test_envoi(nom):
+    """Envoi réel, tout de suite, à une seule personne (à la demande de Thomas). Un seul essai, une seule fois par jour et par personne."""
+    jour = dt.date.today().isoformat()
+    with LOCK:
+        d = load()
+        T = d.setdefault("relances", {}).setdefault("tests", {})
+        if T.get(nom, {}).get("jour") == jour:
+            return T[nom]
+        M = relance_messages(d.get("commandes") or {}, jour)
+        if nom not in M or nom == MOI:
+            return {"etat": "rien à envoyer"}
+        T[nom] = {"jour": jour, "n": M[nom][1], "texte": M[nom][0], "etat": "en cours"}
+        save(d)
+
+    def go():
+        try:
+            BROWSER.call(owa.teams_send, relance_email(nom), M[nom][0], True, nom, relance_point(jour), timeout=300)
+            etat = "envoyé"
+        except Exception as e:
+            etat = "à vérifier : " + str(e)[:200]
+        with LOCK:
+            d = load()
+            d["relances"]["tests"][nom].update(etat=etat, heure=now_s())
+            save(d)
+        log("Relance PREDY, envoi à la demande", nom, ":", etat)
+    threading.Thread(target=go, daemon=True).start()
+    return {"etat": "en cours"}
 
 
 def _relance_note(jour, **kv):
@@ -1981,7 +2016,7 @@ def relances_envoyer(jour):
         etat, err = "envoyé", ""
         for essai in (1, 2):
             try:
-                BROWSER.call(owa.teams_send, relance_email(nom), msg, True, nom, "Point du mardi %s/%s" % (jour[8:10], jour[5:7]), timeout=300)
+                BROWSER.call(owa.teams_send, relance_email(nom), msg, True, nom, relance_point(jour), timeout=300)
                 err = ""
                 break
             except Exception as e:
@@ -3080,6 +3115,8 @@ def tool_call(name, args):
             return {"ok": True, "message": "Test lancé"}
         if str(args.get("partie") or "").startswith("decocher:"):   # coche « Client relancé » mise par erreur
             return commande_relance(args["partie"][9:].strip(), False)
+        if str(args.get("partie") or "").startswith("envoyer:"):
+            return relance_test_envoi(args["partie"][8:].strip())
         P["test"] = RELANCES_TEST
         return P
     if name == "lire_capture" and args.get("fichier") == "commandes":   # suivi des commandes fibre (partie « actualiser » : relit Focus)
