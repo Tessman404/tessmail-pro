@@ -159,7 +159,10 @@ input,select,textarea{font-size:16px!important}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 .depot{position:relative;display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 14px;border:2px dashed rgba(255,255,255,.22);border-radius:14px;cursor:pointer;font-size:.84rem;line-height:1.4}
 .depot.on,.depot:hover,.depot:focus-within{border-color:#4ade80;background:#4ade8014}
-.bmtab{width:100%;border-collapse:collapse;font-size:.88rem}.bmtab th{font-weight:600;font-size:.75rem}.bmtab td{white-space:nowrap}.bmtab th,.bmtab td{padding:7px 4px;text-align:right}.bmtab th:first-child,.bmtab td:first-child{text-align:left}.bmtab tr+tr{border-top:1px solid var(--line)}.bmtab .tot{font-weight:800;background:rgba(255,255,255,.05)}
+.bmscore{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.bmscore>div{flex:1 1 90px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.bmscore b{display:block;font-size:1.35rem;white-space:nowrap}.bmscore span{font-size:.7rem;color:var(--mut)}
+.bmlane{display:grid;grid-template-columns:90px 1fr 26px 190px;align-items:center;gap:8px;padding:5px 0;font-size:.88rem}.bmnom{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bmdet{font-size:.78rem;white-space:nowrap}
+.bmpiste{height:18px;border-radius:10px;background:rgba(255,255,255,.06)}.bmpiste i{display:block;height:100%;border-radius:10px}
+@media(max-width:640px){.bmlane{grid-template-columns:80px 1fr 24px}.bmdet{grid-column:1/-1;margin:-4px 0 2px}}
 </style>
 </head>
 <body>
@@ -948,7 +951,7 @@ function bmMessage(){
 }
 function bmParts(texte){
   const D = bmData(), td = 'style="border:1px solid #999;padding:5px 10px"', L = [...D.L, D.tot], T = texte.split('\n');
-  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', 'Apple Watch', 'AirPods', 'Total', 'iPhone neufs', 'Taux'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', '⌚ Apple Watch', '🎧 AirPods', 'Total', '📱 iPhone neufs', 'Taux'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     L.map(x => { const g = v => x === D.tot ? `<b>${v}</b>` : v; return `<tr><td ${td}>${g(esc(x.n))}</td><td ${td}>${g(x.w)}</td><td ${td}>${g(x.a)}</td><td ${td}><b>${x.t}</b></td><td ${td}>${g(x.i)}</td><td ${td}>${g(bmPct(x))}</td></tr>`; }).join('') + '</table>';
   const simple = L.map(x => `${x.n} : ${x.w} Apple Watch, ${x.a} AirPods, ${x.i} iPhone (${bmPct(x)})`).join('\n');
   return {plain: T.map(l => l.trim() === '[TABLEAU]' ? simple : l).join('\n'),
@@ -977,10 +980,12 @@ function briefMagCard(force){
     ${A.maj ? `<div class="muted" style="font-size:.76rem;margin-bottom:8px">Résultats ${esc(D.mois)} · lus dans Focus le ${esc(frDT(A.maj))}, sans les ventes du jour.</div>` : ''}
     ${A.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}${D.L.length ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : ''}`;
   if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Lecture des ventes en cours…' : 'Pas encore de résultats : clique sur « Actualiser les ventes ».'}</div>`; return; }
-  el.innerHTML = head + `<div class="grp">Résultats individuels</div>
-    <table class="bmtab"><tr class="muted"><th>Conseiller</th><th>Apple Watch</th><th>AirPods</th><th>Total</th><th>iPhone neufs</th><th>Taux</th></tr>
-    ${[...D.L, D.tot].map(x => `<tr${x === D.tot ? ' class="tot"' : ''}><td>${esc(x.n)}</td><td>${x.w}</td><td>${x.a}</td><td><b>${x.t}</b></td><td>${x.i}</td><td>${bmPct(x)}</td></tr>`).join('')}</table>
-    <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = (Apple Watch + AirPods) ÷ iPhone neufs.</div>
+  const max = Math.max(1, ...D.L.map(x => x.t)), cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];
+  el.innerHTML = head + `
+    <div class="bmscore"><div><b>${D.tot.t}</b><span>montres + AirPods</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div><div><b>${bmPct(D.tot)}</b><span>taux du magasin</span></div></div>
+    <div class="grp">Résultats individuels</div>
+    <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${x.t / max * 100}%;background:${cols[i % cols.length]}"></i></div><b>${x.t}</b><span class="muted bmdet">⌚ ${x.w} · 🎧 ${x.a} · 📱 ${x.i} · ${bmPct(x)}</span></div>`).join('')}</div>
+    <div class="muted" style="font-size:.74rem;margin-top:6px">⌚ Apple Watch · 🎧 AirPods · 📱 iPhone neufs · % = (Apple Watch + AirPods) ÷ iPhone neufs</div>
     <div class="grp" style="margin-top:14px">Message pour Teams (modifiable)</div>
     <div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies.</div>
     <textarea id="bmtxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1" style="width:100%;box-sizing:border-box;min-height:230px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>
