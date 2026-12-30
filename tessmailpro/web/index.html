@@ -942,12 +942,18 @@ function bmOffres(){
 }
 const bmPct = x => x.i ? Math.round(x.t / x.i * 100) + ' %' : '–';
 function bmMessage(){
-  // message court et classique ; seules la phrase d'accueil et la phrase de fin changent d'un jour à l'autre
-  const D = bmData(), J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
-  const deb = D.courant ? [`Bonjour à tous, voici nos résultats Apple Watch et AirPods ${D.mois} à date.`, `Bonjour l’équipe, le point sur nos ventes Apple Watch et AirPods ${D.mois}.`, `Bonjour à tous, un petit point sur nos résultats Apple ${D.mois}.`]
-    : [`Bonjour à tous, voici le bilan de nos ventes Apple Watch et AirPods ${D.mois}.`];
-  const fin = ['Pensez à présenter une montre ou des AirPods à chaque vente iPhone. Bonne journée à tous !', 'Merci à tous, on continue de proposer la montre et les AirPods avec chaque iPhone.', 'Bravo pour le travail fait, et bonne journée à tous !'];
-  return [deb[j % deb.length], '', `Au total : ${D.tot.w} Apple Watch et ${D.tot.a} AirPods, pour ${D.tot.i} iPhone neufs.${D.courant ? ` Il reste ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci.` : ''}`, '', '[TABLEAU]', '', fin[j % fin.length]].join('\n');
+  // message vivant : accueil, bravo, question à l'équipe et fin changent d'un jour à l'autre
+  const D = bmData(), J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), T = D.tot;
+  const liste = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1], pick = L => L[j % L.length];
+  const top = k => { const m = Math.max(0, ...D.L.map(x => x[k])); return m ? {m, q: liste(D.L.filter(x => x[k] === m).map(x => x.n))} : null; };
+  const deb = D.courant ? pick([`👋 Hello la team ! Petit point Apple ${D.mois} 🍏`, `☀️ Bonjour tout le monde ! On regarde où on en est sur Apple ${D.mois} ? 👀`, `🍏 Salut l’équipe ! C’est l’heure du point Apple ${D.mois} ⏰`,
+    `🙌 Coucou la team ! Voici nos ventes Apple ${D.mois} 📲`, `☕ Bonjour à tous ! Un café et le point Apple ${D.mois} 🍏`]) : `👋 Hello la team ! Voici notre bilan Apple ${D.mois} 🍏`;
+  const w = top('w'), a = top('a'), bravo = [w && `⌚ ${w.q} avec ${w.m} Apple Watch`, a && `🎧 ${a.q} avec ${a.m} AirPods`].filter(Boolean);
+  const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
+    '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
+  const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son accessoire ! Belle journée la team 🧡']);
+  return [deb, '', `📊 Tous ensemble : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`, ...(D.courant ? [`⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`] : []),
+    ...(bravo.length ? ['', '👏 Bravo à :', ...bravo] : []), '', '[TABLEAU]', '', quest, '', fin].join('\n');
 }
 function bmParts(texte){
   const D = bmData(), td = 'style="border:1px solid #999;padding:5px 10px"', L = [...D.L, D.tot], T = texte.split('\n');
@@ -988,7 +994,7 @@ function briefMagCard(force){
     <div class="muted" style="font-size:.74rem;margin-top:6px">⌚ Apple Watch · 🎧 AirPods · 📱 iPhone neufs · % = (Apple Watch + AirPods) ÷ iPhone neufs</div>
     <div class="grp" style="margin-top:14px">Message pour Teams (modifiable)</div>
     <div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies.</div>
-    <textarea id="bmtxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1" style="width:100%;box-sizing:border-box;min-height:230px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>
+    <textarea id="bmtxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1" style="width:100%;box-sizing:border-box;min-height:400px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>
     <button class="btn" style="margin-top:8px" onclick="copierTexte(this, bmParts(document.getElementById('bmtxt').value))"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`;
   const t = document.getElementById('bmtxt'); t.value = garde != null ? garde : bmMessage(); if (garde != null) t.dataset.dirty = 1;
 }
