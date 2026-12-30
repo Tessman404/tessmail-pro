@@ -1,5 +1,5 @@
 name: MyStore
-version: "0.54.0"
+version: "0.55.0"
 slug: tessmailpro
 description: "MyStore — mon appli de travail Orange : planning, congés, salaire, mails pro, Teams et WhatsApp (privé)"
 arch: [aarch64, amd64]
@@ -21,7 +21,7 @@ ports_description:
 options:
   email: "thomas.tesson@orange-store.com"
   password: ""
-  notify_service: "mobile_app_iphone_de_thomas"
+  notify_service: "mobile_app_iphone_de_thomas_2"
   owner_user_id: "00315cd788fd47a0b6ec34ceae1a1606"
   check_minutes: 15
   mcp_key: ""

@@ -237,8 +237,7 @@ input,select,textarea{font-size:16px!important}
             <button class="btn" onclick="sendText()">Envoyer</button>
             <button class="btn alt" onclick="key('Enter')">Entrée</button><button class="btn alt" onclick="key('Tab')">Tab</button>
             <button class="btn alt" onclick="key('Backspace')">⌫</button><button class="btn alt" onclick="key('Escape')">Échap</button>
-            <button class="btn alt" onclick="post('home')">Ouvrir Outlook</button>
-            <button class="btn alt" onclick="post('google').then(() => setTimeout(refreshShot, 2500))"><i class="mdi mdi-google"></i>Connexion Google (avis)</button></div>
+            <button class="btn alt" onclick="post('home')">Ouvrir Outlook</button></div>
           <img id="screen" alt="écran du navigateur" onclick="clickScreen(event)">
         </div>
         <div class="muted" style="margin-top:10px;font-size:.8rem">Adresse du connecteur Claude « Orange_Mail » (secrète) :</div>
@@ -261,7 +260,6 @@ input,select,textarea{font-size:16px!important}
         <div class="seg" id="aseg"><span data-v="w" class="on">Cette semaine</span><span data-v="m">Ce mois</span><span data-v="all">Mois par mois</span></div></div>
       <div id="acts"></div>
     </div>
-    <div class="card" style="margin-top:12px;display:none"><div id="weeks"></div></div>
   </section>
 
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
@@ -273,16 +271,6 @@ input,select,textarea{font-size:16px!important}
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
   <section class="sec" id="s-avis"><div class="card" id="avis"></div></section>
   <section class="sec" id="s-wa"><div class="card" id="wa"></div></section>
-  <section class="sec" id="s-teams"><div class="card" id="teams"></div></section>
-
-  <section class="sec" id="s-capinfo">
-    <div class="card" style="margin-bottom:12px"><h2><i class="mdi mdi-chart-timeline"></i>Frise des offres — 6 prochaines semaines <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(touche une barre pour les dates)</span></h2><div class="filters" id="capf" style="margin:0 0 6px"></div><div id="capgantt"></div></div>
-    <div class="card"><div class="row"><input class="t" id="capq" placeholder="🔎 Rechercher dans le Cap Info (ex. enceintes, ODR, iPhone, taux 0…)" oninput="capSearch(this.value)"></div><div id="capres"></div></div>
-    <div class="card" style="margin-top:12px" id="captitres"></div>
-    <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-tag-multiple-outline"></i>Offres et périodes par marque</h2><div id="capper"></div></div>
-    <div class="card" style="margin-top:12px"><h2><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</h2><div id="caped"></div></div>
-  </section>
-
   <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
 
   <section class="sec" id="s-salaire"><div class="card" id="salaire"></div></section>
@@ -433,7 +421,6 @@ function renderList(){
   document.getElementById('list').innerHTML = html || '<div class="empty">Aucun mail.</div>';
 }
 function avisHtml(a){ return `<div class="avis"><span class="stars">${'★'.repeat(a.etoiles || 0)}${'☆'.repeat(5 - (a.etoiles || 0))}</span> ${a.titre ? '<b>' + esc(a.titre) + '</b>' : ''}${a.commentaire ? `<br><i>« ${esc(a.commentaire)} »</i>` : ''}<div class="muted" style="font-size:.75rem;margin-top:4px">${esc([a.contact, a.visite ? 'visite du ' + a.visite.split('-').reverse().join('/') : '', a.boutique].filter(Boolean).join(' · '))}</div></div>`; }
-async function markRead(id, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> …'; const r = await api('markread', {id}); if (r.ok === false) alert(r.error); else { const m = W.mails.find(x => x.id === id); if (m){ m.non_lu = false; m.vu = true; } } renderList(); kpis(); digestCard(); }
 async function ctlResolu(mois, on = true){
   const note = on ? (prompt('Réponse de la paie (facultatif) :', '') || '') : '';
   await api('ctl', {mois, resolu: on, note}); const c = (W.salaire.controles || []).find(x => x.mois === mois);
@@ -469,16 +456,6 @@ function show(sec){
   if (sec === 'briefmag') bmOuvrir();
 }
 document.querySelectorAll('.nav a[data-s]').forEach(a => a.onclick = () => { let s = a.dataset.s; if (s === 'brief') { s = 'briefmag'; try { s = localStorage.getItem('briefVue') || s; } catch (e) {} } show(s); });   // un seul menu : on rouvre le dernier brief regardé
-function weeksCard(){
-  const el = document.getElementById('weeks'), P = W.planning;
-  if (!P){ el.innerHTML = `<div class="err">${esc(W.planning_erreur || 'Planning indisponible')}</div>`; return; }
-  const t = iso(new Date()), mon = new Date(); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-  const W0 = (P.weeks || []).filter(w => w.monday >= iso(mon) && w.known);
-  el.innerHTML = W0.map(w => `<div class="wkt"><span>Semaine du ${new Date(w.monday + 'T00:00').getDate()} ${MOIS[new Date(w.monday + 'T00:00').getMonth()]}</span><span>${hm(w.minutes)}</span></div>
-    <div class="wkrow">${w.days.map(d => { const lv = leaveOn(d.day), sl = slotsOf(d); return `<div class="pd ${d.day === t ? 'today' : ''} ${!sl.length && !lv ? 'off' : ''}">
-      <div class="h">${esc(d.label)}</div><div class="s">${lv ? '🌴 ' + esc(lv.kind || 'Congé') : sl.length ? esc(d.sum) + ' · ' + hm(d.minutes) : d.known ? 'Repos' : '—'}</div>
-      ${sl.map(e => `<div><span class="dot" style="background:${colorOf(e.label)}"></span>${esc(e.a)} ${esc(e.label)}</div>`).join('')}</div>`; }).join('')}</div>`).join('') || '<div class="muted">Pas encore de planning relevé.</div>';
-}
 let wOff = 0, aMode = 'w';
 function wk(n){ if (pv === 'team'){ dOff = n === 0 ? 0 : dOff + n; return planGrid(); } wOff = n === 0 ? 0 : wOff + n; planGrid(); acts(); }
 let pv = 'me', dOff = 0; const TEAM = {};
@@ -653,80 +630,7 @@ function lancementCard(){
   el.innerHTML = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-rocket-launch-outline"></i>${esc(m.objet_net)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">— ${esc(m.qui)}, ${tm(m)}</span></h2>
     <button class="btn alt" style="padding:5px 10px;font-size:.8rem" onclick="vu('${m.id}', this)"><i class="mdi mdi-check"></i>Lu</button></div>` + lancementHtml(m.lancement);
 }
-const BRAND = {apple:'#e5e7eb', samsung:'#60a5fa', google:'#34d399', fsm:'#fbbf24', accessoires:'#f472b6', orange:'#fb923c', pro:'#a78bfa', divertissement:'#f87171', reconditionné:'#86efac'};
-const brandCol = b => BRAND[(b || '').toLowerCase()] || '#94a3b8';
-let capF = 'all', capOpen = null, capG = null;
-function dateChip(debut, fin, big){
-  const today = iso(new Date()), j = k => Math.round((new Date(k + 'T00:00') - new Date(today + 'T00:00')) / 864e5);
-  let c = '#4ade80', etat = 'en cours';
-  if (debut && debut > today){ c = '#60a5fa'; const n = j(debut); etat = n === 1 ? 'commence demain' : 'commence dans ' + n + ' j'; }
-  else if (fin){ const n = j(fin); if (n < 0){ c = '#94a3b8'; etat = 'terminé'; } else if (n === 0){ c = '#f87171'; etat = 'dernier jour !'; } else if (n <= 3){ c = '#f87171'; etat = 'encore ' + n + ' j'; } else if (n <= 7){ c = '#fbbf24'; etat = 'encore ' + n + ' j'; } else etat = 'encore ' + n + ' j'; }
-  else etat = 'fin non précisée';
-  const per = debut && fin ? `du <b>${dfr(debut)}</b> au <b>${dfr(fin)}</b>` : fin ? `jusqu’au <b>${dfr(fin)}</b>` : debut ? `à partir du <b>${dfr(debut)}</b>` : '';
-  return `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin:${big ? '6px 0' : '3px 0'};padding:${big ? '5px 12px' : '3px 10px'};border-radius:999px;background:${c}22;border:1px solid ${c}66;color:${c};font-size:${big ? '.88rem' : '.78rem'}"><i class="mdi mdi-calendar-range"></i>${per ? `<span style="color:var(--txt, #fff)">${per}</span>` : ''}<span style="font-weight:700">${etat}</span></span>`;
-}
-function dfrl(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}/${y}`; }
-function dfr(k){ if (!k) return ''; const [y, m, d] = k.split('-'); return `${d}/${m}`; }
 let capT = null;
-async function capSearch(q){
-  clearTimeout(capT); capT = setTimeout(async () => {
-    const el = document.getElementById('capres');
-    if (q.trim().length < 2){ el.innerHTML = ''; return; }
-    const r = await fetch(B + '/api/capsearch?q=' + encodeURIComponent(q)).then(x => x.json());
-    const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
-    el.innerHTML = (r.res || []).length ? r.res.map(x => `<div class="todo" style="cursor:default;padding:8px 0;border-bottom:1px solid var(--line)"><i class="mdi ${x.type === 'periode' ? 'mdi-tag-outline' : x.type === 'titre' ? 'mdi-format-title' : 'mdi-text'}"></i>
-      <span><b>${esc(x.titre)}</b> <span class="muted" style="font-size:.75rem">${esc(x.date || '')}</span><br><span style="font-size:.84rem">${esc(x.extrait).replace(re, '<mark style="background:#c084fc55;color:#fff">$1</mark>')}</span></span></div>`).join('') : '<div class="muted" style="margin-top:8px">Rien trouvé.</div>';
-  }, 300);
-}
-function capImg(id){
-  const [f, c] = String(id).split('@'), u = `${B}/capimg/${f}`;
-  if (!c) return `<a href="${u}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${u}" loading="lazy" style="max-width:100%;max-height:260px;border-radius:10px;margin-top:6px;display:block"></a>`;
-  const [x, y, w, h] = c.split(',').map(Number);
-  return `<a href="${u}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:block;max-width:340px;margin-top:6px"><div style="position:relative;overflow:hidden;border-radius:10px;aspect-ratio:${(w / h).toFixed(3)};background:#fff">
-    <img src="${u}" loading="lazy" data-c="${w},${h}" onload="cropFit(this)" style="position:absolute;width:${(10000 / w).toFixed(2)}%;left:-${(x / w * 100).toFixed(2)}%;top:-${(y / h * 100).toFixed(2)}%;max-width:none"></div></a>`;
-}
-function cropFit(img){ const [w, h] = img.dataset.c.split(',').map(Number); img.parentNode.style.aspectRatio = ((w * img.naturalWidth) / (h * img.naturalHeight)).toFixed(3); }
-function capCard(){
-  const C = W.capinfo || {editions: [], periodes: []}, today = iso(new Date());
-  // gros titres (éditions récentes)
-  const TT = []; (C.editions || []).forEach(x => ((x.resume && x.resume.titres) || []).forEach(t => TT.push(Object.assign({date: x.date}, t))));
-  document.getElementById('captitres').innerHTML = '<h2><i class="mdi mdi-bullhorn-outline"></i>Gros titres</h2>' + (TT.length ? TT.filter(t => (!t.fin || t.fin >= today) && (capF === 'all' || t.marque === capF)).slice(0, 25).map(t => `<div class="todo" style="cursor:default;padding:7px 0;border-bottom:1px solid var(--line)">
-      <span class="dot" style="background:${brandCol(t.marque)};margin-top:6px"></span><span><b>${esc(t.titre)}</b>${t.marque ? ` <span class="tag" style="background:${brandCol(t.marque)}33;color:${brandCol(t.marque)}">${esc(t.marque)}</span>` : ''} <span class="muted" style="font-size:.72rem">${esc(t.date)}</span>${t.offre || t.fin ? `<br>${dateChip(t.debut, t.fin)}` : ''}${t.detail ? `<br><span style="font-size:.84rem">${esc(t.detail)}</span>` : ''}${(t.images || []).map(capImg).join('')}</span></div>`).join('') : '<div class="muted">Pas encore de gros titres : ils arrivent avec le prochain résumé.</div>');
-  const P = C.periodes.filter(p => !p.fin || p.fin >= today);
-  const brands = [...new Set(P.map(p => p.marque))].sort((a, b) => (a === 'Apple' ? -1 : b === 'Apple' ? 1 : a.localeCompare(b)));
-  if (capF !== 'all' && !brands.includes(capF)) capF = 'all';
-  document.getElementById('capf').innerHTML = `<span class="f ${capF === 'all' ? 'on' : ''}" onclick="capF='all';capCard()">Toutes <em>${P.length}</em></span>` +
-    brands.map(b => `<span class="f ${capF === b ? 'on' : ''}" onclick="capF=${JSON.stringify(b).replace(/"/g, '&quot;')};capCard()"><span class="dot" style="background:${brandCol(b)}"></span>${esc(b)} <em>${P.filter(p => p.marque === b).length}</em></span>`).join('');
-  const L = P.filter(p => capF === 'all' || p.marque === capF);
-  const t0 = new Date(today + 'T00:00'), span = 42, pos = k => Math.max(0, Math.min(span, (new Date(k + 'T00:00') - t0) / 864e5)) / span * 100;
-  let g = '<div style="position:relative;margin:6px 0 4px;padding-top:16px">';
-  for (let w = 0; w <= 6; w++){ const d = new Date(t0); d.setDate(d.getDate() + w * 7); g += `<span class="muted" style="position:absolute;top:0;left:${w / 6 * 100}%;font-size:.65rem;transform:translateX(${w === 6 ? '-100%' : w ? '-50%' : '0'})">${d.getDate()}/${d.getMonth() + 1}</span>`; }
-  g += L.filter(p => p.debut || p.fin).slice(0, 25).map((p, i) => { const a = p.debut && p.debut > today ? pos(p.debut) : 0, z = p.fin ? pos(p.fin) : 100, k = p.marque + '|' + p.operation, o = capG === k;
-    const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null, before = p.debut && p.debut > today ? Math.round((new Date(p.debut + 'T00:00') - t0) / 864e5) : null;
-    return `<div style="position:relative;height:22px;margin:4px 0;background:rgba(255,255,255,.03);border-radius:6px;cursor:pointer" onclick='capG = ${o ? 'null' : JSON.stringify(k).replace(/'/g, "&#39;")}; capCard()'><div style="position:absolute;left:${a}%;width:${Math.max(2, z - a)}%;top:0;bottom:0;border-radius:6px;background:${brandCol(p.marque)}${o ? '' : 'cc'};color:#0d0a17;font-size:.7rem;font-weight:600;padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${o ? 'outline:2px solid #fff' : ''}">${esc(p.marque)} · ${esc(p.operation)}${p.fin ? ' <span style="opacity:.75">→ ' + dfr(p.fin) + '</span>' : ''}</div>${p.fin ? '' : '<span class="muted" style="position:absolute;right:4px;top:3px;font-size:.65rem">fin ?</span>'}</div>` +
-      (o ? `<div style="margin:2px 0 10px;padding:10px 12px;border-radius:10px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}14;font-size:.86rem">
-        <b>${esc(p.marque)} · ${esc(p.operation)}</b><br>
-        <div>${dateChip(p.debut, p.fin, true)}</div>
-        ${p.details ? `<div style="margin-top:4px">${esc(p.details)}</div>` : ''}${p.mecanique ? `<div style="margin-top:4px"><b>Mécanique :</b> ${esc(p.mecanique)}</div>` : ''}</div>` : ''); }).join('') + '</div>';
-  document.getElementById('capgantt').innerHTML = L.some(p => p.debut || p.fin) ? g : '<div class="muted">Aucune offre datée.</div>';
-  const enCours = L.filter(p => !p.debut || p.debut <= today), avenir = L.filter(p => p.debut && p.debut > today);
-  const blk = (lab, v, ico) => v ? `<div style="margin-top:5px;font-size:.84rem"><i class="mdi ${ico}" style="color:#c4b5fd"></i> <b>${lab} :</b> ${esc(v)}</div>` : '';
-  const row = p => { const left = p.fin ? Math.round((new Date(p.fin + 'T00:00') - t0) / 864e5) : null;
-    return `<div style="padding:10px 12px;margin-top:8px;border-radius:12px;border-left:4px solid ${brandCol(p.marque)};background:${brandCol(p.marque)}12">
-      <span class="tag" style="background:${brandCol(p.marque)}33;color:${brandCol(p.marque)}">${esc(p.marque)}</span> <b>${esc(p.operation)}</b>
-      <div>${dateChip(p.debut, p.fin)}</div>
-      ${p.details ? `<div style="font-size:.85rem;margin-top:4px">${esc(p.details)}</div>` : ''}
-      ${blk('Mécanique', p.mecanique, 'mdi-cog-outline')}${blk('Ventes associées', p.concomitances, 'mdi-link-variant')}${blk('Exemple', p.exemples, 'mdi-calculator-variant-outline')}
-      ${(p.images || []).map(capImg).join('')}</div>`; };
-  document.getElementById('capper').innerHTML = (enCours.length ? '<div class="grp">En cours</div>' + enCours.map(row).join('') : '') + (avenir.length ? '<div class="grp">À venir</div>' + avenir.map(row).join('') : '') || '<div class="muted">Aucune offre enregistrée pour l’instant.</div>';
-  document.getElementById('caped').innerHTML = (C.editions || []).map((x, i) => { const o = capOpen === x.e || (capOpen === null && i === 0);
-    return `<div class="mail ${o ? 'open' : ''}" onclick="capOpen = ${o ? -1 : x.e}; capCard()"><div class="av" style="background:#fb923c"><i class="mdi mdi-newspaper-variant" style="font-size:1.1rem"></i></div>
-      <div class="body"><div class="l1"><span class="who">${esc(x.titre)}</span><span class="tm">${esc(x.date)}</span></div>
-      ${o ? (x.resume ? `<div style="white-space:pre-wrap;font-size:.88rem;margin-top:6px;line-height:1.5">${esc(x.resume.texte)}</div>` : '<div class="muted" style="margin-top:6px">Résumé pas encore fait.</div>')
-          + ((x.images || []).length ? `<div class="grp">Visuels (${x.images.length})</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px">${x.images.map(im => `<div><a href="${B}/capimg/${im.id}" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img src="${B}/capimg/${im.id}" loading="lazy" style="width:100%;border-radius:8px"></a><div class="muted" style="font-size:.7rem">${esc(im.titre || im.alt || '')}</div></div>`).join('')}</div>` : '')
-        : `<div class="pre">${x.resume ? esc(x.resume.texte.slice(0, 160)) : 'Pas encore résumé'}</div>`}
-      </div></div>`; }).join('') + `<div class="muted" style="font-size:.72rem;margin-top:8px">Intranet relevé : ${esc(frDT(C.last_ok))}${C.error ? ' · ' + esc(C.error) : ''} · les Cap Info de plus de 4 semaines sont effacés, sauf si une offre court encore.</div>`;
-}
 let waTimer = null;
 async function waLink(btn){
   const box = document.getElementById('waqr'); if (btn) btn.disabled = true;
@@ -759,9 +663,9 @@ function rgTable(M){
   // Guérande (son magasin) garde son numéro, sans médaille
   const R = M.map((m, i) => ({m, r: (['🥇', '🥈', '🥉'][i] && rgCode(m.nom) !== 'G587' && m.tx ? ['🥇', '🥈', '🥉'][i] : i + 1)}));
   const td = 'style="border:1px solid #999;padding:5px 10px"';
-  const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'TW + montres', (W.apple_region || {}).lib_fsm || 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+  const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'Taux AOC', (W.apple_region || {}).lib_fsm || 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     R.map(({m, r}) => `<tr><td ${td}>${r}</td><td ${td}>${esc(nom(m))}</td><td ${td}>${N(m.apple)}</td><td ${td}>${N(m.tw)}</td><td ${td}>${N(m.montres)}</td><td ${td}><b>${P(m.tx)}</b></td><td ${td}>${P(m.fsm)}</td></tr>`).join('') + '</table>' : '';
-  const plainTab = R.map(({m, r}) => `${typeof r === 'number' ? r + '.' : r} ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · ${(W.apple_region || {}).lib_fsm || 'FSM'} ${P(m.fsm)})`).join('\n');
+  const plainTab = R.map(({m, r}) => `${typeof r === 'number' ? r + '.' : r} ${nom(m)} : ${P(m.tx)} de taux AOC (${N(m.apple)} Apple · ${(W.apple_region || {}).lib_fsm || 'FSM'} ${P(m.fsm)})`).join('\n');
   return {html: table, plain: plainTab};
 }
 function briefParts(texte){
@@ -884,7 +788,6 @@ let rgVue = 'points', rgOuvert = null, rgTri = 't', rgPer = 'mois', rgMag = '', 
 const rgPct = v => v == null || v < 0 ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', rgNb = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
 const rgCoul = v => v == null ? '#a8a3c0' : v >= .3 ? '#4ade80' : v >= .2 ? '#fbbf24' : '#f87171';
 const rgCode = n => (String(n || '').match(/^[A-Z]\d{3}/) || [''])[0], rgNom = n => String(n || '').replace(/^[A-Z]\d{3}\s+/, '');
-const rgS = (n, u) => `${rgNb(n)} ${u}${n > 1 ? 's' : ''}`;
 function rgRefait(){ const y = scrollY; briefCard(true, true); scrollTo(0, y); }
 function rgAller(v, code){ rgVue = v; if (code !== undefined) rgOuvert = code; rgRefait(); if (code){ const e = document.getElementById('rgm-' + code); if (e) e.scrollIntoView({behavior: 'smooth', block: 'center'}); } }
 function rgDonnees(b){
@@ -898,7 +801,7 @@ const rgVendeurNom = n => { const p = String(n || '').trim().split(/\s+/), f = p
 function rgIndic(A){
   // région, Grand Ouest et national sur les mêmes dates
   const S = A.sel, N = A.national, G = A.grand_ouest, R = A.rangs || {}, q = (o, k) => o && o.apple ? (o[k] || 0) / o.apple : null; if (!S || !N || S.tx == null) return [];
-  return [['tx', '🎯', 'Taux AirPods + montres', o => o && o.tx], ['montres', '⌚', 'Taux Apple Watch', o => q(o, 'montres')], ['tw', '🎧', 'Taux AirPods', o => q(o, 'tw')], ['pdm', '🍏', 'Part d’Apple', o => o && o.pdm], ['fsm', '💳', 'Taux FSM', o => o && o.fsm]]
+  return [['tx', '🎯', 'Taux AOC', o => o && o.tx], ['montres', '⌚', 'Taux Apple Watch', o => q(o, 'montres')], ['tw', '🎧', 'Taux AirPods', o => q(o, 'tw')], ['pdm', '🍏', 'Part d’Apple', o => o && o.pdm], ['fsm', '💳', 'Taux FSM', o => o && o.fsm]]
     .map(([k, e, n, f]) => ({k, e, n, s: f(S), g: f(G), f: f(N), r: R[k] || (k === 'tx' ? A.rang : null)})).filter(x => x.s != null && x.f != null);
 }
 const rgEcart = d => { const v = Math.round(d * 1000) / 10; return v === 0 ? 'au niveau du national' : `${v > 0 ? '+' : '−'}${Math.abs(v).toLocaleString('fr-FR')} point${Math.abs(v) >= 2 ? 's' : ''}`; };
@@ -941,7 +844,7 @@ async function rgPointVu(i, vu){
 }
 function rgMagasins(D){
   const {A, L, S, N} = D, err = A.error ? `<div style="margin:4px 0 8px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : '';
-  if (!L.length) return err + '<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Actualiser les ventes » dans Vendeurs.</div>';
+  if (!L.length) return err + '<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Actualiser les ventes ».</div>';
   const dh = x => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '', max = Math.max(.01, ...L.map(m => m.tx || 0), (N || {}).tx || 0), lib = A.lib_fsm || 'FSM';
   const dans = new Set(L.map(m => m.code)), absents = L.some(m => m.code) ? Object.entries(D.noms).filter(([c]) => !dans.has(c)).map(x => x[1]) : [], ch = ((W.region_sel || {}).changements || [])[0];
   const note = [(A.sortis || []).length && `<b>${esc(A.sortis.join(' et '))}</b> : plus dans la région, retiré${A.sortis.length > 1 ? 's' : ''} du tableau et des totaux.`, absents.length && `<b>${esc(absents.join(' et '))}</b> : dans la région, mais sans vente ce mois-ci.`,
@@ -950,7 +853,6 @@ function rgMagasins(D){
   return err + `${A.source === 'focus' ? bmHeure({maj: A.maj, auto: (W.region_vendeurs || {}).auto}) : `<div class="muted" style="font-size:.76rem">📊 ${esc(A.fichier || 'Excel de Fabien')} · lu le ${esc(dh(A.maj))}</div>`}
     ${S ? `<div class="bmscore"><div><b style="color:${rgCoul(S.tx)}">${rgPct(S.tx)}</b><span>🎯 taux de la région</span></div>${N ? `<div><b>${rgPct(N.tx)}</b><span>national</span></div>` : ''}<div><b>${rgNb((S.tw || 0) + (S.montres || 0))}</b><span>AOC vendus</span></div><div><b>${rgNb(S.montres)}</b><span>⌚ Apple Watch</span></div><div><b>${rgNb(S.tw)}</b><span>🎧 AirPods</span></div><div><b>${rgNb(S.apple)}</b><span>📱 Apple vendus</span></div>${A.rang ? `<div><b>${A.rang}<sup style="font-size:.6em">${A.rang === 1 ? 're' : 'e'}</sup> / ${A.nb_regions}</b><span>rang${A.recalcule ? ' (fichier de Fabien)' : ' de la région'}</span></div>` : ''}</div>` : ''}
     ${note.length ? `<div style="margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;line-height:1.5">🔄 ${note.join('<br>')}</div>` : ''}
-    ${tabCarte('reg')}
     <div class="grp" style="margin-top:14px">${L.length} magasins, classés par taux</div>
     ${L.map((m, k) => { const o = rgOuvert === m.code, T = o ? vend(m.code) : []; return `<div class="rgmag ${o ? 'on' : ''}" id="rgm-${m.code}"><button type="button" class="bmlane" aria-expanded="${o}" onclick="rgOuvert=${o ? 'null' : `'${m.code}'`};rgRefait()"><span class="bmnom"><span class="muted">${k + 1}.</span> ${esc(m.court)}</span><span class="bmpiste"><i style="width:${(m.tx || 0) / max * 100}%;background:${rgCoul(m.tx)}"></i>${N && N.tx ? `<u style="left:${N.tx / max * 100}%"></u>` : ''}</span><b style="text-align:right;white-space:nowrap">${rgPct(m.tx)}</b>
         <span class="muted bmdet"><b style="color:var(--txt)">${rgNb(m.t) + ' AOC'}</b> (⌚ ${rgNb(m.montres)} · 🎧 ${rgNb(m.tw)}) · ${rgNb(m.apple)} Apple <i class="mdi mdi-chevron-${o ? 'up' : 'down'}"></i></span></button>
@@ -960,12 +862,11 @@ function rgMagasins(D){
 }
 const RG_TRIS = {t: ['🏆 AOC', v => v.t], x: ['🎯 Taux', v => rgPct(v.x)], w: ['⌚ Montres', v => v.w], a: ['🎧 AirPods', v => v.a], i: ['📱 iPhone', v => v.i]};
 function rgVendeurs(D){
-  const R = W.region_vendeurs || {}, lit = bmLit || (W.apple_mag || {}).en_cours;
-  const bas = `<button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button>`;
+  const R = W.region_vendeurs || {};
   const err = R.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(R.error)}${R.maj ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : '';
   const ans = Object.keys(W.apple_annees || {}).filter(a => (W.apple_annees[a].vendeurs || []).length).sort().reverse(); if (!ans.includes(rgPer)) rgPer = 'mois';
   if (rgPer !== 'mois') D = {...D, V: anVend(rgPer)};
-  if (!D.V.length) return bas + err + '<div class="muted" style="font-size:.85rem;margin-top:8px">Pas encore de résultats : clique sur « Actualiser les ventes ».</div>';
+  if (!D.V.length) return err + '<div class="muted" style="font-size:.85rem;margin-top:8px">Pas encore de résultats : clique sur « Actualiser les ventes ».</div>';
   const val = v => v[rgTri], C = Object.entries(D.noms).filter(([c]) => D.V.some(v => v.par[c])).sort((x, y) => x[1].localeCompare(y[1]));
   if (rgMag && !C.some(([c]) => c === rgMag)) rgMag = '';
   // en vue magasin, seules les ventes faites dans ce magasin comptent
@@ -974,7 +875,7 @@ function rgVendeurs(D){
   cl.forEach((v, i) => { const p = cl[i - 1]; v.rang = p && val(p) === val(v) && p.t === v.t && p.i === v.i ? p.rang : i + 1; });   // mêmes chiffres = même place
   const max = Math.max(.01, ...cl.map(val)), moi = cl.findIndex(v => v.nom === 'TESSON THOMAS'), N = rgTout ? cl.length : 15, aff = cl.slice(0, N).map((v, i) => [v, i]); if (moi >= N) aff.push([cl[moi], moi]);
   const ligne = (v, i) => `<div class="bmlane ${v.nom === 'TESSON THOMAS' ? 'rgmoi' : ''}"><span class="bmnom">${i == null ? '' : `<span class="muted">${v.rang}.</span> `}${esc(rgVendeurNom(v.nom))}</span><div class="bmpiste"><i style="width:${i == null ? 0 : Math.max(0, val(v)) / max * 100}%;background:${rgTri === 'x' ? rgCoul(v.x) : '#a855f7'}"></i></div><b style="text-align:right;white-space:nowrap">${RG_TRIS[rgTri][1](v)}</b><span class="muted bmdet"><b style="color:#c4b5fd">${esc(D.noms[v.mag] || v.mag)}</b> · ⌚ ${v.w} · 🎧 ${v.a} · ${v.i} iPhone${rgTri === 'x' ? '' : ' · ' + rgPct(v.x)}${v.fr ? ` · 🇫🇷 ${plOrd(v.fr)}` : ''}</span></div>`;
-  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="grp" style="margin:0">Meilleurs vendeurs Apple de la région</div>${bas}</div>${err}${bmHeure(R)}${numeroUnCarte('reg')}
+  return `<div class="grp" style="margin:0">Meilleurs vendeurs Apple de la région</div>${err}${bmHeure(R)}${numeroUnCarte('reg')}
     ${ans.length ? `<div class="filters" style="margin-top:8px">${[['mois', (m => m.charAt(0).toUpperCase() + m.slice(1))(MOIS[Number((R.fin || '').slice(5, 7)) - 1] || 'mois')], ...ans.map(a => [a, 'Année ' + a])].map(([v, n]) => `<button type="button" class="f ${rgPer === v ? 'on' : ''}" onclick="rgPer='${v}';rgRefait()">${n}</button>`).join('')}</div>` : ''}
     <div class="filters" style="margin-top:8px">${Object.entries(RG_TRIS).map(([k, x]) => `<button type="button" class="f ${rgTri === k ? 'on' : ''}" onclick="rgTri='${k}';rgRefait()">${x[0]}</button>`).join('')}
       <select aria-label="Magasin" onchange="rgMag=this.value;rgRefait()" style="background:#1c1530;color:inherit;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font:inherit;font-size:.82rem"><option value="">Tous les magasins</option>${C.map(([c, n]) => `<option value="${c}" ${c === rgMag ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
@@ -983,18 +884,6 @@ function rgVendeurs(D){
     ${cl.length > 15 || (petits.length && !rgTout) ? `<button class="btn alt" style="margin-top:8px" onclick="rgTout=!rgTout;rgRefait()">${rgTout ? 'Réduire la liste' : `Voir les ${T.length} conseillers`}</button>` : ''}
     ${rgTout && petits.length ? `<div class="grp" style="margin-top:12px">Moins de 5 iPhone : pas classés au taux</div><div class="rgvl">${petits.map(v => ligne(v, null)).join('')}</div>` : ''}
     <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = AOC (accessoires connectés : ⌚ + 🎧) ÷ iPhone neufs, à partir de 5 iPhone vendus. Un conseiller passé par plusieurs magasins est compté une seule fois.${rgPer !== 'mois' ? ' 🇫🇷 = place en France au nombre d’AOC.' : ''}</div>`;
-}
-async function majApple(btn){
-  const avant = (W.apple_region || {}).essai || '';
-  btn.disabled = true; btn.innerHTML = '⏳ Lecture du fichier de Fabien…';
-  await api('apple-refresh', {});
-  for (let i = 0; i < 60; i++){
-    await new Promise(r => setTimeout(r, 5000));
-    W = await api('work');
-    const A = W.apple_region || {};
-    if (A.essai && A.essai !== avant && (A.maj === A.essai || A.error)) break;
-  }
-  briefCard(true);
 }
 function briefCard(force, garder){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
@@ -1009,8 +898,8 @@ function briefCard(force, garder){
   const garde = sale && (garder || !force) ? {v: cur.value} : null;   // ton texte en cours est conservé quand la page se redessine
   el.dataset.sig = sig; el.dataset.cree = (b && b.cree) || '';
   const D = rgDonnees(b);
-  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple Région · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div></div>` + `<div class="rgvues">${[['points', '💡', 'Points clés'], ['magasins', '🏬', 'Magasins'], ['vendeurs', '👥', 'Vendeurs'], ['message', '💬', 'Message']].map(([k, e, n]) => `<button type="button" class="${rgVue === k ? 'on' : ''}" onclick="rgAller('${k}')"><span>${e}</span>${n}</button>`).join('')}</div>`
-    + (rgVue === 'magasins' ? rgMagasins(D) + `<details style="margin-top:12px"><summary class="muted" style="cursor:pointer;font-size:.82rem">Secours : utiliser le fichier Excel de Fabien</summary><div class="muted" style="font-size:.78rem;margin-top:6px">Plus nécessaire : le tableau vient de Focus tous les matins à 9h. À n’utiliser que si Focus est en panne.</div>${depotZone()}<button class="btn alt" id="btnApple" onclick="majApple(this)"><i class="mdi mdi-microsoft-teams"></i>Chercher le fichier dans Teams</button></details>` : rgVue === 'vendeurs' ? rgVendeurs(D) : rgVue === 'points' ? rgPoints(b, D) : '');
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple Région · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap">${bmBouton()}</div></div>` + `<div class="rgvues">${[['points', '💡', 'Points clés'], ['magasins', '🏬', 'Magasins'], ['vendeurs', '👥', 'Vendeurs'], ['message', '💬', 'Message']].map(([k, e, n]) => `<button type="button" class="${rgVue === k ? 'on' : ''}" onclick="rgAller('${k}')"><span>${e}</span>${n}</button>`).join('')}</div>`
+    + (rgVue === 'magasins' ? rgMagasins(D) + `<details style="margin-top:12px"><summary class="muted" style="cursor:pointer;font-size:.82rem">Secours : utiliser le fichier Excel de Fabien</summary><div class="muted" style="font-size:.78rem;margin-top:6px">Plus nécessaire : le tableau vient de Focus tous les matins à 9h. À n’utiliser que si Focus est en panne.</div>${depotZone()}</details>` : rgVue === 'vendeurs' ? rgVendeurs(D) : rgVue === 'points' ? rgPoints(b, D) : '');
   const cache = rgVue === 'message' ? '' : 'display:none';
   el.innerHTML = head + `<div style="${cache}">${rgMessage(b)}</div>`;
   if (garde){ const t = document.getElementById('brieftxt'); if (t){ t.value = garde.v; t.dataset.dirty = 1; } }
@@ -1102,35 +991,38 @@ function bmHeure(A){
   return `<div style="margin:8px 0;padding:8px 12px;border-radius:10px;background:${c}1c;border:1px solid ${c}88;font-size:.86rem">${retard ? '⚠️' : '✅'} <b>Mis à jour le ${JL[d.getDay()].toLowerCase()} ${d.getDate()} ${MOIS[d.getMonth()]} ${m[1]} à ${m[4]}h${m[5]}</b>${A.auto ? ' · automatique' : ' · à la demande'}
     <div class="muted" style="font-size:.76rem">${retard ? 'La mise à jour de 9h00 n’a pas encore réussi aujourd’hui : clique sur « Actualiser les ventes ».' : 'Prochaine mise à jour automatique : ' + (n.getHours() < 9 ? 'aujourd’hui' : 'demain') + ' à 9h00.'}</div></div>`;
 }
+let bmVue = 'resultats';
+function bmAller(v){ bmVue = v; const y = scrollY; briefMagCard(true); scrollTo(0, y); }
 function briefMagCard(force){
   const el = document.getElementById('briefmag'); if (!el) return;
   const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmHeure(A), A.options, (W.apple_region || {}).maj, Object.values(W.apple_annees || {}).map(x => x.maj)]);
   if (old && !force && el.dataset.sig === sig) return;
   const garde = old && old.dataset.dirty ? old.value : null, lit = bmLit || A.en_cours; el.dataset.sig = sig;
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Magasin</h2>
-    <button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button></div>
+    ${bmBouton()}</div>
     ${bmHeure(A)}${A.maj ? `<div class="muted" style="font-size:.76rem;margin-bottom:8px">Résultats ${esc(D.mois)}, sans les ventes du jour (Focus se met à jour la nuit).</div>` : ''}
     ${A.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}${D.L.length ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : ''}`;
   if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Lecture des ventes en cours…' : 'Pas encore de résultats : clique sur « Actualiser les ventes ».'}</div>`; return; }
   const max = Math.max(1, ...D.L.map(x => x.t)), cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];
-  el.innerHTML = head + `
+  const bmV = v => bmVue === v ? '' : 'style="display:none"';
+  el.innerHTML = head + `<div class="rgvues" style="grid-template-columns:repeat(3,1fr)">${[['resultats', '📊', 'Résultats'], ['places', '🏅', 'Classements'], ['message', '💬', 'Message']].map(([k, e, n]) => `<button type="button" class="${bmVue === k ? 'on' : ''}" onclick="bmAller('${k}')"><span>${e}</span>${n}</button>`).join('')}</div><div ${bmV('resultats')}>
     <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>AOC vendus</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div>${D.pdm ? `<button type="button" class="bmpdm" aria-expanded="${bmPdmOuvert}" onclick="bmPdmOuvert=!bmPdmOuvert;briefMagCard(true)"><b>${D.pdm}</b><span>${POMME} part de marché iPhone <i class="mdi mdi-chevron-${bmPdmOuvert ? 'up' : 'down'}"></i></span></button>` : ''}</div>
     ${D.pdm && bmPdmOuvert ? `<div class="bmmarques"><div style="font-size:.82rem;font-weight:700;margin-bottom:4px">Part de marché de toutes les marques</div>${D.B.map(([m, v]) => `<div class="bmmarque"><span>${esc(m === 'Tcl' ? 'TCL' : m)}</span><div class="bmpiste"><i style="width:${Math.max(0, v) / D.B[0][1] * 100}%;background:${m === 'Apple' ? '#4ade80' : '#a855f7'}"></i></div><b>${(v / D.neufs * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} %</b><span class="muted">${v} vendu${v > 1 ? 's' : ''}</span></div>`).join('')}<div class="muted" style="font-size:.74rem;margin-top:6px">Sur ${D.neufs} téléphones neufs vendus ${esc(D.mois.replace(/^de /, 'en ').replace(/^d’/, 'en '))}, hors reconditionnés.</div></div>` : ''}
     <div class="grp">Résultats individuels, classés par nombre d’AOC puis par taux</div>
     <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.t) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${x.t} AOC</b><span class="muted bmdet"><b style="color:var(--txt)">🎯 ${bmPct(x)}</b> · ⌚ ${x.w} · 🎧 ${x.a} · ${x.i} iPhone</span></div>`).join('')}</div>
     <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = AOC, les accessoires connectés (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À nombre d’AOC égal, le meilleur taux passe devant.</div>
-    ${numeroUnCarte('mag')}${placeCarte()}
-    ${tabCarte('mag')}
-    <div class="grp" style="margin-top:14px">Ce que je mets dans le message</div>
+    </div><div ${bmV('places')}>${numeroUnCarte('mag')}${placeCarte() || '<div class="muted" style="font-size:.85rem">Pas encore de classement : clique sur « Actualiser les ventes ».</div>'}</div><div ${bmV('message')}>
+    <div class="grp">Ce que je mets dans le message</div>
     <div class="bmopts">${BM_ELEMENTS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${bmOptions()[k] ? 'checked' : ''} onchange="bmCoche(this)"><span>${n}</span></label>`).join('')}</div>
     <div class="muted" id="bmoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp" style="margin-top:14px">Message pour Teams (modifiable)</div>
-    <div class="muted" style="font-size:.75rem;margin-bottom:4px">${TELEPHONE ? 'La ligne [TABLEAU] n’est pas copiée : le tableau se copie avec le bouton 2' : 'La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies'}.</div>
+    <div class="muted" style="font-size:.75rem;margin-bottom:4px">${TELEPHONE ? 'La ligne [TABLEAU] n’est pas copiée : le tableau se copie juste après, avec le bouton 2' : 'La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies'}.</div>
     <textarea id="bmtxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1" style="width:100%;box-sizing:border-box;min-height:400px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>
-    ${TELEPHONE ? `<div class="row" style="display:flex;margin-top:8px;gap:8px;flex-wrap:wrap">${copieBoutons('mag')}</div>${copieAide('mag')}` : `<button class="btn" style="margin-top:8px" onclick="copierTexte(this, bmParts(document.getElementById('bmtxt').value))"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`}`;
+    ${TELEPHONE ? `<div class="row" style="display:flex;margin-top:8px;gap:8px;flex-wrap:wrap">${copieBoutons('mag')}</div>${copieAide()}` : `<button class="btn" style="margin-top:8px" onclick="copierTexte(this, bmParts(document.getElementById('bmtxt').value))"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`}${tabCarte('mag')}</div>`;
   const t = document.getElementById('bmtxt'); t.value = garde != null ? garde : bmMessage(); if (garde != null) t.dataset.dirty = 1;
 }
 /* ===== Brief Région : fichier de Fabien déposé à la main + nouveau texte à la demande ===== */
+const bmBouton = () => { const lit = bmLit || (W.apple_mag || {}).en_cours; return `<button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button>`; };
 function depotZone(){
   return `<label id="depot" class="depot" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');depotFichier(event.dataTransfer.files[0])">
     <input type="file" accept=".xlsx" style="position:absolute;opacity:0;width:1px;height:1px" onchange="depotFichier(this.files[0]);this.value=''"><i class="mdi mdi-microsoft-excel" style="font-size:1.5rem;color:#4ade80"></i>
@@ -1186,7 +1078,7 @@ function rgBlocs(o){
   const bloc = (k, t, l) => { if (c[k] && l.length) B[k] = [t, ...l].join('\n'); };
   if (c.accueil) B.accueil = pick([`👋 Hello la Team Apple ! Le point sur nos résultats ${mois} 🍏`, `🍏 Bonjour à tous ! Voici où en est la région sur Apple ${courant ? 'en ' + mn : 'à la fin ' + mois} 👀`, `☀️ Hello tout le monde ! On fait le point Apple ${mois} ensemble ?`, `🙌 Coucou la team ! Nos chiffres Apple ${mois} sont là 📊`, `📣 Bonjour la région ! C’est l’heure du point Apple ${mois} 🍏`]);
   if (S){ const e = N && N.tx != null && S.tx != null ? S.tx - N.tx : null;
-    const l = [c.taux && S.tx != null && `🎯 Taux AirPods + montres : ${rgPct(S.tx)}${e != null ? ` (national : ${rgPct(N.tx)}${e >= .0005 ? ', on est au-dessus ✅' : ''})` : ''}`, c.ventes && `📈 ${rgNb(S.apple)} iPhone, 🎧 ${rgNb(S.tw)} AirPods et ⌚ ${rgNb(S.montres)} Apple Watch vendus`, c.rang && A.rang && `🗺️ ${A.rang}${A.rang === 1 ? 're' : 'e'} région sur ${A.nb_regions}`,
+    const l = [c.taux && S.tx != null && `🎯 Taux AOC : ${rgPct(S.tx)}${e != null ? ` (national : ${rgPct(N.tx)}${e >= .0005 ? ', on est au-dessus ✅' : ''})` : ''}`, c.ventes && `📈 ${rgNb(S.apple)} iPhone, 🎧 ${rgNb(S.tw)} AirPods et ⌚ ${rgNb(S.montres)} Apple Watch vendus`, c.rang && A.rang && `🗺️ ${A.rang}${A.rang === 1 ? 're' : 'e'} région sur ${A.nb_regions}`,
       c.pdm && S.pdm != null && `🍏 Part d’Apple : ${rgPct(S.pdm)} des téléphones neufs`, c.fsm && S.fsm != null && `💳 ${A.lib_fsm || 'FSM'} : ${rgPct(S.fsm)}${N && N.fsm != null ? ` (national : ${rgPct(N.fsm)})` : ''}`, c.jours && courant && `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci`].filter(Boolean);
     if (l.length) B.region = l.join('\n'); }
   else if (c.jours && courant) B.region = `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci`;
@@ -1243,14 +1135,12 @@ function rgMessage(b){
     <div class="muted" id="rgoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp">Message pour Teams (modifiable)</div>
     ${garde ? `<div id="rggarde" style="padding:8px 11px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;margin-bottom:6px">💾 C’est ton texte enregistré le ${esc(frDT(b.modifie))}. <button class="btn alt" style="padding:4px 9px;font-size:.78rem;margin-left:4px" onclick="rgPoser()">Refaire avec les cases cochées</button></div>` : ''}
-    <div class="muted" style="font-size:.75rem;margin-bottom:4px">${TELEPHONE ? 'La ligne [TABLEAU] n’est pas copiée : le tableau se copie avec le bouton 2' : 'La ligne [TABLEAU] est remplacée par le tableau des magasins quand tu copies'}.</div><div id="rgalerte"></div>
+    <div class="muted" style="font-size:.75rem;margin-bottom:4px">${TELEPHONE ? 'La ligne [TABLEAU] n’est pas copiée : le tableau se copie juste après, avec le bouton 2' : 'La ligne [TABLEAU] est remplacée par le tableau des magasins quand tu copies'}.</div><div id="rgalerte"></div>
     <textarea id="brieftxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1;rgAlerte()" ${garde ? 'data-garde="1"' : ''} style="width:100%;box-sizing:border-box;min-height:420px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6">${esc(garde ? b.texte : rgCompose())}</textarea>
     <div class="row" style="display:flex;margin-top:8px;gap:8px;flex-wrap:wrap">
       ${TELEPHONE ? copieBoutons('reg') : `<button class="btn" onclick="briefCopy(this)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`}
       <button class="btn alt" onclick="rgAutre()"><i class="mdi mdi-refresh"></i>Autres phrases</button>
-      <button class="btn alt" onclick="rgEnreg(this)"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>
-      <button class="btn alt" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>${TELEPHONE ? copieAide('reg') : ''}
-    ${b && b.envoye ? `<div class="muted" style="font-size:.76rem;margin-top:6px">Dernier brief envoyé depuis MyStore le ${esc(frDT(b.envoye))}.</div>` : ''}`;
+      <button class="btn alt" onclick="rgEnreg(this)"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button></div>${TELEPHONE ? copieAide() : ''}${tabCarte('reg')}`;
 }
 const k_in = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function joursOuvres(ref){
@@ -1277,7 +1167,6 @@ let focusExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem(
 function focusSel(n, on){ on ? focusExclus.delete(n) : focusExclus.add(n); try { localStorage.setItem('focusExclus', JSON.stringify([...focusExclus])); } catch (e) {} }
 function focusTout(on){ (window._focusPoint ? window._focusPoint.lignes : []).forEach(x => focusSel(x.n, on)); focusCard(); }
 // chiffres en gras « Unicode » (𝟭𝟳) : restent en gras même quand Teams colle le texte sans mise en forme
-function grasU(t){ return String(t).replace(/[0-9]/g, c => String.fromCodePoint(0x1D7EC + +c)); }
 function focusCopier(btn){
   const P = window._focusPoint; if (!P) return;
   const EMO = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄', 'MEV Mobile': '📲', 'Total Pro': '💼', 'Pro BB': '🏢', 'Pro Mobile': '☎️',
@@ -1556,12 +1445,10 @@ function focusTuiles(D){
     ${pj}`;
 }
 let objExclus = (() => { try { return new Set(JSON.parse(localStorage.getItem('objExclus') || '[]')); } catch (e) { return new Set(); } })();
-function objSel(n, on){ on ? objExclus.delete(n) : objExclus.add(n); try { localStorage.setItem('objExclus', JSON.stringify([...objExclus])); } catch (e) {} objIndivCard(); }
 const EMO_OBJ = {'Acq BB': '🏠', 'Acq Mobile': '📶', 'Toute MEV BB': '🔄', 'MEV Mobile': '📲', 'Total Pro': '💼', 'Pro BB': '🏢', 'Pro Mobile': '☎️',
   'Terminaux': '📱', 'Commandes OMP': '🔐', 'Cybersécurité': '🔒', 'IA': '🤖', 'Assurances': '☂️', 'Services Pro': '🧰', 'Divertissement': '🎬',
   'Photo': '📸', 'CA Accessoires Mobiles': '💶📱', 'CA Accessoires Home': '💶🏠'};
 // tableau des objectifs individuels en vrai fichier PDF paysage (pas d'impression) : partage direct (iPhone) ou téléchargement
-function chargerJs(u){ return new Promise((ok, ko) => { if (document.querySelector(`script[src="${u}"]`)) return ok(); const x = document.createElement('script'); x.src = u; x.onload = ok; x.onerror = ko; document.head.appendChild(x); }); }
 // version claire du tableau pour le PDF (fond blanc, couleurs foncées lisibles, moins d'encre)
 function pdfClair(h){
   const C = {'#bbf7d0': '#166534', '#86efac': '#15803d', '#4ade80': '#16a34a', '#22c55e': '#16a34a', '#fbbf24': '#b45309', '#f87171': '#dc2626',
@@ -1596,11 +1483,6 @@ async function objPdf(btn){
   } catch (e) { if (z) z.innerHTML = `<span style="color:#f87171;font-size:.85rem">⚠️ PDF impossible : ${esc(String(e.message || e))}</span>`; }
   if (btn){ btn.disabled = false; btn.innerHTML = b0; }
 }
-async function objPdfPartager(){
-  const P = window._objPdf; if (!P) return;
-  if (navigator.canShare && navigator.canShare({files: [P.f]})) { try { await navigator.share({files: [P.f], title: P.nom}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  window.open(P.url, '_blank') || (location.href = P.url);
-}
 function objIndivCard(){
   const el = document.getElementById('objindiv'); if (!el) return;
   // bibliothèques du PDF chargées à l'avance (le bouton répond plus vite)
@@ -1631,8 +1513,7 @@ function objIndivCard(){
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-account-group-outline"></i>Objectif individuel${moisLib ? ' · ' + moisLib : ''}${majInd ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· résultats mis à jour le ${majInd}</span>` : ''}</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btnMajFocus()}
     <button class="btn" onclick="objPdf(this)"><i class="mdi mdi-file-pdf-box"></i>PDF pour Teams</button>
-    <button class="btn" onclick="copierRappel(this)"><i class="mdi mdi-bell-ring-outline"></i>Brique managériale pour Teams</button><span id="pdfZone" style="display:contents"></span>
-    <button class="btn alt" onclick="this.disabled=true;api('heures-refresh',{}).then(()=>this.innerHTML='⏳ Plannings en lecture, reviens dans 2 minutes')"><i class="mdi mdi-calendar-refresh"></i>Relire les plannings</button></div></div>`;
+    <button class="btn" onclick="copierRappel(this)"><i class="mdi mdi-bell-ring-outline"></i>Brique managériale pour Teams</button><span id="pdfZone" style="display:contents"></span></div></div>`;
   // Ludovic : directeur, pas d'objectif · Chloé : apprentie, en stand-by pour l'instant · Jeanne : pas de pro
   const DIRECTION = /ludovic|chlo[ée]/i, SANS_PRO = /jeanne/i;
   const P = Object.fromEntries(Object.entries(P0).filter(([n]) => !DIRECTION.test(n)));
@@ -1767,8 +1648,8 @@ const COPIES = {
   mag: {txt: 'bmtxt', titre: () => 'Résultats Apple ' + bmData().mois + ' · Guérande'},
   reg: {txt: 'brieftxt', titre: () => { const f = (W.apple_region || {}).fin || '', m = MOIS[Number(f.slice(5, 7)) - 1] || ''; return 'Résultats Apple ' + (m ? (/^[aeiouâéèo]/i.test(m) ? 'd’' : 'de ') + m + ' ' : '') + '· magasins de la région'; }}
 };
-const copieBoutons = k => `<button class="btn" onclick="copieMessage(this,'${k}')"><i class="mdi mdi-content-copy"></i>1. Copier le message</button><button class="btn" onclick="copieTableau(this,'${k}')"><i class="mdi mdi-table"></i>2. Copier le tableau</button>`;
-const copieAide = k => `<div class="muted" style="font-size:.78rem;margin-top:6px">Sur téléphone, Teams enlève les tableaux : colle le message, reviens ici, copie le tableau (en image), puis colle-le dans le même message.</div><div id="copieimg-${k}"></div>`;
+const copieBoutons = k => `<button class="btn" onclick="copieMessage(this,'${k}')"><i class="mdi mdi-content-copy"></i>1. Copier le message</button>`;
+const copieAide = () => `<div class="muted" style="font-size:.78rem;margin-top:6px">Sur téléphone, Teams enlève les tableaux : colle le message, reviens ici, copie le tableau ci-dessous (en image), puis colle-le dans le même message.</div>`;
 async function copieMessage(btn, k){
   const t = document.getElementById(COPIES[k].txt).value.split('\n').filter(l => l.trim() !== '[TABLEAU]').join('\n').replace(/\n{3,}/g, '\n\n').trim();
   try { await navigator.clipboard.writeText(t); btn.innerHTML = '✅ Message copié'; }
@@ -1838,7 +1719,7 @@ function tabCarte(k){
   return `<div class="tabcarte" id="tab-${k}"><div class="grp" style="margin-top:14px">📋 Tableau à copier</div>
     <div class="filters">${[['mois', m.charAt(0).toUpperCase() + m.slice(1)], ...ans.map(a => [a, 'Année ' + a])].map(([v, n]) => `<button type="button" class="f ${tabPer[k] === v ? 'on' : ''}" onclick="tabChoix('${k}','${v}')">${n}</button>`).join('')}</div>
     <img alt="${esc(D.titre)}" src="${c.toDataURL('image/png')}" style="display:block;width:100%;max-width:760px;border-radius:10px;margin:4px 0 8px">
-    <button class="btn" onclick="tabCopie(this,'${k}')"><i class="mdi mdi-content-copy"></i>Copier ce tableau</button></div>`;
+    <button class="btn" onclick="tabCopie(this,'${k}')"><i class="mdi mdi-content-copy"></i>${TELEPHONE ? '2. Copier le tableau' : 'Copier ce tableau seul'}</button>${TELEPHONE ? '<div class="muted" style="font-size:.75rem;margin-top:4px">Si le collage ne marche pas : appui long sur l’image, puis « Copier ».</div>' : ''}</div>`;
 }
 function tabChoix(k, v){ tabPer[k] = v; const e = document.getElementById('tab-' + k); if (e) e.outerHTML = tabCarte(k); }
 async function tabCopie(btn, k){
@@ -1848,12 +1729,6 @@ async function tabCopie(btn, k){
 }
 // l'image est donnée sous forme de promesse : l'iPhone l'exige pour accepter la copie
 const copieImage = c => navigator.clipboard.write([new ClipboardItem({'image/png': new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('image')), 'image/png'))})]);
-async function copieTableau(btn, k){
-  const D = tabDonnees(k, 'mois'), c = tableauCanvas(D.html, D.titre), z = document.getElementById('copieimg-' + k); if (!c){ btn.innerHTML = '⚠️ Pas de tableau'; return; }
-  z.innerHTML = `<img alt="Tableau des résultats" src="${c.toDataURL('image/png')}" style="width:100%;border-radius:10px;margin-top:8px"><div class="muted" style="font-size:.75rem;margin-top:4px">Si le collage ne marche pas : appui long sur l’image, puis « Copier ».</div>`;
-  try { await copieImage(c); btn.innerHTML = '✅ Tableau copié'; }
-  catch (e) { btn.innerHTML = '⚠️ Appui long sur l’image pour la copier'; }
-}
 async function copierTexte(btn, r, msg){
   if (!r) return;
   try { await ecrireCopie(r); btn.innerHTML = msg || '✅ Copié : colle-le dans Teams'; }
@@ -2046,44 +1921,6 @@ function tachesCard(){
       <button class="btn ${t.fait ? 'alt' : ''}" style="padding:5px 10px;font-size:.8rem" onclick="tache('${t.id}', '${t.mois}', ${!t.fait})"><i class="mdi ${t.fait ? 'mdi-undo' : 'mdi-check'}"></i>${t.fait ? 'Annuler' : 'Fait'}</button></div>`; }).join('');
 }
 async function tache(id, mois, fait){ await api('tache', {id, mois, fait}); const t = (W.taches || []).find(x => x.id === id); if (t) t.fait = fait ? new Date().toISOString().slice(0, 16).replace('T', ' ') : null; tachesCard(); }
-let teamsOpen = null, teamsTxt = {};
-async function teamsLu(nom, btn){
-  if (btn){ btn.disabled = true; btn.innerHTML = '…'; }
-  const c = ((W.teams || {}).chats || []).find(x => x.nom === nom); if (c) c.non_lu = false;
-  teamsCard(); kpis();
-  const r = await api('teams-lu', {nom});
-  if (r && r.badge != null && navigator.setAppBadge){ try { r.badge ? navigator.setAppBadge(r.badge) : navigator.clearAppBadge(); } catch (e) {} }
-}
-function teamsCard(){
-  const T = W.teams || {chats: []}, el = document.getElementById('teams'), nl = T.chats.filter(c => c.non_lu).length;
-  
-  let last = null, html = `<div class="wnav" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0"><i class="mdi mdi-microsoft-teams"></i>Messages Teams non lus</h2>
-    <a class="btn" href="https://teams.microsoft.com/" target="_blank" rel="noopener" style="text-decoration:none"><i class="mdi mdi-microsoft-teams"></i>Ouvrir Teams</a></div>`;
-  const L = T.chats.filter(c => c.non_lu || teamsTxt[c.nom]);
-  if (!L.length && T.chats.length) html += '<div class="ctl">✅ Aucun message Teams non lu.</div>';
-  for (const c of L){
-    if (c.section !== last){ html += `<div class="grp">${esc(c.section)}</div>`; last = c.section; }
-    const o = teamsOpen === c.nom;
-    html += `<div class="mail ${c.non_lu ? 'nl' : ''} ${o ? 'open' : ''}" onclick="teamsOpen = teamsOpen === ${JSON.stringify(c.nom).replace(/"/g, '&quot;')} ? null : ${JSON.stringify(c.nom).replace(/"/g, '&quot;')}; teamsCard()">
-      <div class="av" style="background:#7b83eb"><i class="mdi mdi-account-multiple" style="font-size:1.1rem"></i></div>
-      <div class="body"><div class="l1"><span class="who">${esc(c.nom)}</span><span class="tm">${esc(c.heure)}</span></div>
-      <div class="pre">${esc(c.apercu)}</div>
-      ${c.non_lu ? `<div style="margin-top:6px"><button class="btn alt" style="padding:3px 9px;font-size:.75rem" onclick="event.stopPropagation();teamsLu(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-check"></i>Marquer comme lu</button></div>` : ''}
-      ${o ? `<div onclick="event.stopPropagation()" style="margin-top:8px">${teamsTxt[c.nom] ? teamsMsgs(teamsTxt[c.nom]) : `<button class="btn" onclick="teamsRead(${JSON.stringify(c.nom).replace(/"/g, '&quot;')}, this)"><i class="mdi mdi-message-text-outline"></i>Lire la conversation</button> <span class="muted" style="font-size:.75rem">(Teams la marquera comme lue)</span>`}</div>` : ''}
-      </div></div>`;
-  }
-  if (!T.chats.length) html += `<div class="muted">${T.error ? esc(T.error) : 'Relevé de Teams en cours…'}</div>`;
-  html += `<div class="muted" style="font-size:.72rem;margin-top:10px">Teams relevé : ${esc(frDT(T.last_ok))}</div>`;
-  el.innerHTML = html;
-}
-function teamsMsgs(L){
-  if (!L.length) return '<div class="muted">Aucun message lisible.</div>';
-  return L.map(m => { const d = m.heure ? new Date(m.heure) : null;
-    return `<div style="background:rgba(123,131,235,.1);border-left:3px solid #7b83eb;border-radius:0 10px 10px 0;padding:8px 10px;margin-top:6px">
-      <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:.85rem">${esc(m.auteur || '—')}</b><span class="muted" style="font-size:.72rem">${d ? d.getDate() + '/' + (d.getMonth() + 1) + ' ' + d.getHours() + 'h' + String(d.getMinutes()).padStart(2, '0') : ''}</span></div>
-      <div style="font-size:.86rem;white-space:pre-wrap;margin-top:3px">${esc(m.texte)}</div></div>`; }).join('');
-}
-async function teamsRead(nom, b){ b.disabled = true; b.innerHTML = '<i class="mdi mdi-loading mdi-spin"></i> Lecture…'; const r = await api('teams-read', {nom}); if (r.ok) teamsTxt[nom] = r.messages; else alert(r.error); teamsCard(); }
 async function teamsSend(email, message, qui, cle){
   const txt = prompt(`Message Teams pour ${qui} (envoyé par le mini PC) :`, message);
   if (txt === null || !txt.trim()) return;
@@ -2147,7 +1984,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); lancementCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard();
   pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }

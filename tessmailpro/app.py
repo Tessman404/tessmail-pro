@@ -203,9 +203,6 @@ def make_handler(ctx):
             if p == "/api/team":
                 from urllib.parse import parse_qs
                 return self._send(200, ctx["team"]((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
-            if p == "/api/capsearch":
-                from urllib.parse import parse_qs
-                return self._send(200, {"res": ctx["capsearch"]((parse_qs(urlparse(self.path).query).get("q") or [""])[0])})
             if p.startswith("/capimg/"):
                 import re as _re
                 f = p.split("/")[-1]
@@ -243,8 +240,6 @@ def make_handler(ctx):
                     return self._send(200, ctx["push_sub"](b.get("sub")))
                 if p == "/api/wa-link":
                     return self._send(200, ctx["wa_link"]())
-                if p == "/api/brief-send":
-                    return self._send(200, ctx["brief_send"](str(b.get("texte", ""))))
                 if p == "/api/brief-save":
                     return self._send(200, ctx["brief_save"](str(b.get("texte", "")), bool(b.get("nouveau"))))
                 if p == "/api/apple-depot":
@@ -261,8 +256,6 @@ def make_handler(ctx):
                     return self._send(200, ctx["focus_refresh"]())
                 if p == "/api/vg-refresh":
                     return self._send(200, ctx["vg_refresh"]())
-                if p == "/api/apple-refresh":
-                    return self._send(200, ctx["apple_refresh"]())
                 if p == "/api/jour-exclu":
                     return self._send(200, ctx["jour_exclu"](str(b.get("jour") or ""), bool(b.get("on"))))
                 if p == "/api/avis-refresh":
@@ -279,12 +272,6 @@ def make_handler(ctx):
                     return self._send(200, ctx["vu"](str(b.get("id", ""))))
                 if p == "/api/pdf":
                     return self._send(200, ctx["pdf_prepare"](str(b.get("html", ""))))
-                if p == "/api/heures-refresh":
-                    return self._send(200, ctx["heures_refresh"]())
-                if p == "/api/teams-lu":
-                    return self._send(200, ctx["teams_lu"](str(b.get("nom", ""))[:200]))
-                if p == "/api/teams-read":
-                    return self._send(200, {"ok": True, "messages": ctx["teams_read"](str(b.get("nom", "")))})
                 if p == "/api/teams-send":
                     return self._send(200, ctx["teams_send"](str(b.get("email", "")), str(b.get("message", ""))))
                 if p == "/api/tache":

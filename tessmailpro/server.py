@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.54.0"
+VERSION = "0.55.0"
 
 
 def _options():
@@ -304,7 +304,6 @@ def refresh(reason="programmé"):
     read_dates()
     read_lancements()
     refresh_agenda()
-    refresh_teams()
     refresh_whatsapp()
     try:
         push_after_refresh()
@@ -390,36 +389,6 @@ def cap_cleanup(ci):
     except OSError:
         pass
     return ci
-
-
-def cap_search(q):
-    q = (q or "").strip().lower()
-    if len(q) < 2:
-        return []
-    with LOCK:
-        ci = load()["capinfo"]
-    eds = {str(x["e"]): x for x in ci["editions"]}
-    res = []
-    def snip(t):
-        i = t.lower().find(q)
-        a = max(0, i - 90)
-        return ("…" if a else "") + t[a:i + len(q) + 140].replace("\n", " ") + "…"
-    for p in ci["periodes"]:
-        blob = " ".join(str(p.get(k) or "") for k in ("marque", "operation", "details", "mecanique", "exemples", "concomitances"))
-        if q in blob.lower():
-            res.append({"type": "periode", "e": p.get("e"), "titre": f'{p.get("marque")} · {p.get("operation")}', "extrait": snip(blob), "date": eds.get(str(p.get("e")), {}).get("date", "")})
-    for e, r in ci["resumes"].items():
-        for t in r.get("titres") or []:
-            blob = (t.get("titre") or "") + " " + (t.get("detail") or "")
-            if q in blob.lower():
-                res.append({"type": "titre", "e": int(e), "titre": t.get("titre"), "extrait": snip(blob), "date": eds.get(e, {}).get("date", "")})
-    for e, tx in ci["textes"].items():
-        for rub, t in tx.items():
-            if rub.startswith("_") or not isinstance(t, str):
-                continue
-            if q in t.lower():
-                res.append({"type": "texte", "e": int(e), "titre": f'Cap Info du {eds.get(e, {}).get("date", e)} · {rub}', "extrait": snip(t), "date": eds.get(e, {}).get("date", "")})
-    return res[:40]
 
 
 def refresh_vg(force=False):
@@ -1076,11 +1045,6 @@ def refresh_heures(force=False):
         d["heures_equipe"] = h
         save(d)
     return h
-
-
-def heures_refresh_bg():
-    threading.Thread(target=refresh_heures, kwargs={"force": True}, daemon=True).start()
-    return {"ok": True, "message": "Lecture des plannings de l'équipe lancée (1 à 2 minutes)"}
 
 
 def pdf_prepare(html):
@@ -2043,62 +2007,6 @@ def avis_refresh_bg(depuis=None):
     return {"ok": True, "message": "Lecture des avis Google lancée (2 à 5 minutes)"}
 
 
-def apple_refresh_bg():
-    threading.Thread(target=refresh_apple, kwargs={"force": True}, daemon=True).start()
-    return {"ok": True, "message": "Lecture du fichier de Fabien lancée (2 à 3 minutes)"}
-
-
-def brief_html(texte, mags, lib="FSM"):
-    """Brief en HTML pour Teams : le repère [TABLEAU] devient le tableau des magasins."""
-    import html as H
-    P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
-    N = lambda v: "–" if v is None else "{:,}".format(int(round(v))).replace(",", " ")
-    th = "".join("<th>%s</th>" % t for t in ("#", "Magasin", "Apple", "AirPods", "Montres", "TW + montres", lib))
-    rows = []
-    for k, m in enumerate(mags, 1):
-        nom = re.sub(r"^G\d+\s+", "", m.get("nom") or "")
-        rows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><b>%s</b></td><td>%s</td></tr>" % (
-            k, H.escape(nom), N(m.get("apple")), N(m.get("tw")), N(m.get("montres")), P(m.get("tx")), P(m.get("fsm"))))
-    table = '<table style="border-collapse:collapse"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>' % (th, "".join(rows))
-    parts = []
-    for l in (texte or "").split("\n"):
-        if l.strip() == "[TABLEAU]":
-            parts.append('<div style="margin:6px 0 10px">%s</div>' % table)
-        elif l.strip():
-            parts.append('<p style="margin:0 0 4px;line-height:1.5">%s</p>' % H.escape(l))
-        else:
-            parts.append('<p style="margin:0;line-height:1">&nbsp;</p>')
-    return "".join(parts)
-
-
-def brief_send(texte):
-    """Envoi du brief dans le groupe Team Apple #GoOuest : seulement depuis le bouton de l'appli (validation de Thomas)."""
-    texte = (texte or "").strip()
-    if not texte:
-        raise RuntimeError("Brief vide")
-    with LOCK:
-        b0 = (load()["briefs"] or [{}])[0]
-    with LOCK:
-        A = load().get("apple_region") or {}
-    mags = b0.get("magasins") or A.get("magasins") or []
-    lib = A.get("lib_fsm") or "FSM"
-    html = brief_html(texte, mags, lib) if mags and "[TABLEAU]" in texte else None
-    plain = texte
-    if mags and "[TABLEAU]" in texte:
-        P = lambda v: "–" if v is None else ("%.1f" % (v * 100)).replace(".", ",").replace(",0", "") + " %"
-        lignes = [("%s %s : %s TW + montres (%d Apple · " + lib.replace("%", "%%") + " %s)") % (i + 1, re.sub(r"^G\d+\s+", "", m["nom"]), P(m.get("tx")), int(m.get("apple") or 0), P(m.get("fsm"))) for i, m in enumerate(mags)]
-        plain = texte.replace("[TABLEAU]", "\n".join(lignes))
-    BROWSER.call(owa.teams_send_chat, BRIEF_CHAT, plain[:6000], html, timeout=240)
-    with LOCK:
-        d = load()
-        if d["briefs"]:
-            d["briefs"][0]["texte"] = texte
-            d["briefs"][0]["envoye"] = now_s()
-        save(d)
-    log("Brief Apple envoyé dans", BRIEF_CHAT)
-    return {"ok": True}
-
-
 def brief_save(texte, nouveau=False):
     with LOCK:
         d = load()
@@ -2242,24 +2150,6 @@ def set_masque(key, on=True):
         d["ev_masques"] = {k: v for k, v in d["ev_masques"].items() if (k.split("|")[0] if k[:4].isdigit() else k.split("|")[2] if k.startswith("mail|") else "9") >= lim}
         save(d)
     return {"ok": True}
-
-
-def teams_mark_read(nom):
-    """Thomas marque une conversation Teams comme lue : tout de suite dans MyStore, puis dans Teams (ouverture de la conversation)."""
-    with LOCK:
-        d = load()
-        for c in d.get("teams", {}).get("chats") or []:
-            if c.get("nom") == nom:
-                c["non_lu"] = False
-        save(d)
-
-    def bg():
-        try:
-            BROWSER.call(owa.teams_read, nom, timeout=180)
-        except Exception as e:
-            log("Teams : marquage lu impossible pour", nom, ":", e)
-    threading.Thread(target=bg, daemon=True).start()
-    return {"ok": True, "badge": badge_count()}
 
 
 def set_prevenu(key, who, on):
@@ -2431,12 +2321,7 @@ def work_payload(public=False):
     taches = [dict(t, mois=mois, fait=d["taches"].get(t["id"], {}).get(mois),
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
-    ci = d["capinfo"]
-    capinfo = {"editions": [dict(x, resume=ci["resumes"].get(str(x["e"])), lu=str(x["e"]) in ci["textes"],
-                                 images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
-               "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
-               "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
+    out = {"version": VERSION, "etat": _status(), "taches": taches, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
                                  if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
@@ -2682,6 +2567,7 @@ def tool_call(name, args):
     if name == "agenda_pro":
         return work_payload(public=True)["agenda"]
     if name == "teams_conversations":
+        refresh_teams()   # lu seulement quand Claude le demande
         with LOCK:
             return load()["teams"]
     if name == "teams_lire":
@@ -2759,7 +2645,7 @@ def tool_call(name, args):
             if cites:
                 S = F["sel"]
                 return {"ok": False, "error": "Brief non enregistré : %s ne fait plus partie de la région de Sébastien Le Bris (liste Focus). Réécris le texte sans le(s) citer. "
-                        "Nos magasins : %s. Totaux de la région sans les magasins sortis : %d Apple, %d AirPods, %d montres, TW + montres %.1f %%."
+                        "Nos magasins : %s. Totaux de la région sans les magasins sortis : %d Apple, %d AirPods, %d montres, taux AOC %.1f %%."
                         % (" et ".join(cites), ", ".join(sorted(d["region_sel"]["magasins"].values())), S["apple"], S["tw"], S["montres"], (S["tx"] or 0) * 100)}
             b["magasins"] = F["magasins"]
             d["briefs"] = [b] + [x for x in d["briefs"] if x.get("semaine") != b["semaine"]][:7]
@@ -3120,9 +3006,6 @@ class PageHandler(BaseHTTPRequestHandler):
         if p == "/api/team":
             from urllib.parse import parse_qs
             return self._send(200, team_api((parse_qs(urlparse(self.path).query).get("day") or [""])[0]))
-        if p == "/api/capsearch":
-            from urllib.parse import parse_qs
-            return self._send(200, {"res": cap_search((parse_qs(urlparse(self.path).query).get("q") or [""])[0])})
         if p.startswith("/capimg/"):
             return self._capimg(p)
         if p == "/api/pay-raw":
@@ -3189,8 +3072,6 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, set_prevenu(str(b.get("cle", "")), str(b.get("qui", ""))[:40], bool(b.get("on"))))
             elif p == "/api/vu":
                 return self._send(200, set_vu(str(b.get("id", ""))))
-            elif p == "/api/teams-read":
-                return self._send(200, {"ok": True, "messages": BROWSER.call(owa.teams_read, str(b.get("nom", "")), timeout=120)})
             elif p == "/api/teams-send":
                 return self._send(200, teams_send(str(b.get("email", "")), str(b.get("message", ""))))
             elif p == "/api/tache":
@@ -3208,8 +3089,6 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, vg_refresh_bg())
             elif p == "/api/wa-link":
                 return self._send(200, wa_link())
-            elif p == "/api/brief-send":
-                return self._send(200, brief_send(str(b.get("texte", ""))))
             elif p == "/api/brief-save":
                 return self._send(200, brief_save(str(b.get("texte", "")), bool(b.get("nouveau"))))
             elif p == "/api/apple-depot":
@@ -3224,8 +3103,6 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, apple_mag_bg(bool(b.get("auto"))))
             elif p == "/api/focus-refresh":
                 return self._send(200, focus_refresh_bg())
-            elif p == "/api/apple-refresh":
-                return self._send(200, apple_refresh_bg())
             elif p == "/api/jour-exclu":
                 return self._send(200, set_jour_exclu(str(b.get("jour") or ""), bool(b.get("on"))))
             elif p == "/api/avis-import":
@@ -3245,8 +3122,7 @@ def main():
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
-           "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))
