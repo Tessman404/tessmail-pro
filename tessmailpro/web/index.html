@@ -175,6 +175,7 @@ input,select,textarea{font-size:16px!important}
 .bmopts select{font:inherit;font-size:.82rem;background:#1c1530;color:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 6px}
 .bmscore .bmpdm{flex:1 1 90px;padding:9px 12px;border-radius:12px;font:inherit;color:inherit;text-align:left;cursor:pointer;background:#4ade8018;border:1px solid #4ade8077}
 .bmmarques{padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);margin-bottom:12px}.bmmarque{display:grid;grid-template-columns:82px 1fr 56px 74px;gap:8px;align-items:center;font-size:.86rem;padding:4px 0}.bmmarque b,.bmmarque .muted{text-align:right;white-space:nowrap}.bmmarque .muted{font-size:.76rem}
+.briefsw{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;padding:5px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.briefsw button{font:inherit;font-size:.92rem;color:var(--mut);background:none;border:0;border-radius:10px;padding:10px 4px;cursor:pointer}.briefsw button.on{background:linear-gradient(135deg,#7c3aed,#a21caf);color:#fff;font-weight:700}
 </style>
 </head>
 <body>
@@ -195,8 +196,7 @@ input,select,textarea{font-size:16px!important}
     <span class="navsep"></span>
     <a data-s="wa" class="sec2"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
     <span class="navbr"></span>
-    <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Région</a>
-    <a data-s="briefmag"><i class="mdi mdi-store-outline"></i>Brief Magasin</a>
+    <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
@@ -264,8 +264,8 @@ input,select,textarea{font-size:16px!important}
 
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
-  <section class="sec" id="s-brief"><div class="card" id="brief"></div></section>
-  <section class="sec" id="s-briefmag"><div class="card" id="briefmag"></div></section>
+  <section class="sec" id="s-brief"><div class="briefsw"><button type="button" class="" onclick="show('briefmag')">🏪 Mon magasin</button><button type="button" class="on" onclick="show('brief')">🗺️ Ma région</button></div><div class="card" id="brief"></div></section>
+  <section class="sec" id="s-briefmag"><div class="briefsw"><button type="button" class="on" onclick="show('briefmag')">🏪 Mon magasin</button><button type="button" class="" onclick="show('brief')">🗺️ Ma région</button></div><div class="card" id="briefmag"></div></section>
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
   <section class="sec" id="s-objindiv"><div class="card" id="objindiv"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
@@ -459,13 +459,14 @@ function moreOpen(){
 function moreClose(){ document.getElementById('moresheet').classList.remove('on'); }
 function show(sec){
   SEC = sec; try { localStorage.setItem('tw_sec', sec); } catch(e) {}
-  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.s === sec));
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.s === (sec === 'briefmag' ? 'brief' : sec)));
+  if (sec === 'brief' || sec === 'briefmag') { try { localStorage.setItem('briefVue', sec); } catch (e) {} }
   const m = document.getElementById('more'); if (m) m.classList.toggle('on', !!document.querySelector('.nav a.sec2.on'));
   document.querySelectorAll('.sec').forEach(x => x.classList.toggle('on', x.id === 's-' + sec));
   window.scrollTo(0, 0);
   if (sec === 'briefmag') bmOuvrir();
 }
-document.querySelectorAll('.nav a[data-s]').forEach(a => a.onclick = () => show(a.dataset.s));
+document.querySelectorAll('.nav a[data-s]').forEach(a => a.onclick = () => { let s = a.dataset.s; if (s === 'brief') { s = 'briefmag'; try { s = localStorage.getItem('briefVue') || s; } catch (e) {} } show(s); });   // un seul menu : on rouvre le dernier brief regardé
 function weeksCard(){
   const el = document.getElementById('weeks'), P = W.planning;
   if (!P){ el.innerHTML = `<div class="err">${esc(W.planning_erreur || 'Planning indisponible')}</div>`; return; }
