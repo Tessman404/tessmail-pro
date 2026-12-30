@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.40.8"
+VERSION = "0.41.0"
 
 
 def _options():
@@ -1338,6 +1338,8 @@ def refresh_apple(force=False):
         A = load().get("apple_region") or {}
     t = dt.datetime.now()
     if not force:
+        if A.get("depose") and (A.get("maj") or "") > (t - dt.timedelta(days=2)).strftime("%Y-%m-%d %H:%M"):
+            return A   # Thomas vient de déposer le fichier lui-même : on n'y touche pas
         # automatique : le lundi après 19 h et le mardi matin, une seule fois par nouveau fichier
         if not ((t.weekday() == 0 and t.hour >= 19) or (t.weekday() == 1 and t.hour < 12)):
             return A
@@ -1369,6 +1371,7 @@ def refresh_apple(force=False):
                  publie=m.get("heure") or "", auteur=m.get("auteur") or "", error="")
         with LOCK:
             d = load()
+            R["precedent"] = apple_precedent(d.get("apple_region") or {}, R)
             d["apple_region"] = R
             b = (d["briefs"] or [{}])[0]
             if b and not b.get("envoye"):   # le brouillon en cours prend le tableau à jour
@@ -1383,6 +1386,188 @@ def refresh_apple(force=False):
             d.setdefault("apple_region", {})["error"] = str(e)[:300]
             save(d)
             return d["apple_region"]
+
+
+MOIS_FICHIER = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre")
+
+
+def apple_precedent(avant, R):
+    """Résultats du fichier précédent, gardés pour montrer les progressions : seulement si c'est le même mois et que le cumul a augmenté."""
+    mois = lambda f: next((m for m in MOIS_FICHIER if m in _sans_accent(f)), "")
+    tot = lambda M: sum(m.get("apple") or 0 for m in M or [])
+    m0, m1 = mois(avant.get("fichier")), mois(R.get("fichier"))
+    if not m0 or m0 != m1:
+        return []
+    if tot(avant.get("magasins")) < tot(R["magasins"]):
+        return [{k: m.get(k) for k in ("nom", "apple", "tw", "montres", "tx")} for m in avant.get("magasins") or []]
+    return avant.get("precedent") or []   # même fichier relu : on garde la comparaison déjà connue
+
+
+def apple_depot(nom, b64):
+    """Fichier Excel de Fabien glissé par Thomas dans l'onglet Brief Région : lu en mémoire, jamais modifié ni renvoyé."""
+    import base64
+    try:
+        data = base64.b64decode(b64 or "", validate=True)
+    except Exception:
+        return {"ok": False, "error": "Fichier illisible"}
+    if data[:2] != b"PK":
+        return {"ok": False, "error": "Ce n'est pas un fichier Excel .xlsx"}
+    f = os.path.join(owa.DATA, "explore", "dernier_classeur.json")
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    ancien = None
+    if os.path.exists(f):
+        with open(f, encoding="utf-8") as fh:
+            ancien = fh.read()
+    try:
+        feuilles = owa.classeur_feuilles(data)
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"url": "", "lu": now_s(), "feuilles": feuilles}, fh, ensure_ascii=False)
+        mags = sel_magasins()
+        if not mags:
+            raise RuntimeError("aucun magasin SEL trouvé (onglets « KPI RR » / « Synth Apple »)")
+        R = dict(sel_resume(), magasins=mags, maj=now_s(), essai=now_s(), lien="", fichier=str(nom or "Excel de Fabien")[:120],
+                 publie="", auteur="", error="", depose=True)
+    except Exception as e:
+        if ancien is not None:   # on remet le tableau d'avant
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write(ancien)
+        elif os.path.exists(f):
+            os.remove(f)
+        return {"ok": False, "error": "Fichier non reconnu : " + str(e)[:200]}
+    with LOCK:
+        d = load()
+        R["precedent"] = apple_precedent(d.get("apple_region") or {}, R)
+        d["apple_region"] = R
+        b = (d["briefs"] or [{}])[0]
+        if b and not b.get("envoye"):
+            b["magasins"] = mags
+        save(d)
+    log("Apple : fichier déposé par Thomas (%d magasins)" % len(mags))
+    return {"ok": True, "magasins": len(mags)}
+
+
+# ---------- Brief Apple Magasin : ventes Apple de chaque conseiller de Guérande, lues dans Focus
+APPLE_KPI = {"Focus-Accessoires Mobiles-Montre-Apple": "w", "Focus-Accessoires Mobiles-True wireless-Apple": "a",
+             "Focus-Téléphones Mobiles-Téléphones Neufs-Apple": "i"}
+INA_CAPS = ["SP9", "HierarchyDataAndExcludingFilters", "HierarchyPath", "HierarchyPathUniqueName", "HierarchyNavigationDeltaMode", "CustomDimension2",
+            "CustomDimension2MemberMetadata", "NamedCustomDimensionMember", "AttributeHierarchy", "AttributeHierarchyUniqueFields",
+            "AttributeHierarchyHierarchyFields", "SupportsSetOperand", "SupportsComplexFilters", "SupportsExtendedSort", "SupportsEncodedResultSet",
+            "SupportsEncodedResultSet2", "ReadMode", "MasterReadModeByDimensionGrouping", "UniqueAttributeNames", "Obtainability", "MetadataDataCategory",
+            "MetadataIsDisplayAttribute", "MetadataHierarchyUniqueName", "SupportsHierarchySelectionAsFlatSelection", "FlatKeyOnHierarchicalDisplay",
+            "ExtHierarchy", "HierarchyKeyTextName", "Totals", "CustomDimensionFilterCapabilities", "FilterCapabilityExtended"]
+
+
+def apple_vendeurs(debut, fin, mag="G587"):
+    """Apple Watch (w), AirPods (a), iPhone neufs (i) et CA montres + AirPods (ca) de chaque conseiller d'un magasin entre deux dates."""
+    eq = lambda champ, vals: {"SetOperand": {"Elements": [{"Comparison": "=", "Low": v} for v in vals], "FieldName": champ}}
+    dim = lambda n, axe, attrs: {"Name": n, "Axis": axe, "ReadMode": "Booked", "Attributes": [{"Name": a, "Obtainability": "Always"} for a in attrs]}
+    mes = dim("CustomDimension1", "Columns", ["[Measures].[Measures]"])
+    mes["Members"] = [{"MemberName": "SignedData", "Visibility": "Visible"}]
+    src = "C74bngliq4gc4nj9le5f93t2qa"
+    body = {"Analytics": {"Capabilities": INA_CAPS, "Language": "FR",
+        "DataSource": {"ObjectName": "/t.3.%s/%s_qs" % (src, src), "SchemaName": "TENANT_3", "Type": "Planning"},
+        "Definition": {
+            "Dimensions": [mes, dim("Account.ID", "Columns", ["Account.ID"]), dim("SousKPI_LBH", "Rows", ["SousKPI_LBH.ID"]),
+                           dim("HIER", "Rows", ["HIER.ID", "HIER.Description"])],
+            "DynamicFilter": {"Selection": {"Operator": {"Code": "And", "SubSelections": [
+                eq("Account.ID", ["VolReel", "CAReel"]), eq("SousKPI_LBH.ID", list(APPLE_KPI)), eq("Version.ID", ["public.Actual"]),
+                {"SetOperand": {"Elements": [{"Comparison": "BETWEEN", "Low": debut, "High": fin}], "FieldName": "Date.DATE"}},
+                {"SetOperand": {"ConvertToFlatSelection": True, "FieldName": "[HIER].key", "Hierarchy": {"Name": "HIER_OS"},
+                                "Elements": [{"Comparison": "=", "Hierarchy": {"Name": "HIER_OS"}, "Low": "[HIER].[HIER_OS].&[%s]" % mag}]}}]}}},
+            "ResultSetFeatureRequest": {"ResultEncoding": "None", "ResultFormat": "Version2",
+                                        "SubSetDescription": {"ColumnFrom": 0, "ColumnTo": 100, "RowFrom": 0, "RowTo": 5000}}}}}
+    t = BROWSER.call(owa.ina_query, json.dumps(body, ensure_ascii=False), timeout=300)
+    st, _, txt = t.partition(" ")
+    if st != "200" or not txt.lstrip().startswith("{"):
+        raise RuntimeError("Focus n'a pas répondu (session à reconnecter ?)")
+    return apple_vendeurs_lire(json.loads(txt))
+
+
+def apple_vendeurs_lire(rep):
+    if not rep.get("Grids"):
+        raise RuntimeError("Focus : " + "; ".join(str(m.get("Text")) for m in rep.get("Messages") or [])[:200])
+    g = rep["Grids"][0]
+    ax = {a.get("Name"): a for a in g.get("Axes") or []}
+
+    def tuples(a):
+        cols = []
+        for d, t in zip(a.get("Dimensions") or [], a.get("Tuples") or []):
+            at = {x["Name"]: x.get("Values") or [] for x in d.get("Attributes") or []}
+            cols.append([{k: (v[i] if 0 <= i < len(v) else "") for k, v in at.items()} for i in t["MemberIndexes"]["Values"]])
+        return [dict(kv for c in r for kv in c.items()) for r in zip(*cols)]
+    rows, cols = tuples(ax.get("ROWS") or {}), tuples(ax.get("COLUMNS") or {})
+    vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
+    out = {}
+    for r, row in enumerate(rows):
+        k = APPLE_KPI.get(row.get("SousKPI_LBH.ID"))
+        nom = (row.get("HIER.Description") or "").strip()
+        if not k or not nom or str(row.get("HIER.ID") or "").endswith("#"):   # « Objectif et N-1 »
+            continue
+        o = out.setdefault(nom, {"w": 0, "a": 0, "i": 0, "ca": 0})
+        for c, col in enumerate(cols):
+            n = r * len(cols) + c
+            v = vals[n] if n < len(vals) else None
+            if v is None:
+                continue
+            if col.get("Account.ID") == "VolReel":
+                o[k] += int(round(float(v)))
+            elif k in ("w", "a"):
+                o["ca"] = round(o["ca"] + float(v), 2)
+    return {n: o for n, o in out.items() if any(o.values())}
+
+
+def refresh_apple_mag():
+    t = dt.date.today()
+    hier = t - dt.timedelta(days=1)
+    try:
+        o = _options()
+        if (o.get("focus_identifiant") or "").strip():
+            owa._WEB["ident"] = (o["focus_identifiant"].strip(), o.get("focus_mot_de_passe") or "")
+        deb = t.replace(day=1)
+        fin = t
+        mois = apple_vendeurs(deb.isoformat(), fin.isoformat())
+        if not mois:   # tout début de mois, rien de compté : bilan du mois terminé
+            fin = deb - dt.timedelta(days=1)
+            deb = fin.replace(day=1)
+            mois = apple_vendeurs(deb.isoformat(), fin.isoformat())
+        sem0 = t - dt.timedelta(days=7)
+        sem = apple_vendeurs(sem0.isoformat(), hier.isoformat())
+        maj = {"mois": mois, "debut": deb.isoformat(), "fin": fin.isoformat(), "semaine": sem, "sem_debut": sem0.isoformat(), "sem_fin": hier.isoformat(),
+               "maj": now_s(), "error": ""}
+        log("Brief magasin : ventes Apple de %d conseillers lues" % len(mois))
+    except Exception as e:
+        log("Brief magasin :", e)
+        maj = {"error": str(e)[:300]}
+    with LOCK:
+        d = load()
+        d.setdefault("apple_mag", {}).update(maj, en_cours=False, essai=now_s())
+        save(d)
+        return d["apple_mag"]
+
+
+def apple_mag_bg(auto=False):
+    """Relevé demandé par le bouton, ou une seule fois par jour à l'ouverture de l'onglet (auto)."""
+    with LOCK:
+        d = load()
+        A = d.setdefault("apple_mag", {})
+        t = dt.datetime.now()
+        recent = (t - dt.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
+        if A.get("en_cours") and (A.get("lance") or "") > recent:
+            return {"ok": True, "deja": True}
+        if auto and (A.get("essai") or "")[:10] == t.date().isoformat():
+            return {"ok": True, "deja": True}
+        A.update(en_cours=True, lance=now_s())
+        save(d)
+    threading.Thread(target=refresh_apple_mag, daemon=True).start()
+    return {"ok": True}
+
+
+def brief_mag_save(texte, style):
+    with LOCK:
+        d = load()
+        d.setdefault("apple_mag", {}).update(texte=(texte or "")[:6000], style=str(style or "")[:30], jour=dt.date.today().isoformat())
+        save(d)
+    return {"ok": True}
 
 
 AVIS_REQUETE = "Boutique Orange Guérande 3 rue de la Fuie 44350 Guérande"
@@ -1566,12 +1751,20 @@ def brief_send(texte):
     return {"ok": True}
 
 
-def brief_save(texte):
+def brief_save(texte, nouveau=False):
     with LOCK:
         d = load()
+        b = (d["briefs"] or [{}])[0]
+        if nouveau and (not b or b.get("envoye")):   # le dernier est déjà parti : on ouvre un nouveau brouillon
+            t = dt.date.today()
+            b = {"semaine": (t - dt.timedelta(days=t.weekday())).isoformat(), "points_cles": [], "cree": now_s(), "envoye": "",
+                 "sources": ["Tableau SEL de MyStore"], "magasins": (d.get("apple_region") or {}).get("magasins") or []}
+            d["briefs"] = [b] + d["briefs"][:7]
         if d["briefs"]:
             d["briefs"][0]["texte"] = (texte or "")[:6000]
             d["briefs"][0]["modifie"] = now_s()
+            if nouveau:
+                d["briefs"][0]["perso"] = dt.date.today().isoformat()
         save(d)
     return {"ok": True}
 
@@ -1893,7 +2086,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
+    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
                                  if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
@@ -2008,6 +2201,8 @@ TOOLS = [
     {"name": "teams_historique",
      "description": "Messages d'une conversation Teams (ex. « Apple Champion », « Team Apple ») depuis une date AAAA-MM-JJ, avec pièces jointes (Excel…) et images. Ouvre la conversation (marquée lue).",
      "inputSchema": {"type": "object", "properties": {"nom": {"type": "string"}, "depuis": {"type": "string"}}, "required": ["nom", "depuis"]}},
+    {"name": "ventes_apple", "description": "Apple Watch, AirPods et iPhone neufs vendus par chaque conseiller d'un magasin (Focus). magasin : code, ex. G587 (défaut), G532 = Luçon. rafraichir: true sans dates = met à jour l'onglet Brief Magasin.",
+     "inputSchema": {"type": "object", "properties": {"debut": {"type": "string"}, "fin": {"type": "string"}, "magasin": {"type": "string"}, "rafraichir": {"type": "boolean"}}}},
     {"name": "enregistrer_brief",
      "description": "Enregistre dans MyStore le brouillon du brief Apple de la semaine pour la Team Apple #GoOuest. Thomas le relit, le modifie et l'envoie lui-même depuis l'appli. texte : le brief prêt à envoyer (emojis OK, lignes courtes) ; points_cles : 3 à 6 points clés pour Thomas ; sources : d'où viennent les infos.",
      "inputSchema": {"type": "object", "properties": {"semaine": {"type": "string", "description": "Lundi de la semaine AAAA-MM-JJ"}, "texte": {"type": "string"},
@@ -2188,6 +2383,14 @@ def tool_call(name, args):
             refresh_vg(force=True)
         with LOCK:
             return load()["vg"]
+    if name == "ventes_apple":
+        if args.get("rafraichir"):
+            return refresh_apple_mag()
+        t, mag = dt.date.today(), str(args.get("magasin") or "G587")
+        deb, fin = str(args.get("debut") or t.replace(day=1).isoformat()), str(args.get("fin") or t.isoformat())
+        if not re.fullmatch(r"[A-Z]\d{3}", mag) or not all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", x) for x in (deb, fin)):
+            return {"ok": False, "error": "Magasin ou dates invalides"}
+        return {"magasin": mag, "debut": deb, "fin": fin, "vendeurs": apple_vendeurs(deb, fin, mag)}
     if name == "enregistrer_brief":
         b = {"semaine": str(args.get("semaine") or "")[:10], "texte": str(args.get("texte") or "")[:6000],
              "points_cles": [str(x)[:300] for x in (args.get("points_cles") or [])][:8],
@@ -2195,6 +2398,8 @@ def tool_call(name, args):
              "magasins": [m for m in (args.get("magasins") or []) if isinstance(m, dict)][:20] or sel_magasins()}
         with LOCK:
             d = load()
+            if (d["briefs"] or [{}])[0].get("perso") == dt.date.today().isoformat():
+                return {"ok": False, "error": "Thomas a déjà préparé son brief aujourd'hui dans MyStore : on ne le remplace pas."}
             d["briefs"] = [b] + [x for x in d["briefs"] if x.get("semaine") != b["semaine"]][:7]
             save(d)
         notify("Brief Apple prêt", "Le brouillon du brief de la semaine est dans MyStore, à relire et envoyer.")
@@ -2497,7 +2702,7 @@ class PageHandler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             return {}
-        if n <= 0 or n >= 20000:
+        if n <= 0 or n >= (9000000 if urlparse(self.path).path.rstrip("/") == "/api/apple-depot" else 20000):
             return {}
         try:
             return json.loads(self.rfile.read(n) or b"{}")
@@ -2618,7 +2823,13 @@ class PageHandler(BaseHTTPRequestHandler):
             elif p == "/api/brief-send":
                 return self._send(200, brief_send(str(b.get("texte", ""))))
             elif p == "/api/brief-save":
-                return self._send(200, brief_save(str(b.get("texte", ""))))
+                return self._send(200, brief_save(str(b.get("texte", "")), bool(b.get("nouveau"))))
+            elif p == "/api/apple-depot":
+                return self._send(200, apple_depot(str(b.get("nom") or ""), str(b.get("b64") or "")))
+            elif p == "/api/apple-mag":
+                return self._send(200, apple_mag_bg(bool(b.get("auto"))))
+            elif p == "/api/brief-mag-save":
+                return self._send(200, brief_mag_save(str(b.get("texte", "")), str(b.get("style") or "")))
             elif p == "/api/focus-refresh":
                 return self._send(200, focus_refresh_bg())
             elif p == "/api/apple-refresh":
@@ -2641,7 +2852,7 @@ def main():
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "brief_mag_save": brief_mag_save, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()

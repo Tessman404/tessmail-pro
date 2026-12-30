@@ -1190,6 +1190,26 @@ def _sap_login(wp, email, password):
         raise NeedLogin("Connexion Focus refusée : " + wp.inner_text("body")[:200])
 
 
+def classeur_feuilles(data):
+    """Contenu d'un classeur Excel : {onglet: ["cellule | cellule | …"]} (lecture seule, en mémoire)."""
+    import io
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=True)
+    feuilles = {}
+    for ws in wb.worksheets:
+        lignes = []
+        for row in ws.iter_rows(values_only=True):
+            vals = ["" if v is None else (round(v, 4) if isinstance(v, float) else v) for v in row]
+            while vals and vals[-1] == "":
+                vals.pop()
+            if any(str(v).strip() for v in vals):
+                lignes.append(" | ".join(str(v) for v in vals))
+            if len(lignes) >= 400:
+                break
+        feuilles[ws.title] = lignes
+    return feuilles
+
+
 def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
     """Ouvre url dans un onglet du mini PC (même profil, donc même connexion Microsoft), suit les étapes
     (« clic:Texte », « attendre:N », « touche:Enter », « saisir:texte »), renvoie texte, appels réseau et captures (capimg/0_9_N.png)."""
@@ -1288,20 +1308,8 @@ def web_explore(page, url, etapes=None, attente=45, ident=("", "")):
                     return btoa(s); }""", u)
                 if b64.startswith("ERR"):
                     raise RuntimeError("téléchargement refusé : " + b64)
-                import base64, io, openpyxl
-                wb = openpyxl.load_workbook(io.BytesIO(base64.b64decode(b64)), data_only=True, read_only=True)
-                feuilles = {}
-                for ws in wb.worksheets:
-                    lignes = []
-                    for row in ws.iter_rows(values_only=True):
-                        vals = ["" if v is None else (round(v, 4) if isinstance(v, float) else v) for v in row]
-                        while vals and vals[-1] == "":
-                            vals.pop()
-                        if any(str(v).strip() for v in vals):
-                            lignes.append(" | ".join(str(v) for v in vals))
-                        if len(lignes) >= 400:
-                            break
-                    feuilles[ws.title] = lignes
+                import base64
+                feuilles = classeur_feuilles(base64.b64decode(b64))
                 try:
                     with open(os.path.join(DATA, "explore", "dernier_classeur.json"), "w", encoding="utf-8") as fh:
                         json.dump({"url": u, "lu": time.strftime("%Y-%m-%d %H:%M"), "feuilles": feuilles}, fh, ensure_ascii=False)
@@ -1388,7 +1396,7 @@ def ina_query(page, body, url="https://generaledetelephone.eu10.hcs.cloud.sap/sa
         if (tok) h['X-CSRF-Token'] = tok;
         const r = await fetch(u, {method: 'POST', headers: h, body: b, credentials: 'include'}); return r.status + ' ' + await r.text(); }"""
     t = wp.evaluate(js, [url, body])
-    if t[:3] in ("401", "403") or "Session terminée" in t[:500]:
+    if t[:3] in ("401", "403") or "Session terminée" in t[:500] or "<html" in t[:300]:   # page de connexion renvoyée à la place des chiffres
         _sap_ouvrir(wp, FOCUS_BL)          # session expirée : on se reconnecte et on réessaie une fois
         t = wp.evaluate(js, [url, body])
     return t

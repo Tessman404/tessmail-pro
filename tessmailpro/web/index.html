@@ -157,6 +157,19 @@ input,select,textarea{font-size:16px!important}
 #moregrid a i{font-size:1.6rem;color:#c4b5fd}#moregrid a.on{background:rgba(168,85,247,.3)}
 #moregrid a b{position:absolute;top:6px;right:10px}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.depot{position:relative;display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 14px;border:2px dashed rgba(255,255,255,.22);border-radius:14px;cursor:pointer;font-size:.84rem;line-height:1.4}
+.depot.on,.depot:hover,.depot:focus-within{border-color:#4ade80;background:#4ade8014}
+.bmscore{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.bmscore>div{flex:1 1 90px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.bmscore b{display:block;font-size:1.35rem;white-space:nowrap}.bmscore span{font-size:.7rem;color:var(--mut)}
+.bmjauge{height:14px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}.bmjauge i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#7c3aed,#ec4899)}
+.bmlane{display:grid;grid-template-columns:104px 1fr 26px 150px;align-items:center;gap:8px;padding:5px 0;font-size:.88rem}.bmnom{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bmdet{font-size:.75rem;white-space:nowrap}
+.bmpiste{height:18px;border-radius:10px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 14px,rgba(255,255,255,.09) 14px 28px)}.bmpiste i{display:block;height:100%;width:0;border-radius:10px;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.bmtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.bmtro{padding:10px 12px;border-radius:12px;background:#fbbf2414;border:1px solid #fbbf2455}
+.bmroue{position:relative;width:150px;height:150px;flex:none}.bmroue #bmroue{position:relative;width:150px;height:150px;border-radius:50%;border:4px solid rgba(255,255,255,.25);box-sizing:border-box;transition:transform 3.2s cubic-bezier(.12,.75,.15,1)}
+.bmroue #bmroue span{position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px;text-align:center;line-height:24px;font-size:1.15rem}.bmfl{position:absolute;top:-13px;left:50%;transform:translateX(-50%);z-index:2;color:#fff;font-size:1.1rem}
+.bmconf{position:absolute;top:-14px;width:9px;height:14px;border-radius:2px;animation:bmchute 2.4s ease-in forwards}@keyframes bmchute{to{transform:translateY(105vh) rotate(680deg)}}
+#bmstyles button.f{font:inherit;font-size:.8rem}
+@media(max-width:640px){.bmlane{grid-template-columns:92px 1fr 24px}.bmdet{grid-column:1/-1;margin:-4px 0 2px}}
+@media(prefers-reduced-motion:reduce){.bmpiste i,.bmroue #bmroue{transition:none}}
 </style>
 </head>
 <body>
@@ -181,7 +194,8 @@ input,select,textarea{font-size:16px!important}
     <span class="navsep"></span>
     <a data-s="capinfo" class="sec2"><i class="mdi mdi-newspaper-variant-outline"></i>Cap Info</a>
     <span class="navbr"></span>
-    <a data-s="brief" class="sec2"><i class="mdi mdi-apple"></i>Brief Apple</a>
+    <a data-s="brief" class="sec2"><i class="mdi mdi-apple"></i>Brief Région</a>
+    <a data-s="briefmag" class="sec2"><i class="mdi mdi-gamepad-variant-outline"></i>Brief Magasin</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
     <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
@@ -231,6 +245,7 @@ input,select,textarea{font-size:16px!important}
   <section class="sec" id="s-agenda"><div class="card" id="agenda"></div></section>
 
   <section class="sec" id="s-brief"><div class="card" id="brief"></div></section>
+  <section class="sec" id="s-briefmag"><div class="card" id="briefmag"></div></section>
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
   <section class="sec" id="s-objindiv"><div class="card" id="objindiv"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
@@ -446,6 +461,7 @@ function show(sec){
   const m = document.getElementById('more'); if (m) m.classList.toggle('on', !!document.querySelector('.nav a.sec2.on'));
   document.querySelectorAll('.sec').forEach(x => x.classList.toggle('on', x.id === 's-' + sec));
   window.scrollTo(0, 0);
+  if (sec === 'briefmag') bmOuvrir();
 }
 document.querySelectorAll('.nav a[data-s]').forEach(a => a.onclick = () => show(a.dataset.s));
 function weeksCard(){
@@ -866,7 +882,7 @@ function regionApple(b){
       ${A.rang ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Classement des régions</div><div style="font-size:1.4rem;font-weight:800">${A.rang}<sup>e</sup> <span class="muted" style="font-size:.8rem">/ ${A.nb_regions}</span></div></div>` : ''}
       <div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Apple vendus SEL</div><div style="font-size:1.4rem;font-weight:800">${N(S.apple)}</div></div>
       ${Nat ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">National · TW + montres</div><div style="font-size:1.4rem;font-weight:800">${P(Nat.tx)}</div></div>` : ''}</div>` : '';
-  if (!M.length) return `<div class="grp">Résultats Apple de la région SEL</div>${err}<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Mettre à jour le tableau » pour lire le dernier fichier Excel de Fabien (groupe Apple Champion). Le mini PC le fait aussi tout seul le lundi soir et le mardi matin.</div>`;
+  if (!M.length) return `<div class="grp">Résultats Apple de la région SEL</div>${err}<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Chercher le fichier dans Teams » pour lire le dernier fichier Excel de Fabien (groupe Apple Champion). Le mini PC le fait aussi tout seul le lundi soir et le mardi matin.</div>`;
   return `<div class="grp">Résultats Apple de la région SEL (Excel de Fabien)</div>${info}${err}${resume}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
     <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">${esc(A.lib_fsm || 'FSM')}</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
     ${M.map((m, k) => `<tr style="border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`;
@@ -894,18 +910,259 @@ function briefCard(force){
     return;
   }
   if (b) el.dataset.cree = b.cree || '';
-  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" id="btnApple" onclick="majApple(this)"><i class="mdi mdi-microsoft-excel"></i>Mettre à jour le tableau</button><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div></div>`;
-  if (!b){ el.innerHTML = head + regionApple(null) + '<div class="muted" style="margin-top:10px">Le brouillon du brief arrive le lundi soir. Tu le relis, tu le modifies et tu l’envoies d’ici.</div>'; return; }
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple Région · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" id="btnApple" onclick="majApple(this)"><i class="mdi mdi-microsoft-teams"></i>Chercher le fichier dans Teams</button><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div></div>` + depotZone();
+  if (!b){ el.innerHTML = head + regionApple(null) + '<div class="muted" style="margin-top:10px">Le brouillon du brief arrive le lundi soir. Tu le relis, tu le modifies et tu l’envoies d’ici.</div><button class="btn" style="margin-top:8px" onclick="rgNouveau(this)"><i class="mdi mdi-dice-multiple-outline"></i>Nouveau texte</button>'; return; }
   el.innerHTML = head + `<div class="muted" style="font-size:.78rem">Semaine du ${esc(dfrl(b.semaine) || '')} · préparé ${esc(frDT(b.cree))}${b.envoye ? ' · <b style="color:#4ade80">envoyé ' + esc(frDT(b.envoye)) + '</b>' : ''}</div>
     ${(b.points_cles || []).length ? `<div class="grp">Points clés</div>${b.points_cles.map(x => `<div style="font-size:.86rem">• ${esc(x)}</div>`).join('')}` : ''}
     ${regionApple(b)}
     <div class="grp">Brief à envoyer (modifiable)</div>${((b.magasins || []).length || ((W.apple_region || {}).magasins || []).length) && /\[TABLEAU\]/.test(b.texte) ? '<div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] sera remplacée par le tableau des magasins dans Teams.</div>' : ''}
     <textarea id="brieftxt" oninput="this.dataset.dirty=1" style="width:100%;min-height:340px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.65">${esc(b.texte)}</textarea>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
-      <button class="btn alt" onclick="api('brief-save',{texte:document.getElementById('brieftxt').value}).then(()=>this.innerHTML='✅ Enregistré')"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>
+      <button class="btn alt" onclick="api('brief-save',{texte:document.getElementById('brieftxt').value,nouveau:!!document.getElementById('brieftxt').dataset.auto}).then(()=>this.innerHTML='✅ Enregistré')"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>
+      <button class="btn alt" onclick="rgNouveau(this)"><i class="mdi mdi-dice-multiple-outline"></i>Nouveau texte</button>
       <button class="btn alt" onclick="briefCopy(this)"><i class="mdi mdi-content-copy"></i>Copier</button>
       <button class="btn" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
     ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
+}
+/* ===== Brief Apple Magasin : ventes Apple de l'équipe (Focus), présentées comme un jeu ===== */
+const BM_STYLES = {
+  foot: {e: '⚽', n: 'Match', t: ['⚽ La feuille de match Apple', '⚽ Le point à la mi-temps'], i: ['Coup de sifflet : voici le score de l’équipe {mois}.', 'Le ballon est chez nous, regardons le tableau d’affichage {mois}.'],
+    p: ['🥇 Ballon d’or', '🥈 Ballon d’argent', '🥉 Ballon de bronze'], w: '⌚ Maître du chrono', a: '🎧 Meilleure frappe en AirPods', r: '🎯 Le plus décisif', s: '🔥 En forme cette semaine',
+    f: ['On joue collectif jusqu’au coup de sifflet final !', 'Une passe, un iPhone, un accessoire : but !']},
+  course: {e: '🏎️', n: 'Grand Prix', t: ['🏎️ Grand Prix Apple de Guérande', '🏁 Classement au passage sur la ligne'], i: ['Les moteurs tournent : voici les positions {mois}.', 'Drapeau vert ! Le classement de la course {mois} :'],
+    p: ['🥇 Pole position', '🥈 2e sur la grille', '🥉 3e sur la grille'], w: '⌚ Meilleur chrono', a: '🎧 Meilleure liaison radio', r: '🎯 Trajectoire parfaite', s: '🔥 Meilleur tour de la semaine',
+    f: ['On garde le pied dedans jusqu’au drapeau à damier !', 'Le prochain virage se prend avec une montre au poignet.']},
+  enquete: {e: '🕵️', n: 'Enquête', t: ['🕵️ Enquête : qui équipe nos clients iPhone ?', '🔎 Affaire Apple : les premiers indices'], i: ['Après examen des preuves {mois}, voici ce que l’on sait.', 'Le dossier avance, les indices {mois} sont formels.'],
+    p: ['🥇 Suspect n°1', '🥈 Suspect n°2', '🥉 Suspect n°3'], w: '⌚ Toujours à l’heure sur les lieux', a: '🎧 A tout entendu', r: '🎯 L’œil du détective', s: '🔥 Aperçu très actif cette semaine',
+    f: ['L’enquête continue : aucun iPhone ne doit repartir seul !', 'Un indice pour la suite : la question « Et au poignet, vous avez quoi ? »']},
+  cuisine: {e: '👨‍🍳', n: 'Cuisine', t: ['👨‍🍳 Le menu Apple de la brigade', '🍽️ Ça chauffe en cuisine !'], i: ['Service en cours : voici ce qui est sorti des cuisines {mois}.', 'La brigade a bien travaillé, on goûte les résultats {mois}.'],
+    p: ['🥇 Chef étoilé', '🥈 Second de cuisine', '🥉 Chef de partie'], w: '⌚ Cuisson minutée', a: '🎧 Commande bien entendue', r: '🎯 L’assaisonnement parfait', s: '🔥 Plat de la semaine',
+    f: ['Un iPhone sans accessoire, c’est un plat sans sel !', 'On envoie la suite, chaud devant !']},
+  espace: {e: '🚀', n: 'Espace', t: ['🚀 Mission Apple : journal de bord', '🛰️ Ici le centre de contrôle de Guérande'], i: ['Tous les voyants sont allumés, voici la position de l’équipage {mois}.', 'Données reçues : voici la trajectoire {mois}.'],
+    p: ['🥇 Commandant de bord', '🥈 Pilote', '🥉 Ingénieur de vol'], w: '⌚ Compte à rebours maîtrisé', a: '🎧 Liaison radio 5 sur 5', r: '🎯 Amarrage de précision', s: '🔥 Accélération de la semaine',
+    f: ['Prochaine étape : la mise en orbite !', '3, 2, 1… on relance les moteurs !']},
+  cinema: {e: '🎬', n: 'Cinéma', t: ['🎬 Et le palmarès Apple est…', '🍿 En ce moment à l’affiche : l’équipe de Guérande'], i: ['Lumières, silence, voici le palmarès {mois}.', 'Le public attendait les résultats {mois}, les voici.'],
+    p: ['🥇 Premier rôle', '🥈 Second rôle', '🥉 Révélation'], w: '⌚ Prix du meilleur timing', a: '🎧 Prix de la bande-son', r: '🎯 Prix de la mise en scène', s: '🔥 Coup de cœur de la semaine',
+    f: ['La suite au prochain épisode… avec vous dans le premier rôle !', 'Moteur, ça tourne, action !']},
+  meteo: {e: '🌤️', n: 'Météo', t: ['🌤️ Bulletin météo Apple', '🌡️ Les températures Apple du magasin'], i: ['Voici le relevé de nos stations {mois}.', 'Le ciel se dégage : les relevés {mois} sont tombés.'],
+    p: ['🥇 Grand soleil', '🥈 Belles éclaircies', '🥉 Temps doux'], w: '⌚ À l’heure du lever de soleil', a: '🎧 Coup de tonnerre en AirPods', r: '🎯 La prévision la plus fiable', s: '🔥 Vague de chaleur cette semaine',
+    f: ['Prévision pour les prochains jours : averses de montres et d’AirPods !', 'On sort les lunettes de soleil, ça va briller.']},
+  jeu: {e: '🎮', n: 'Jeu vidéo', t: ['🎮 Niveau Apple : tableau des scores', '👾 Nouvelle partie, nouveau score'], i: ['Partie sauvegardée : voici les scores {mois}.', 'Appuyez sur Start, voici où en est l’équipe {mois}.'],
+    p: ['🥇 Meilleur score', '🥈 Joueur 2', '🥉 Joueur 3'], w: '⌚ Bonus de temps', a: '🎧 Bonus sonore', r: '🎯 Combo de précision', s: '🔥 Montée de niveau cette semaine',
+    f: ['Prochain niveau à portée de main, on continue la partie !', 'Pas de pause : le boss de fin de mois arrive !']}
+};
+const BM_DEFIS = [
+  ['⌚', 'La montre au poignet', 'faire essayer une Apple Watch à chaque client iPhone'],
+  ['🎧', 'L’écoute de 30 secondes', 'faire écouter la réduction de bruit des AirPods au moins 3 fois dans la journée'],
+  ['🤝', 'Le binôme', 'à deux sur une vente iPhone : l’un transfère les données, l’autre présente la montre ou les AirPods'],
+  ['📍', '« Localiser »', 'montrer à chaque client comment retrouver ses AirPods ou son iPhone avec sa montre'],
+  ['❓', 'La question magique', 'demander à chaque client iPhone : « Et vous écoutez votre musique avec quoi ? »'],
+  ['🎁', 'Le trio', 'présenter au moins une fois iPhone + Apple Watch + AirPods ensemble'],
+  ['⏱️', 'Première heure', 'placer une montre ou des AirPods avant 11 h'],
+  ['🗣️', 'Le passage de relais', 'partager à l’équipe la phrase qui a déclenché ta dernière vente d’accessoire Apple']
+];
+let bmStyle = null, bmSeed = 0, bmDefi = null, bmTourne = false, bmOpt = {tab: true, duel: true, defi: true, offres: true};
+try { Object.assign(bmOpt, JSON.parse(localStorage.getItem('bmOpt') || '{}')); } catch (e) {}
+const bmPrenom = n => { const w = String(n || '').trim().split(/\s+/).pop() || ''; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
+const bmRnd = (s, n) => { let x = Math.imul((s + 1) ^ 0x9E3779B9, 2654435761) >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) % n; };
+const bmPick = (L, s) => L[bmRnd(s, L.length)];
+const bmListe = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1];
+const bmJour = () => { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); };
+const bmIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function bmData(){
+  const A = W.apple_mag || {}, L = Object.entries(A.mois || {}).map(([n, v]) => ({n: bmPrenom(n), ...v, t: v.w + v.a})).sort((x, y) => y.t - x.t || y.w - x.w || x.n.localeCompare(y.n));
+  const S = Object.entries(A.semaine || {}).map(([n, v]) => ({n: bmPrenom(n), ...v, t: v.w + v.a}));
+  const som = (T, k) => T.reduce((s, x) => s + (x[k] || 0), 0);
+  let r = 0, prev = null; L.forEach(x => { if (x.t !== prev){ r++; prev = x.t; } x.r = r; });
+  const best = (T, k) => { const m = Math.max(0, ...T.map(x => x[k] || 0)); return m > 0 ? {v: m, q: T.filter(x => x[k] === m).map(x => x.n)} : null; };
+  const el = L.filter(x => x.i >= 5 && x.t > 0).map(x => ({...x, x: x.t / x.i})), bx = el.sort((a, b) => b.x - a.x)[0];
+  const tot = {w: som(L, 'w'), a: som(L, 'a'), i: som(L, 'i'), ca: som(L, 'ca')}; tot.t = tot.w + tot.a;
+  const fin = A.fin || '', courant = fin.slice(0, 7) === bmIso(new Date()).slice(0, 7), mn = MOIS[Number((fin || '2000-01').slice(5, 7)) - 1] || '';
+  return {A, L, S, tot, courant, mn, palier: (Math.floor(tot.t / 10) + 1) * 10, montres: best(L, 'w'), pods: best(L, 'a'), sem: best(S, 't'), ratio: bx ? {n: bx.n, x: bx.x, t: bx.t, i: bx.i} : null};
+}
+function bmOffres(){
+  // offres Apple du dernier brief région, sans celles dont la date de fin est passée
+  const b = (W.briefs || [])[0]; if (!b || !b.texte) return [];
+  const T = b.texte.split('\n'), i = T.findIndex(l => /^\s*🎁/.test(l)); if (i < 0) return [];
+  const out = [], ref = new Date((b.semaine || bmIso(new Date())) + 'T12:00'), auj = bmIso(new Date());
+  for (const l of T.slice(i + 1)){
+    if (!l.trim()){ if (out.length) break; continue; }
+    if (/^\s*(🔥|🎯|👏|📊|🏁|🚀|\[TABLEAU\])/.test(l)) break;
+    const D = [...l.matchAll(/(?:au|jusqu.?au)\s+(\d{1,2})\/(\d{1,2})/g)].pop();
+    if (D){ const y = ref.getFullYear() + (Number(D[2]) < ref.getMonth() - 5 ? 1 : 0); if (`${y}-${D[2].padStart(2, '0')}-${D[1].padStart(2, '0')}` < auj) continue; }
+    out.push(l.trim());
+  }
+  return out;
+}
+function bmDuel(D, s){
+  const P = []; for (let i = 0; i + 1 < D.L.length; i++) if (D.L[i + 1].t > 0 && D.L[i].t - D.L[i + 1].t <= 1) P.push([D.L[i], D.L[i + 1]]);
+  return P.length ? bmPick(P, s + 7) : null;
+}
+const bmNb = (n, u) => `${n} ${u}${n > 1 && !/(s|Watch)$/.test(u) ? 's' : ''}`;
+function bmTexte(){
+  const D = bmData(), st = BM_STYLES[bmStyle], s = bmJour() * 31 + bmSeed, J = joursOuvres(), out = [];
+  const quand = D.courant ? `de ${D.mn}`.replace(/^de ([aeiouâéèo])/i, 'd’$1') : `du bilan de ${D.mn}`.replace(/de ([aeiouâéèo])/i, 'd’$1');
+  out.push(bmPick(st.t, s), '', bmPick(st.i, s + 1).replace('{mois}', quand), '');
+  out.push(`📊 ${bmNb(D.tot.w, 'Apple Watch')} + ${bmNb(D.tot.a, 'AirPods')} = ${D.tot.t} ventes, pour ${bmNb(D.tot.i, 'iPhone neuf')}`);
+  if (D.tot.i) out.push(`➡️ Soit ${Math.round(D.tot.t / D.tot.i * 100)} montres ou AirPods pour 100 iPhone`);
+  out.push('');
+  [1, 2, 3].forEach(r => { const q = D.L.filter(x => x.r === r && x.t > 0); if (q.length) out.push(`${st.p[r - 1]} : ${bmListe(q.map(x => x.n))} (${q[0].t}${q.length > 1 ? ' chacun' : ''})`); });
+  const T = [D.montres && `${st.w} : ${bmListe(D.montres.q)} (${D.montres.v} Apple Watch)`, D.pods && `${st.a} : ${bmListe(D.pods.q)} (${D.pods.v} AirPods)`,
+    D.ratio && `${st.r} : ${D.ratio.n} (${bmNb(D.ratio.t, 'accessoire')} pour ${D.ratio.i} iPhone)`, D.sem && D.courant && `${st.s} : ${bmListe(D.sem.q)} (${D.sem.v} sur 7 jours)`].filter(Boolean);
+  while (T.length > 3) T.splice(bmRnd(s + 3, T.length), 1);
+  if (T.length) out.push('', ...T);
+  if (bmOpt.tab) out.push('', '[TABLEAU]');
+  if (D.courant) out.push('', `🏔️ Prochain palier : ${D.palier}. Plus que ${D.palier - D.tot.t}, et il reste ${J.rest} jour${J.rest > 1 ? 's' : ''} (aujourd’hui compris).`);
+  const d = bmOpt.duel && D.courant && bmDuel(D, s); if (d) out.push(`⚔️ Le duel amical : ${d[0].n} (${d[0].t}) et ${d[1].n} (${d[1].t}). Qui passe devant ?`);
+  if (bmOpt.defi){ const f = BM_DEFIS[bmDefi]; out.push('', `${f[0]} Le défi du jour, « ${f[1].replace(/[«»]/g, '').trim()} » : ${f[2]}.`); }
+  const o = bmOpt.offres ? bmOffres() : []; if (o.length) out.push('', '🎁 Pour t’aider, les offres Apple en cours', ...o);
+  out.push('', bmPick(st.f, s + 5));
+  return out.join('\n');
+}
+function bmParts(texte){
+  const L = bmData().L, td = 'style="border:1px solid #999;padding:5px 10px"', md = ['🥇', '🥈', '🥉'];
+  const table = `<table style="border-collapse:collapse"><tr>${['#', 'Conseiller', '⌚ Watch', '🎧 AirPods', 'Total', '📱 iPhone'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+    L.map(x => `<tr><td ${td}>${x.t ? md[x.r - 1] || x.r : '–'}</td><td ${td}>${esc(x.n)}</td><td ${td}>${x.w}</td><td ${td}>${x.a}</td><td ${td}><b>${x.t}</b></td><td ${td}>${x.i}</td></tr>`).join('') + '</table>';
+  const simple = L.map(x => `${x.t ? md[x.r - 1] || x.r + '.' : '–'} ${x.n} : ${x.t} (⌚ ${x.w} · 🎧 ${x.a}) pour ${x.i} iPhone`).join('\n'), T = texte.split('\n');
+  return {plain: T.map(l => l.trim() === '[TABLEAU]' ? simple : l).join('\n'),
+    html: T.map((l, i) => l.trim() === '[TABLEAU]' ? `<div style="margin:6px 0 10px">${table}</div>` : l.trim() ? `<p style="margin:0 0 4px;line-height:1.5">${i ? esc(l) : '<b>' + esc(l) + '</b>'}</p>` : '<p style="margin:0;line-height:1">&nbsp;</p>').join('')};
+}
+function bmInit(){
+  const A = W.apple_mag || {}, K = Object.keys(BM_STYLES), j = bmJour();
+  if (bmStyle && BM_STYLES[bmStyle]) return;
+  bmStyle = K[j % K.length]; bmDefi = bmRnd(j, BM_DEFIS.length);
+  if (A.jour === bmIso(new Date()) && BM_STYLES[A.style]) bmStyle = A.style;
+}
+function bmEcrire(){ const t = document.getElementById('bmtxt'); if (t){ t.value = bmTexte(); delete t.dataset.dirty; } bmApercu(); }
+function bmApercu(){ const t = document.getElementById('bmtxt'), a = document.getElementById('bmapercu'); if (t && a) a.innerHTML = bmParts(t.value).html; }
+function bmLibre(){ const t = document.getElementById('bmtxt'); return !t || !t.dataset.dirty || confirm('Remplacer le texte que tu as modifié ?'); }
+function bmChoix(k){ if (!bmLibre()) return; bmStyle = k; bmSeed++; bmBoutons(); bmEcrire(); }
+function bmAutre(){ if (!bmLibre()) return; const K = Object.keys(BM_STYLES).filter(k => k !== bmStyle); bmSeed++; bmStyle = K[Math.floor(Math.random() * K.length)]; bmBoutons(); bmEcrire(); }
+function bmOption(k, on){ if (!bmLibre()){ bmBoutons(); return; } bmOpt[k] = on; try { localStorage.setItem('bmOpt', JSON.stringify(bmOpt)); } catch (e) {} bmEcrire(); }
+function bmBoutons(){
+  const a = document.getElementById('bmstyles'), o = document.getElementById('bmopts');
+  if (a) a.innerHTML = Object.entries(BM_STYLES).map(([k, s]) => `<button type="button" class="f ${k === bmStyle ? 'on' : ''}" onclick="bmChoix('${k}')">${s.e} ${s.n}</button>`).join('');
+  if (o) o.innerHTML = [['tab', 'Tableau'], ['duel', 'Duel'], ['defi', 'Défi'], ['offres', 'Offres Apple']].map(([k, n]) => `<label style="display:inline-flex;align-items:center;gap:5px;font-size:.82rem"><input type="checkbox" style="accent-color:#c084fc;width:16px;height:16px" ${bmOpt[k] ? 'checked' : ''} onchange="bmOption('${k}',this.checked)">${n}</label>`).join('');
+}
+function bmRoue(){
+  if (bmTourne || !bmLibre()) return;
+  const el = document.getElementById('bmroue'), n = BM_DEFIS.length; if (!el) return;
+  let k; do { k = Math.floor(Math.random() * n); } while (k === bmDefi);
+  bmTourne = true; const cur = Number(el.dataset.a || 0), cible = cur - (cur % 360) + 360 * 5 + (360 - (k + .5) * 360 / n);
+  el.dataset.a = cible; el.style.transform = `rotate(${cible}deg)`; document.getElementById('bmdefi').innerHTML = '<span class="muted">La roue tourne…</span>';
+  setTimeout(() => { bmTourne = false; bmDefi = k; bmOpt.defi = true; bmBoutons(); bmDefiTxt(); bmEcrire(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 50 : 3300);
+}
+function bmDefiTxt(){ const f = BM_DEFIS[bmDefi], el = document.getElementById('bmdefi'); if (el) el.innerHTML = `<div style="font-size:1.05rem;font-weight:800">${f[0]} ${esc(f[1])}</div><div style="font-size:.86rem;margin-top:3px">${esc(f[2].charAt(0).toUpperCase() + f[2].slice(1))}.</div>`; }
+function bmConfettis(){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99;overflow:hidden';
+  for (let i = 0; i < 50; i++) d.insertAdjacentHTML('beforeend', `<i class="bmconf" style="left:${Math.random() * 100}%;background:${['#c084fc', '#f472b6', '#4ade80', '#fbbf24', '#60a5fa'][i % 5]};animation-delay:${Math.random() * .5}s"></i>`);
+  document.body.appendChild(d); setTimeout(() => d.remove(), 3200);
+}
+async function bmCopier(btn){
+  const t = document.getElementById('bmtxt').value;
+  await copierTexte(btn, bmParts(t)); if (/^✅/.test(btn.textContent)) bmConfettis();
+  api('brief-mag-save', {texte: t, style: bmStyle}).catch(() => {});
+}
+let bmLit = false;
+async function bmMaj(auto){
+  if (bmLit) return; bmLit = true;
+  try {
+    const r = await api('apple-mag', {auto: !!auto});
+    if (r && r.ok && !(auto && r.deja && !(W.apple_mag || {}).en_cours)){
+      W.apple_mag = {...(W.apple_mag || {}), en_cours: true}; briefMagCard(true);
+      for (let i = 0; i < 90; i++){ await new Promise(r => setTimeout(r, 3000)); try { W = await api('work'); } catch (e) { continue; } if (!(W.apple_mag || {}).en_cours) break; }
+    }
+  } catch (e) {}
+  bmLit = false; briefMagCard(true);
+}
+function bmOuvrir(){ const A = W && W.apple_mag; if (W && SEC === 'briefmag' && (!A || (A.essai || '').slice(0, 10) !== bmIso(new Date()))) bmMaj(true); }
+function briefMagCard(force){
+  const el = document.getElementById('briefmag'); if (!el) return;
+  bmInit(); const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, (W.briefs || [])[0] && W.briefs[0].texte]);
+  if (old && !force && el.dataset.sig === sig) return;
+  const garde = old && old.dataset.dirty ? old.value : null; el.dataset.sig = sig;
+  const lit = bmLit || A.en_cours, max = Math.max(1, ...D.L.map(x => x.t)), md = ['🥇', '🥈', '🥉'], n = BM_DEFIS.length, cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Magasin de Guérande</h2>
+    <button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button></div>
+    ${A.maj ? `<div class="muted" style="font-size:.76rem">Ventes de ${esc(D.mn)} · lues dans Focus le ${esc(frDT(A.maj))}. Focus se met à jour la nuit : les ventes du jour n’y sont pas encore.</div>` : ''}
+    ${A.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}${D.L.length ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : ''}`;
+  if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Première lecture des ventes en cours, cela prend moins d’une minute en général.' : 'Pas encore de ventes : clique sur « Actualiser les ventes ».'}</div>`; return; }
+  const carte = (t, q, v) => `<div class="bmtro"><div class="muted" style="font-size:.7rem">${t}</div><div style="font-weight:800">${esc(q)}</div><div class="muted" style="font-size:.76rem">${esc(v)}</div></div>`;
+  const pct = Math.min(100, (D.tot.t - (D.palier - 10)) * 10);
+  el.innerHTML = head + `
+    <div class="bmscore"><div><b>${D.tot.t}</b><span>montres + AirPods</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div><div><b>${Math.round(D.tot.ca).toLocaleString('fr-FR')} €</b><span>de chiffre d’affaires</span></div></div>
+    ${D.courant ? `<div style="margin:4px 0 14px"><div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:4px"><span>🏔️ Palier de l’équipe : <b>${D.palier}</b></span><span>plus que <b>${D.palier - D.tot.t}</b></span></div><div class="bmjauge"><i style="width:${pct}%"></i></div></div>` : ''}
+    <div class="grp">🏁 La course de l’équipe</div>
+    <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${x.t ? md[x.r - 1] || '' : ''} ${esc(x.n)}</span><div class="bmpiste"><i data-w="${x.t / max * 100}" style="background:${cols[i % cols.length]}"></i></div><b>${x.t}</b><span class="muted bmdet">⌚ ${x.w} · 🎧 ${x.a} · 📱 ${x.i}</span></div>`).join('')}</div>
+    <div class="grp" style="margin-top:14px">🏆 Les trophées</div>
+    <div class="bmtros">${[D.montres && carte('⌚ Le plus de montres', bmListe(D.montres.q), D.montres.v + ' Apple Watch'), D.pods && carte('🎧 Le plus d’AirPods', bmListe(D.pods.q), D.pods.v + ' AirPods'),
+      D.ratio && carte('🎯 Le meilleur ratio', D.ratio.n, `${D.ratio.t} pour ${D.ratio.i} iPhone`), D.sem && carte('🔥 Les 7 derniers jours', bmListe(D.sem.q), bmNb(D.sem.v, 'vente'))].filter(Boolean).join('')}</div>
+    <div class="grp" style="margin-top:14px">🎡 La roue des défis</div>
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div class="bmroue"><span class="bmfl">▼</span><div id="bmroue" style="background:conic-gradient(${BM_DEFIS.map((f, i) => `${cols[i]} ${i * 360 / n}deg ${(i + 1) * 360 / n}deg`).join(',')})">${BM_DEFIS.map((f, i) => `<span style="transform:rotate(${(i + .5) * 360 / n}deg) translateY(-48px)">${f[0]}</span>`).join('')}</div></div>
+      <div style="flex:1;min-width:200px"><div id="bmdefi"></div><button class="btn" style="margin-top:8px" onclick="bmRoue()"><i class="mdi mdi-ferris-wheel"></i>Lancer la roue</button></div></div>
+    <div class="grp" style="margin-top:16px">💬 Le message pour Teams</div>
+    <div class="muted" style="font-size:.76rem;margin-bottom:6px">Le style change tout seul chaque jour. Tu peux aussi en choisir un ou tirer au sort.</div>
+    <div class="filters" id="bmstyles"></div>
+    <div id="bmopts" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px"></div>
+    <textarea id="bmtxt" aria-label="Texte du brief magasin" oninput="this.dataset.dirty=1;bmApercu()" style="width:100%;box-sizing:border-box;min-height:320px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;display:flex"><button class="btn" onclick="bmCopier(this)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button><button class="btn alt" onclick="bmAutre()"><i class="mdi mdi-dice-multiple-outline"></i>Un autre message</button></div>
+    <details style="margin-top:12px"><summary class="muted" style="cursor:pointer;font-size:.84rem">Aperçu dans Teams</summary><div id="bmapercu" style="margin-top:8px;padding:12px;border-radius:12px;background:#fff;color:#242424;overflow-x:auto;font-size:.88rem"></div></details>`;
+  bmBoutons(); bmDefiTxt();
+  const t = document.getElementById('bmtxt');
+  if (garde != null){ t.value = garde; t.dataset.dirty = 1; bmApercu(); } else bmEcrire();
+  requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.bmpiste i').forEach(i => i.style.width = i.dataset.w + '%')));
+}
+/* ===== Brief Région : fichier de Fabien déposé à la main + nouveau texte à la demande ===== */
+function depotZone(){
+  return `<label id="depot" class="depot" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="event.preventDefault();this.classList.remove('on');depotFichier(event.dataTransfer.files[0])">
+    <input type="file" accept=".xlsx" style="position:absolute;opacity:0;width:1px;height:1px" onchange="depotFichier(this.files[0]);this.value=''"><i class="mdi mdi-microsoft-excel" style="font-size:1.5rem;color:#4ade80"></i>
+    <span id="depotmsg"><b>Glisse ici le fichier Excel de Fabien</b><br><span class="muted">ou touche pour le choisir. Il est seulement lu, jamais modifié.</span></span></label>`;
+}
+async function depotFichier(f){
+  const m = document.getElementById('depotmsg'); if (!f || !m) return;
+  if (!/\.xlsx$/i.test(f.name)){ m.innerHTML = '⚠️ Il faut un fichier Excel (.xlsx)'; return; }
+  if (f.size > 6000000){ m.innerHTML = '⚠️ Fichier trop lourd (6 Mo au maximum)'; return; }
+  m.innerHTML = '⏳ Lecture du fichier…';
+  try {
+    const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = ko; r.readAsDataURL(f); });
+    const r = await api('apple-depot', {nom: f.name, b64});
+    if (!r || !r.ok) throw new Error((r && r.error) || 'Le fichier n’a pas pu être lu');
+    W = await api('work'); const t = document.getElementById('brieftxt'), garde = t && t.dataset.dirty ? t.value : null;
+    briefCard(true); const t2 = document.getElementById('brieftxt'); if (garde != null && t2){ t2.value = garde; t2.dataset.dirty = 1; }
+    document.getElementById('depotmsg').innerHTML = `✅ <b>Tableau à jour : ${r.magasins} magasins</b><br><span class="muted">Clique sur « Nouveau texte » pour un brief avec ces chiffres.</span>`;
+  } catch (e) { m.innerHTML = '⚠️ ' + esc(e.message || 'Erreur'); }
+}
+let rgDernier = -1;
+function rgTexte(){
+  // textes construits sur les vrais chiffres ; Guérande n'est jamais citée, ni un magasin à moins de 5 Apple
+  const A = W.apple_region || {}, M = (A.magasins || []), S = A.sel || {}, N = A.national || {}, P = v => (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %';
+  const nom = m => (m.nom || '').replace(/^G\d+\s+/, ''), C = M.filter(m => !/^G587\b|gu[ée]rande/i.test(m.nom || '') && (m.apple || 0) >= 5 && m.tx != null), par = k => [...C].sort((a, b) => (b[k] || 0) - (a[k] || 0));
+  if (!C.length || S.tx == null) return null;
+  const av = {}; (A.precedent || []).forEach(m => av[m.nom] = m);
+  const prog = C.filter(m => av[m.nom] && av[m.nom].tx != null && m.tx - av[m.nom].tx >= .01).map(m => ({m, d: m.tx - av[m.nom].tx, p: av[m.nom].tx})).sort((a, b) => b.d - a.d);
+  const T = par('tx'), mon = par('montres'), tw = par('tw'), fs = par('fsm'), lib = A.lib_fsm || 'FSM', x = (m, t) => `• ${nom(m)} : ${t}`, ang = [];
+  if (prog.length) ang.push({t: '📈 Ça bouge dans la région !', i: 'Cette fois, on regarde ceux qui ont le plus progressé depuis le dernier point.', h: '📈 Les belles progressions', l: prog.slice(0, 4).map(o => x(o.m, `de ${P(o.p)} à ${P(o.m.tx)}`)), d: 'chaque magasin vise un point de plus que son dernier résultat', f: 'La suite s’écrit dans chaque magasin !'});
+  if ((mon[0].montres || 0) > 0) ang.push({t: '⌚ Et si on parlait montres ?', i: 'L’Apple Watch est au cœur de ce point.', h: '⌚ Ceux qui en ont vendu le plus', l: mon.filter(m => m.montres > 0).slice(0, 4).map(m => x(m, `${m.montres} Apple Watch`)), d: 'une montre au poignet du client avant la fin de chaque vente iPhone', f: 'C’est le moment d’être à l’heure !'});
+  if ((tw[0].tw || 0) > 0) ang.push({t: '🎧 Montez le son !', i: 'Aujourd’hui, on tend l’oreille du côté des AirPods.', h: '🎧 Les magasins qui donnent le rythme', l: tw.filter(m => m.tw > 0).slice(0, 4).map(m => x(m, `${m.tw} AirPods`)), d: 'une écoute de 30 secondes proposée à chaque client iPhone', f: 'On garde le rythme toute la semaine !'});
+  { const k = T.findIndex((m, i) => i + 1 < T.length && m.tx - T[i + 1].tx < .03); if (k >= 0) ang.push({t: '🏁 Le classement est serré !', i: `Entre ${nom(T[k])} et ${nom(T[k + 1])}, tout peut encore changer.`, h: '🏁 À suivre de près', l: T.slice(k, k + 3).map(m => x(m, `${P(m.tx)} de TW + montres`)), d: 'gagner une place au classement d’ici le prochain point', f: 'Rendez-vous au prochain classement !'}); }
+  if (fs[0].fsm) ang.push({t: `💳 Le coup de pouce ${lib}`, i: 'Un paiement qui passe mieux, c’est souvent un accessoire en plus.', h: `💳 Les meilleurs taux ${lib}`, l: fs.filter(m => m.fsm > 0).slice(0, 4).map(m => x(m, P(m.fsm))), d: `parler ${lib} à chaque vente iPhone, avant d’annoncer le prix total`, f: 'Une question simple, et la vente change !'});
+  ang.push({t: '🍏 Le point Apple de la région', i: 'Voici ce que racontent nos chiffres.', h: '👏 Les meilleurs taux du moment', l: T.slice(0, 4).map(m => x(m, `${P(m.tx)} (${m.apple} Apple)`)), d: 'une montre ou des AirPods présentés à chaque vente iPhone', f: 'On continue ensemble !'});
+  let k; do { k = Math.floor(Math.random() * ang.length); } while (ang.length > 1 && ang[k].t === rgDernier); const a = ang[k]; rgDernier = a.t;
+  const e = N.tx != null ? S.tx - N.tx : null, J = joursOuvres(), o = bmOffres();
+  return [a.t, '', a.i, '', '📊 Nos résultats', `• TW + montres : ${P(S.tx)}${N.tx != null ? ` (national ${P(N.tx)}${e >= .005 ? ', on est au-dessus' : ''})` : ''}`,
+    `• ${Math.round(S.apple || 0)} Apple vendus, ${Math.round(S.tw || 0)} AirPods et ${Math.round(S.montres || 0)} Apple Watch`, ...(A.rang ? [`• ${A.rang}${A.rang === 1 ? 're' : 'e'} région sur ${A.nb_regions}`] : []), ...(S.fsm != null ? [`• ${lib} : ${P(S.fsm)}`] : []),
+    '', a.h, ...a.l, '', '[TABLEAU]', ...(o.length ? ['', '🎁 Offres Apple en cours', ...o] : []), '', `🎯 Le défi : ${a.d}. Il reste ${J.rest} jour${J.rest > 1 ? 's' : ''} ce mois-ci.`, '', a.f].join('\n');
+}
+async function rgNouveau(btn){
+  const t = document.getElementById('brieftxt'), b = (W.briefs || [])[0];
+  const n = rgTexte(); if (!n){ alert('Il faut d’abord le tableau des magasins : dépose le fichier Excel de Fabien.'); return; }
+  if (t && !t.dataset.auto && !(b && b.envoye) && !confirm('Remplacer le texte actuel par un nouveau ? (rien n’est enregistré tant que tu ne cliques pas sur « Enregistrer »)')) return;
+  if (!t || (b && b.envoye)){   // rien à modifier, ou brief déjà envoyé : on ouvre un nouveau brouillon
+    btn.disabled = true; await api('brief-save', {texte: n, nouveau: true}); W = await api('work'); briefCard(true);
+    const z = document.getElementById('brieftxt'); if (z) z.dataset.auto = 1; return;
+  }
+  t.value = n; t.dataset.dirty = 1; t.dataset.auto = 1;
 }
 function joursOuvres(ref){
   // jours d'ouverture du magasin (mardi → samedi : fermé le dimanche et le lundi, et les jours fériés) : total et restants (aujourd'hui compris)
@@ -1710,7 +1967,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); waCard(); avisCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); teamsCard(); lancementCard(); capCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard();
   pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }

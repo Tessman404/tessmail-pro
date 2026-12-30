@@ -140,7 +140,7 @@ def make_handler(ctx):
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return {}
-            if n <= 0 or n > 1500000:
+            if n <= 0 or n > (9000000 if urlparse(self.path).path.rstrip("/") == "/api/apple-depot" else 1500000):
                 return {}
             try:
                 return json.loads(self.rfile.read(n) or b"{}")
@@ -246,7 +246,13 @@ def make_handler(ctx):
                 if p == "/api/brief-send":
                     return self._send(200, ctx["brief_send"](str(b.get("texte", ""))))
                 if p == "/api/brief-save":
-                    return self._send(200, ctx["brief_save"](str(b.get("texte", ""))))
+                    return self._send(200, ctx["brief_save"](str(b.get("texte", "")), bool(b.get("nouveau"))))
+                if p == "/api/apple-depot":
+                    return self._send(200, ctx["apple_depot"](str(b.get("nom") or ""), str(b.get("b64") or "")))
+                if p == "/api/apple-mag":
+                    return self._send(200, ctx["apple_mag"](bool(b.get("auto"))))
+                if p == "/api/brief-mag-save":
+                    return self._send(200, ctx["brief_mag_save"](str(b.get("texte", "")), str(b.get("style") or "")))
                 if p == "/api/focus-refresh":
                     return self._send(200, ctx["focus_refresh"]())
                 if p == "/api/vg-refresh":
