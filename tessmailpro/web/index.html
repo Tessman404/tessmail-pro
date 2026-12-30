@@ -176,6 +176,8 @@ input,select,textarea{font-size:16px!important}
 .bmscore .bmpdm{flex:1 1 90px;padding:9px 12px;border-radius:12px;font:inherit;color:inherit;text-align:left;cursor:pointer;background:#4ade8018;border:1px solid #4ade8077}
 .bmmarques{padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);margin-bottom:12px}.bmmarque{display:grid;grid-template-columns:82px 1fr 56px 74px;gap:8px;align-items:center;font-size:.86rem;padding:4px 0}.bmmarque b,.bmmarque .muted{text-align:right;white-space:nowrap}.bmmarque .muted{font-size:.76rem}
 .briefsw{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;padding:5px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.briefsw button{font:inherit;font-size:.92rem;color:var(--mut);background:none;border:0;border-radius:10px;padding:10px 4px;cursor:pointer}.briefsw button.on{background:linear-gradient(135deg,#7c3aed,#a21caf);color:#fff;font-weight:700}
+.rgsit{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:8px;margin-bottom:14px}.rgsi{padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.rgst{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.88rem;margin-bottom:5px}.rgst span{font-size:.76rem;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.rgsl{display:grid;grid-template-columns:92px 1fr 52px;gap:8px;align-items:center;font-size:.8rem;padding:2px 0}.rgsl .bmpiste{height:11px}.rgsl>b{text-align:right;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -886,6 +888,18 @@ function rgDonnees(b){
   return {A, L, V, noms, S: A.sel, N: A.national};
 }
 const rgVendeurNom = n => { const p = String(n || '').trim().split(/\s+/), f = p.pop() || ''; return f.charAt(0) + f.slice(1).toLowerCase() + ' ' + p.join(' '); };
+function rgIndic(A){
+  // région, Grand Ouest et national sur les mêmes dates
+  const S = A.sel, N = A.national, G = A.grand_ouest, R = A.rangs || {}, q = (o, k) => o && o.apple ? (o[k] || 0) / o.apple : null; if (!S || !N || S.tx == null) return [];
+  return [['tx', '🎯', 'Taux AirPods + montres', o => o && o.tx], ['montres', '⌚', 'Taux Apple Watch', o => q(o, 'montres')], ['tw', '🎧', 'Taux AirPods', o => q(o, 'tw')], ['pdm', '🍏', 'Part d’Apple', o => o && o.pdm], ['fsm', '💳', 'Taux FSM', o => o && o.fsm]]
+    .map(([k, e, n, f]) => ({k, e, n, s: f(S), g: f(G), f: f(N), r: R[k] || (k === 'tx' ? A.rang : null)})).filter(x => x.s != null && x.f != null);
+}
+const rgEcart = d => { const v = Math.round(d * 1000) / 10; return v === 0 ? 'au niveau du national' : `${v > 0 ? '+' : '−'}${Math.abs(v).toLocaleString('fr-FR')} point${Math.abs(v) >= 2 ? 's' : ''}`; };
+function rgSitue(A){
+  const I = rgIndic(A); if (!I.length) return '';
+  return `<div class="grp">Où on se situe face au national</div><div class="rgsit">${I.map(x => { const m = Math.max(x.s, x.f, x.g || 0, .001), d = Math.round((x.s - x.f) * 1000), c = d > 0 ? '#4ade80' : d < 0 ? '#f87171' : '#a8a3c0', l = (n, v, col, b) => v == null ? '' : `<div class="rgsl"><span class="${b ? '' : 'muted'}">${b ? '<b>' + n + '</b>' : n}</span><div class="bmpiste"><i style="width:${v / m * 100}%;background:${col}"></i></div><b>${rgPct(v)}</b></div>`;
+    return `<div class="rgsi"><div class="rgst"><b>${x.e} ${x.n}</b><span style="color:${c};background:${c}1c">${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${rgEcart(x.s - x.f)}</span></div>${l('Notre région', x.s, c, 1)}${l('National', x.f, '#8b86a5')}${l('Grand Ouest', x.g, '#5f5a78')}${x.r ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.r}${x.r === 1 ? 're' : 'e'} région sur ${A.nb_regions}</div>` : ''}</div>`; }).join('')}</div>`;
+}
 function rgPoints(b, D){
   // cartes « en un coup d'œil » : chaque carte ouvre le détail
   const L = D.L.filter(m => (m.apple || 0) >= 5), carte = (ic, t, q, v, c, act) => `<button type="button" class="rgcarte" style="border-color:${c}77;background:${c}18" onclick="${act}"><span class="muted">${ic} ${t}</span><b>${esc(q)}</b><span style="color:${c};font-weight:700">${esc(v)}</span></button>`;
@@ -906,7 +920,7 @@ function rgPoints(b, D){
   const lien = t => esc(t).replace(/https:\/\/[^\s<&]+[^\s<&.,;)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd" onclick="event.stopPropagation()">${u.length > 40 ? u.slice(0, 38) + '…' : u}</a>`);
   const P = ((b || {}).points_cles || []).map((x, i) => ({x, i, y: type(x), vu: (b.points_vus || []).includes(i)})), nv = P.filter(p => p.y[0] === 'verif').length, vus = P.filter(p => p.vu).length;
   const Q = P.filter(p => rgFiltre === 'tous' || (rgFiltre === 'verif' ? p.y[0] === 'verif' : !p.vu)).sort((p, q) => p.vu - q.vu || (q.y[0] === 'verif') - (p.y[0] === 'verif') || p.i - q.i);
-  return `${C.length ? `<div class="grp">En un coup d’œil</div><div class="rgcartes">${C.join('')}</div><div class="muted" style="font-size:.74rem;margin:5px 0 12px">Touche une carte pour voir le détail.</div>` : ''}
+  return rgSitue(D.A) + `${C.length ? `<div class="grp">En un coup d’œil</div><div class="rgcartes">${C.join('')}</div><div class="muted" style="font-size:.74rem;margin:5px 0 12px">Touche une carte pour voir le détail.</div>` : ''}
     ${P.length ? `<div class="grp">Points de la semaine</div>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="bmpiste" style="flex:1;height:10px"><i style="width:${vus / P.length * 100}%;background:#4ade80"></i></div><b style="font-size:.82rem">${vus} / ${P.length} vus</b></div>
       <div class="filters">${[['tous', 'Tous'], ['reste', 'À voir (' + (P.length - vus) + ')'], ['verif', '⚠️ À vérifier (' + nv + ')']].map(([k, n]) => `<button type="button" class="f ${rgFiltre === k ? 'on' : ''}" onclick="rgFiltre='${k}';rgRefait()">${n}</button>`).join('')}</div>
@@ -1126,7 +1140,7 @@ function rgOffres(){
   return [];
 }
 // [clé, libellé, coché au départ, proposé aussi avec le brief du lundi]
-const RG_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '🎯 Taux de la région', 1], ['ventes', '📈 Ventes de la région', 1], ['rang', '🗺️ Place parmi les régions', 0], ['pdm', '🍏 Part d’Apple', 0], ['fsm', '💳 Taux FSM', 0], ['jours', '⏳ Jours restants', 1],
+const RG_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '🎯 Taux de la région', 1], ['ventes', '📈 Ventes de la région', 1], ['compar', '🇫🇷 Comparaison avec le national', 0, 1], ['rang', '🗺️ Place parmi les régions', 0], ['pdm', '🍏 Part d’Apple', 0], ['fsm', '💳 Taux FSM', 0], ['jours', '⏳ Jours restants', 1],
   ['topmag', '🏬 Meilleurs magasins', 1, 1], ['prog', '🚀 Plus fortes progressions', 0, 1], ['topw', '⌚ Magasins : plus de montres', 0, 1], ['topa', '🎧 Magasins : plus d’AirPods', 0, 1], ['topvend', '👥 Meilleurs vendeurs (taux)', 1, 1], ['topacc', '🏆 Vendeurs : plus d’accessoires', 0, 1],
   ['tableau', '📋 Tableau des magasins', 1], ['offres', '🏷️ Offres Apple', 1], ['defi', '💪 Défi', 0, 1], ['question', '💬 Question à l’équipe', 0, 1], ['fin', '✨ Phrase de fin', 1], ['guer', '📍 Citer Guérande', 0, 1]];
 let rgGraine = 0, rgSauve = Promise.resolve();
@@ -1150,6 +1164,7 @@ function rgBlocs(o){
       c.pdm && S.pdm != null && `🍏 Part d’Apple : ${rgPct(S.pdm)} des téléphones neufs`, c.fsm && S.fsm != null && `💳 ${A.lib_fsm || 'FSM'} : ${rgPct(S.fsm)}${N && N.fsm != null ? ` (national : ${rgPct(N.fsm)})` : ''}`, c.jours && courant && `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci`].filter(Boolean);
     if (l.length) B.region = l.join('\n'); }
   else if (c.jours && courant) B.region = `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci`;
+  if (c.compar){ const I = rgIndic(A); if (I.length) B.compar = ['🇫🇷 Où on se situe face au national', ...I.map(x => `${x.e} ${x.n} : ${rgPct(x.s)} (national : ${rgPct(x.f)}, ${rgEcart(x.s - x.f)})`)].join('\n'); }
   bloc('topmag', `🏬 Nos ${o.nm} meilleurs magasins`, top(M, m => [m.tx || 0, m.t], o.nm, mG, m => `${m.court} : ${rgPct(m.tx)} (${rgS(m.t, 'accessoire')})`));
   bloc('prog', `🚀 Les plus belles progressions${A.source === 'focus' ? ' en 7 jours' : ''}`, top(M.filter(m => m.evo != null && m.evo >= .001), m => [m.evo], 3, mG, m => `${m.court} : +${(m.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points, maintenant à ${rgPct(m.tx)}`));
   bloc('topw', '⌚ Le plus d’Apple Watch', top(M, m => [m.montres || 0], 3, mG, m => `${m.court} : ${rgNb(m.montres)}`));
@@ -1165,9 +1180,9 @@ function rgBlocs(o){
 }
 function rgCompose(){
   const o = rgOpt(), B = rgBlocs(o);
-  if (o.mode === 'carte') return ['accueil', 'region', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'topacc', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n');
+  if (o.mode === 'carte') return ['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'topacc', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n');
   // brief du lundi : les éléments cochés sont ajoutés juste avant la phrase de fin
-  const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['topmag', 'prog', 'topw', 'topa', 'topvend', 'topacc', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
+  const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'topacc', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
   return [...P, ...plus, ...(der ? [der] : [])].join('\n\n');
 }
 function rgLibre(){ const t = document.getElementById('brieftxt'); return !t || !(t.dataset.dirty || t.dataset.garde) || confirm('Refaire le texte avec les cases cochées ? Tes modifications à la main seront perdues.'); }

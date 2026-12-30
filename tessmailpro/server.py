@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.49.1"
+VERSION = "0.50.0"
 
 
 def _options():
@@ -1665,7 +1665,10 @@ def region_tableau(debut, fin, mags):
     if len(L) < 3:
         raise RuntimeError("Focus : tableau de la région incomplet")
     L.sort(key=lambda m: -(m["tx"] or 0))
-    regions = sorted((o["tx"], c) for c, o in N.items() if re.fullmatch(r"[A-Z]{3}", c) and c not in ("GNE", "GSE", "GSO", "IDF") and o["tx"] is not None and o["apple"] >= 50)[::-1]
+    regions = {c: o for c, o in N.items() if re.fullmatch(r"[A-Z]{3}", c) and c not in ("GNE", "GSE", "GSO", "IDF") and o["tx"] is not None and o["apple"] >= 50}
+    # place de la région parmi toutes les régions, pour chaque indicateur (à égalité : même place)
+    ind = {"tx": lambda o: o["tx"], "montres": lambda o: o["montres"] / o["apple"], "tw": lambda o: o["tw"] / o["apple"], "pdm": lambda o: o["pdm"] or 0, "fsm": lambda o: o["fsm"] or 0}
+    rangs = {k: 1 + sum(1 for o in regions.values() if f(o) > f(regions[REGION_NOEUD])) for k, f in ind.items()} if REGION_NOEUD in regions else {}
     avant = []
     j7 = (min(dt.date.fromisoformat(fin), dt.date.today()) - dt.timedelta(days=7)).isoformat()
     if j7 >= debut:
@@ -1675,7 +1678,7 @@ def region_tableau(debut, fin, mags):
         except Exception as e:
             log("Brief région, il y a 7 jours :", e)
     return {"magasins": L, "sel": N[REGION_NOEUD], "national": N["OS"], "grand_ouest": N.get("GO"), "lib_fsm": "FSM", "nb_regions": len(regions),
-            "rang": next((i + 1 for i, r in enumerate(regions) if r[1] == REGION_NOEUD), None), "precedent": avant, "depuis": j7 if avant else "",
+            "rang": rangs.get("tx"), "rangs": rangs, "precedent": avant, "depuis": j7 if avant else "",
             "source": "focus", "fichier": "Focus", "debut": debut, "fin": fin, "maj": now_s(), "essai": now_s(), "error": ""}
 
 
@@ -2801,7 +2804,7 @@ def tool_call(name, args):
         P = {m["nom"]: m for m in A.get("precedent") or []}
         col = ("nom", "apple", "tw", "montres", "tx", "fsm", "pdm", "ca")
         return {"source": A.get("fichier"), "maj": A.get("maj"), "erreur": (d.get("region_vendeurs") or {}).get("error"), "debut": A.get("debut"), "fin": A.get("fin"), "comparaison_au": A.get("depuis"),
-                "region_SEL": A.get("sel"), "national": A.get("national"), "grand_ouest": A.get("grand_ouest"), "rang": A.get("rang"), "nb_regions": A.get("nb_regions"),
+                "region_SEL": A.get("sel"), "national": A.get("national"), "grand_ouest": A.get("grand_ouest"), "rang": A.get("rang"), "rangs": A.get("rangs"), "nb_regions": A.get("nb_regions"),
                 "magasins": [dict({k: m.get(k) for k in col}, avant={k: P[m["nom"]].get(k) for k in ("apple", "tw", "montres", "tx")} if m["nom"] in P else None) for m in A.get("magasins") or []],
                 "liste_region": (d.get("region_sel") or {}).get("magasins"), "conseillers": len(V)}
     if name == "lire_capture" and args.get("fichier") == "region":   # contrôle : liste des magasins et nombre de conseillers lus
