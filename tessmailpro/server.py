@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.57.1"
+VERSION = "0.57.2"
 
 
 def _options():
@@ -3075,6 +3075,8 @@ def tool_call(name, args):
         if args.get("partie") == "test":
             threading.Thread(target=relances_test, args=([x["nom"] for x in P["apercu"]],), daemon=True).start()
             return {"ok": True, "message": "Test lancé"}
+        if str(args.get("partie") or "").startswith("decocher:"):   # coche « Client relancé » mise par erreur
+            return commande_relance(args["partie"][9:].strip(), False)
         P["test"] = RELANCES_TEST
         return P
     if name == "lire_capture" and args.get("fichier") == "commandes":   # suivi des commandes fibre (partie « actualiser » : relit Focus)

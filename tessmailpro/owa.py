@@ -747,7 +747,7 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
     prenom, nom = (email.split("@")[0].split(".") + [""])[:2]
     # 1) conversation privée déjà dans la liste (« Ludovic NOURRY ») : la plus fiable
     opened = False
-    for it in tp.locator("[role=treeitem][aria-level='2']").all()[:80]:
+    for it in [] if titre else tp.locator("[role=treeitem][aria-level='2']").all()[:80]:   # envoi automatique : toujours le lien direct (la liste n'ouvrait pas toujours la conversation)
         try:
             t = (it.inner_text(timeout=1000) or "").lower()
         except Exception:
