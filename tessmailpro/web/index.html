@@ -753,16 +753,21 @@ function waCard(){
     ((A.chats || []).length ? A.chats.map(c => `<div class="mail"><div class="av" style="background:#25d366"><i class="mdi mdi-whatsapp" style="font-size:1.1rem"></i></div><div class="body"><div class="l1"><span class="who">${esc(c.nom)} <span class="tag" style="background:#25d36633;color:#4ade80">${c.non_lus}</span></span><span class="tm">${esc(c.heure)}</span></div><div class="pre">${esc(c.apercu)}</div></div></div>`).join('') : `<div class="muted" style="margin-top:8px">Aucun message non lu${A.total ? ' (' + A.total + ' discussions vues)' : ''}.</div>`) +
     `<button class="btn alt" style="margin-top:10px" onclick="waLink(this)"><i class="mdi mdi-link-variant"></i>Vérifier la liaison</button><div id="waqr" style="margin-top:8px"></div>`;
 }
-function briefParts(texte){
-  // le repère [TABLEAU] devient le tableau des magasins (HTML pour Teams, lignes pour le texte simple)
-  const b = (W.briefs || [])[0] || {}, A0 = (W.apple_region || {}).magasins || [], M = A0.length ? A0 : (b.magasins || []);
+function rgTable(M){
   const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
   const nom = m => (m.nom || '').replace(/^G\d+\s+/, '');
-  const R = M.map((m, i) => ({m, r: i + 1}));
+  // Guérande (son magasin) garde son numéro, sans médaille
+  const R = M.map((m, i) => ({m, r: (['🥇', '🥈', '🥉'][i] && rgCode(m.nom) !== 'G587' && m.tx ? ['🥇', '🥈', '🥉'][i] : i + 1)}));
   const td = 'style="border:1px solid #999;padding:5px 10px"';
   const table = M.length ? `<table style="border-collapse:collapse"><tr>${['#', 'Magasin', 'Apple', 'AirPods', 'Montres', 'TW + montres', (W.apple_region || {}).lib_fsm || 'FSM'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     R.map(({m, r}) => `<tr><td ${td}>${r}</td><td ${td}>${esc(nom(m))}</td><td ${td}>${N(m.apple)}</td><td ${td}>${N(m.tw)}</td><td ${td}>${N(m.montres)}</td><td ${td}><b>${P(m.tx)}</b></td><td ${td}>${P(m.fsm)}</td></tr>`).join('') + '</table>' : '';
-  const plainTab = R.map(({m, r}) => `${r}. ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · ${(W.apple_region || {}).lib_fsm || 'FSM'} ${P(m.fsm)})`).join('\n');
+  const plainTab = R.map(({m, r}) => `${typeof r === 'number' ? r + '.' : r} ${nom(m)} : ${P(m.tx)} TW + montres (${N(m.apple)} Apple · ${(W.apple_region || {}).lib_fsm || 'FSM'} ${P(m.fsm)})`).join('\n');
+  return {html: table, plain: plainTab};
+}
+function briefParts(texte){
+  // le repère [TABLEAU] devient le tableau des magasins (HTML pour Teams, lignes pour le texte simple)
+  const b = (W.briefs || [])[0] || {}, A0 = (W.apple_region || {}).magasins || [], M = A0.length ? A0 : (b.magasins || []);
+  const {html: table, plain: plainTab} = rgTable(M);
   const lines = texte.split('\n');
   return {
     html: lines.map(l => l.trim() === '[TABLEAU]' ? `<div style="margin:6px 0 10px">${table}</div>` : l.trim() ? `<p style="margin:0 0 4px;line-height:1.5">${esc(l)}</p>` : '<p style="margin:0;line-height:1">&nbsp;</p>').join(''),
@@ -945,7 +950,8 @@ function rgMagasins(D){
   return err + `${A.source === 'focus' ? bmHeure({maj: A.maj, auto: (W.region_vendeurs || {}).auto}) : `<div class="muted" style="font-size:.76rem">📊 ${esc(A.fichier || 'Excel de Fabien')} · lu le ${esc(dh(A.maj))}</div>`}
     ${S ? `<div class="bmscore"><div><b style="color:${rgCoul(S.tx)}">${rgPct(S.tx)}</b><span>🎯 taux de la région</span></div>${N ? `<div><b>${rgPct(N.tx)}</b><span>national</span></div>` : ''}<div><b>${rgNb((S.tw || 0) + (S.montres || 0))}</b><span>AOC vendus</span></div><div><b>${rgNb(S.montres)}</b><span>⌚ Apple Watch</span></div><div><b>${rgNb(S.tw)}</b><span>🎧 AirPods</span></div><div><b>${rgNb(S.apple)}</b><span>📱 Apple vendus</span></div>${A.rang ? `<div><b>${A.rang}<sup style="font-size:.6em">${A.rang === 1 ? 're' : 'e'}</sup> / ${A.nb_regions}</b><span>rang${A.recalcule ? ' (fichier de Fabien)' : ' de la région'}</span></div>` : ''}</div>` : ''}
     ${note.length ? `<div style="margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;line-height:1.5">🔄 ${note.join('<br>')}</div>` : ''}
-    <div class="grp">${L.length} magasins, classés par taux</div>
+    ${tabCarte('reg')}
+    <div class="grp" style="margin-top:14px">${L.length} magasins, classés par taux</div>
     ${L.map((m, k) => { const o = rgOuvert === m.code, T = o ? vend(m.code) : []; return `<div class="rgmag ${o ? 'on' : ''}" id="rgm-${m.code}"><button type="button" class="bmlane" aria-expanded="${o}" onclick="rgOuvert=${o ? 'null' : `'${m.code}'`};rgRefait()"><span class="bmnom"><span class="muted">${k + 1}.</span> ${esc(m.court)}</span><span class="bmpiste"><i style="width:${(m.tx || 0) / max * 100}%;background:${rgCoul(m.tx)}"></i>${N && N.tx ? `<u style="left:${N.tx / max * 100}%"></u>` : ''}</span><b style="text-align:right;white-space:nowrap">${rgPct(m.tx)}</b>
         <span class="muted bmdet"><b style="color:var(--txt)">${rgNb(m.t) + ' AOC'}</b> (⌚ ${rgNb(m.montres)} · 🎧 ${rgNb(m.tw)}) · ${rgNb(m.apple)} Apple <i class="mdi mdi-chevron-${o ? 'up' : 'down'}"></i></span></button>
       ${o ? `<div class="rgdet"><div class="rgchips">${m.evo != null ? `<span style="color:${m.evo >= 0 ? '#4ade80' : '#f87171'}">${m.evo >= 0 ? '▲ +' : '▼ −'}${Math.abs(m.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points ${A.source === 'focus' ? 'en 7 jours' : 'depuis le fichier précédent'}</span>` : ''}<span>${esc(lib)} ${rgPct(m.fsm)}</span><span>Part d’Apple ${rgPct(m.pdm)}</span><span>${rgNb(m.ca)} € d’accessoires</span></div>
@@ -990,7 +996,7 @@ async function majApple(btn){
 function briefCard(force, garder){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
   const cur = document.getElementById('brieftxt'), sale = cur && cur.dataset.dirty;
-  const sig = JSON.stringify([b, W.apple_region, (W.region_vendeurs || {}).maj, (W.region_vendeurs || {}).error, (W.apple_mag || {}).en_cours, W.region_sel, W.region_options]);
+  const sig = JSON.stringify([b, W.apple_region, (W.region_vendeurs || {}).maj, (W.region_vendeurs || {}).error, (W.apple_mag || {}).en_cours, W.region_sel, W.region_options, Object.values(W.apple_annees || {}).map(x => x.maj)]);
   if (!force && el.dataset.sig === sig) return;
   if (!force && sale && b && el.dataset.cree && b.cree !== el.dataset.cree){
     // tu es en train de modifier : on ne remplace rien, on prévient seulement qu'une nouvelle version existe
@@ -1038,13 +1044,16 @@ function bmMessage(){
   bloc([o.accueil && deb]);
   bloc([o.taux && `📊 Notre taux d’AOC : ${bmPct(T)}`, o.ventes && `📈 ${T.t} AOC vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`,
     o.pdm && D.pdm && `🍏 Part de marché iPhone du magasin : ${D.pdm} des téléphones neufs vendus`, o.jours && D.courant && `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`]);
+  const an = Object.keys(W.apple_annees || {}).sort().reverse()[0];
+  if (o.place) bloc(placeLignes((W.apple_region || {}).place, (/^de /.test(D.mois) ? D.mois.replace(/^de /, 'en ') : D.mois.replace(/^d’/, 'en '))));
+  if (o.placean && an) bloc(placeLignes(W.apple_annees[an].place, 'depuis le début de ' + an));
   if (o.classement && pAcc.length) bloc(['🏆 Nos meilleurs vendeurs, en nombre d’AOC', ...pAcc]);
   if (o.classtaux && pTaux.length) bloc(['🎯 Les meilleurs taux du magasin', ...pTaux]);
   bloc([o.tableau && '[TABLEAU]']); bloc([o.question && quest]); bloc([o.fin && fin]);
   return pommeTxt(B.join('\n\n'), o.logo);
 }
 // éléments à cocher pour composer le message (3e valeur : coché au départ)
-const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['pdm', POMME + ' Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
+const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['place', '🏅 Place du magasin (région et France)', 1], ['placean', '📅 Place du magasin sur l’année', 0], ['pdm', POMME + ' Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
   ['classement', '🏆 Classement : AOC puis taux', 1], ['classtaux', '🎯 Classement : taux seul', 0], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1], ['logo', POMME + ' Logo Apple (sinon pomme verte)', 1]];
 function bmOptions(){ const O = (W.apple_mag || {}).options || {}; return Object.fromEntries(BM_ELEMENTS.map(([k, , def]) => [k, k in O ? !!O[k] : !!def])); }
 let bmSauve = Promise.resolve();
@@ -1056,11 +1065,16 @@ function bmCoche(c){
   const m = document.getElementById('bmoptmsg');
   bmSauve = bmSauve.then(() => api('brief-mag-options', {options: o})).then(r => { m.textContent = r && r.ok ? '✅ Choix enregistrés' : '⚠️ Choix non enregistrés'; }).catch(() => { m.textContent = '⚠️ Choix non enregistrés, vérifie ta connexion'; });
 }
+// médaille (ou rien) pour les 3 premiers, ex æquo compris ; L est déjà classée
+function medailles(L, cle){ let r = 0; return L.map((x, i) => { r = i && cle(L[i - 1]) === cle(x) ? r : i + 1; return ['🥇', '🥈', '🥉'][r - 1] || ''; }); }
+function bmTable(l, tot){
+  const td = 'style="border:1px solid #999;padding:5px 10px"', L = [...l, tot], M = medailles(l.filter(x => !x.autres), x => x.t > 0 ? x.t + '|' + x.i : 'x' + x.n), nom = (x, i) => (x.t > 0 && M[i] && !x.autres && x !== tot ? M[i] + ' ' : '') + x.n;
+  return {html: `<table style="border-collapse:collapse"><tr>${['Conseiller', 'AOC', '🎯 Taux', '⌚ Apple Watch', '🎧 AirPods', '📱 iPhone neufs'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+    L.map((x, i) => { const g = v => x === tot ? `<b>${v}</b>` : v; return `<tr><td ${td}>${g(esc(nom(x, i)))}</td><td ${td}><b>${x.t}</b></td><td ${td}><b>${bmPct(x)}</b></td><td ${td}>${g(x.w)}</td><td ${td}>${g(x.a)}</td><td ${td}>${g(x.i)}</td></tr>`; }).join('') + '</table>',
+    plain: L.map((x, i) => `${nom(x, i)} : ${x.t} AOC (⌚ ${x.w}, 🎧 ${x.a}) · ${bmPct(x)} pour ${x.i} iPhone`).join('\n')};
+}
 function bmParts(texte){
-  const D = bmData(), td = 'style="border:1px solid #999;padding:5px 10px"', L = [...D.L, D.tot], T = texte.split('\n');
-  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', 'AOC', '🎯 Taux', '⌚ Apple Watch', '🎧 AirPods', '📱 iPhone neufs'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
-    L.map(x => { const g = v => x === D.tot ? `<b>${v}</b>` : v; return `<tr><td ${td}>${g(esc(x.n))}</td><td ${td}><b>${x.t}</b></td><td ${td}><b>${bmPct(x)}</b></td><td ${td}>${g(x.w)}</td><td ${td}>${g(x.a)}</td><td ${td}>${g(x.i)}</td></tr>`; }).join('') + '</table>';
-  const simple = L.map(x => `${x.n} : ${x.t} AOC (⌚ ${x.w}, 🎧 ${x.a}) · ${bmPct(x)} pour ${x.i} iPhone`).join('\n');
+  const D = bmData(), T = texte.split('\n'), {html: table, plain: simple} = bmTable(D.L, D.tot);
   return {plain: T.map(l => l.trim() === '[TABLEAU]' ? simple : l).join('\n'),
     html: T.map(l => l.trim() === '[TABLEAU]' ? `<div style="margin:6px 0 10px">${table}</div>` : l.trim() ? `<p style="margin:0 0 4px;line-height:1.5">${esc(l)}</p>` : '<p style="margin:0;line-height:1">&nbsp;</p>').join('')};
 }
@@ -1086,7 +1100,7 @@ function bmHeure(A){
 }
 function briefMagCard(force){
   const el = document.getElementById('briefmag'); if (!el) return;
-  const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmHeure(A), A.options]);
+  const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmHeure(A), A.options, (W.apple_region || {}).maj, Object.values(W.apple_annees || {}).map(x => x.maj)]);
   if (old && !force && el.dataset.sig === sig) return;
   const garde = old && old.dataset.dirty ? old.value : null, lit = bmLit || A.en_cours; el.dataset.sig = sig;
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Magasin</h2>
@@ -1101,6 +1115,8 @@ function briefMagCard(force){
     <div class="grp">Résultats individuels, classés par nombre d’AOC puis par taux</div>
     <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.t) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${x.t} AOC</b><span class="muted bmdet"><b style="color:var(--txt)">🎯 ${bmPct(x)}</b> · ⌚ ${x.w} · 🎧 ${x.a} · ${x.i} iPhone</span></div>`).join('')}</div>
     <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = AOC, les accessoires connectés (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À nombre d’AOC égal, le meilleur taux passe devant.</div>
+    ${placeCarte()}
+    ${tabCarte('mag')}
     <div class="grp" style="margin-top:14px">Ce que je mets dans le message</div>
     <div class="bmopts">${BM_ELEMENTS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${bmOptions()[k] ? 'checked' : ''} onchange="bmCoche(this)"><span>${n}</span></label>`).join('')}</div>
     <div class="muted" id="bmoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
@@ -1743,8 +1759,8 @@ async function ecrireCopie(r){
 /* Teams sur téléphone enlève les tableaux mis en forme : on y copie le message, puis le tableau en image */
 const TELEPHONE = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const COPIES = {
-  mag: {txt: 'bmtxt', parts: t => bmParts(t), titre: () => 'Résultats Apple ' + bmData().mois + ' · Guérande'},
-  reg: {txt: 'brieftxt', parts: t => briefParts(t), titre: () => { const f = (W.apple_region || {}).fin || '', m = MOIS[Number(f.slice(5, 7)) - 1] || ''; return 'Résultats Apple ' + (m ? (/^[aeiouâéèo]/i.test(m) ? 'd’' : 'de ') + m + ' ' : '') + '· magasins de la région'; }}
+  mag: {txt: 'bmtxt', titre: () => 'Résultats Apple ' + bmData().mois + ' · Guérande'},
+  reg: {txt: 'brieftxt', titre: () => { const f = (W.apple_region || {}).fin || '', m = MOIS[Number(f.slice(5, 7)) - 1] || ''; return 'Résultats Apple ' + (m ? (/^[aeiouâéèo]/i.test(m) ? 'd’' : 'de ') + m + ' ' : '') + '· magasins de la région'; }}
 };
 const copieBoutons = k => `<button class="btn" onclick="copieMessage(this,'${k}')"><i class="mdi mdi-content-copy"></i>1. Copier le message</button><button class="btn" onclick="copieTableau(this,'${k}')"><i class="mdi mdi-table"></i>2. Copier le tableau</button>`;
 const copieAide = k => `<div class="muted" style="font-size:.78rem;margin-top:6px">Sur téléphone, Teams enlève les tableaux : colle le message, reviens ici, copie le tableau (en image), puis colle-le dans le même message.</div><div id="copieimg-${k}"></div>`;
@@ -1765,11 +1781,54 @@ function tableauCanvas(html, titre){
     l.forEach((k, j) => { g.font = F(k.b); g.fillStyle = i === 0 ? '#fff' : '#1f1235'; g.textAlign = gauche[j] ? 'left' : 'center'; g.fillText(k.t, gauche[j] ? x + px : x + larg[j] / 2, y + h / 2 + 1); x += larg[j]; }); });
   g.strokeStyle = '#c4b5fd'; g.lineWidth = 2; g.strokeRect(m, ht, tot, L.length * h); return c;
 }
+/* « Tableau à copier » : le mois ou l'année, pour le magasin (mag) et la région (reg) */
+let tabPer = {mag: 'mois', reg: 'mois'};
+function anneeMag(A){
+  // toute l'équipe actuelle, plus ceux qui ont vendu 30 iPhone ou davantage dans l'année ; les passages courts sont regroupés pour que le total reste juste
+  const act = new Set(Object.keys((W.apple_mag || {}).mois || {})), T = Object.entries(A.mag || {}).map(([k, v]) => ({k, ...v})), garde = T.filter(x => act.has(x.k) || x.i >= 30), reste = T.filter(x => !garde.includes(x));
+  const pr = garde.map(x => bmPrenom(x.k)), fin = o => ({...o, t: o.w + o.a, x: o.i ? (o.w + o.a) / o.i : -1});
+  const som = (n, l) => fin(l.reduce((o, x) => ({...o, w: o.w + x.w, a: o.a + x.a, i: o.i + x.i}), {n, w: 0, a: 0, i: 0}));
+  const L = garde.map(x => { const p = bmPrenom(x.k); return fin({...x, n: pr.filter(y => y === p).length > 1 ? p + ' ' + x.k.trim().charAt(0) + '.' : p}); }).sort((x, y) => y.t - x.t || y.x - x.x || x.n.localeCompare(y.n));
+  if (reste.length) L.push({...som('Autres (de passage)', reste), autres: true});
+  return {L, tot: som('Magasin', T)};
+}
+function tabDonnees(k, per){
+  if (per === 'mois' || !(W.apple_annees || {})[per]) return {titre: COPIES[k].titre(), ...(k === 'mag' ? bmTable(bmData().L, bmData().tot) : rgTable((W.apple_region || {}).magasins || []))};
+  const A = W.apple_annees[per], j = new Date(A.maj.slice(0, 10) + 'T12:00'); j.setDate(j.getDate() - 1);   // Focus s'arrête à la veille du relevé
+  const f = bmIso(j) < A.fin ? bmIso(j) : A.fin, au = ` (au ${f.slice(8, 10)}/${f.slice(5, 7)})`;
+  if (k === 'mag'){ const D = anneeMag(A); return {titre: `Résultats Apple ${per} · Guérande${au}`, ...bmTable(D.L, D.tot)}; }
+  return {titre: `Résultats Apple ${per} · magasins de la région${au}`, ...rgTable(A.magasins)};
+}
+// place du magasin dans la région et en France (mois ou année)
+const plOrd = n => n === 1 ? '1er' : rgNb(n) + 'e', plTxt = (P, z) => `${plOrd(P.aoc[z][0])} sur ${rgNb(P.aoc[z][1])} en nombre d’AOC, ${plOrd(P.tx[z][0])} sur ${rgNb(P.tx[z][1])} au taux`;
+function placeLignes(P, titre){ return P && P.tx ? [`🏅 Notre magasin ${titre}`, `🗺️ Région : ${plTxt(P, 'reg')}`, `🇫🇷 France : ${plTxt(P, 'fr')}`] : []; }
+function placeCarte(){
+  const f = (W.apple_region || {}).fin || '', m = MOIS[Number(f.slice(5, 7)) - 1] || '', an = Object.keys(W.apple_annees || {}).sort().reverse();
+  const L = [[m.charAt(0).toUpperCase() + m.slice(1), (W.apple_region || {}).place], ...an.map(a => ['Année ' + a, W.apple_annees[a].place])].filter(x => x[1] && x[1].tx); if (!L.length) return '';
+  const c = ([n, t], g) => `<div><b>${plOrd(n)}</b> <span class="muted">/ ${rgNb(t)}</span><span class="muted" style="display:block;font-size:.72rem">${g}</span></div>`;
+  return `<div class="grp" style="margin-top:14px">🏅 Place du magasin</div>${L.map(([n, P]) => `<div class="rgsi" style="margin-bottom:8px"><div class="rgst"><b>${n}</b></div>${[['🗺️ Région', 'reg'], ['🇫🇷 France', 'fr']].map(([t, z]) => `<div style="display:grid;grid-template-columns:90px 1fr 1fr;gap:8px;align-items:center;margin-top:6px"><span style="font-size:.84rem">${t}</span>${c(P.aoc[z], 'en nombre d’AOC')}${c(P.tx[z], 'au taux')}</div>`).join('')}</div>`).join('')}
+    <div class="muted" style="font-size:.74rem">En France, le taux compare les magasins qui ont vendu au moins 20 iPhone sur la période.</div>`;
+}
+function tabCarte(k){
+  const ans = Object.keys(W.apple_annees || {}).sort().reverse(); if (tabPer[k] !== 'mois' && !ans.includes(tabPer[k])) tabPer[k] = 'mois';
+  const f = ((k === 'mag' ? W.apple_mag : W.apple_region) || {}).fin || '', m = MOIS[Number(f.slice(5, 7)) - 1] || 'mois', D = tabDonnees(k, tabPer[k]), c = tableauCanvas(D.html, D.titre); if (!c) return '';
+  return `<div class="tabcarte" id="tab-${k}"><div class="grp" style="margin-top:14px">📋 Tableau à copier</div>
+    <div class="filters">${[['mois', m.charAt(0).toUpperCase() + m.slice(1)], ...ans.map(a => [a, 'Année ' + a])].map(([v, n]) => `<button type="button" class="f ${tabPer[k] === v ? 'on' : ''}" onclick="tabChoix('${k}','${v}')">${n}</button>`).join('')}</div>
+    <img alt="${esc(D.titre)}" src="${c.toDataURL('image/png')}" style="display:block;width:100%;max-width:760px;border-radius:10px;margin:4px 0 8px">
+    <button class="btn" onclick="tabCopie(this,'${k}')"><i class="mdi mdi-content-copy"></i>Copier ce tableau</button></div>`;
+}
+function tabChoix(k, v){ tabPer[k] = v; const e = document.getElementById('tab-' + k); if (e) e.outerHTML = tabCarte(k); }
+async function tabCopie(btn, k){
+  const D = tabDonnees(k, tabPer[k]);
+  if (!TELEPHONE) return copierTexte(btn, {html: `<p style="margin:0 0 6px"><b>${esc(D.titre)}</b></p>${D.html}`, plain: D.titre + '\n' + D.plain});
+  try { await copieImage(tableauCanvas(D.html, D.titre)); btn.innerHTML = '✅ Copié : colle-le dans Teams'; } catch (e) { btn.innerHTML = '⚠️ Appui long sur l’image pour la copier'; }
+}
+// l'image est donnée sous forme de promesse : l'iPhone l'exige pour accepter la copie
+const copieImage = c => navigator.clipboard.write([new ClipboardItem({'image/png': new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('image')), 'image/png'))})]);
 async function copieTableau(btn, k){
-  const c = tableauCanvas(COPIES[k].parts('[TABLEAU]').html, COPIES[k].titre()), z = document.getElementById('copieimg-' + k); if (!c){ btn.innerHTML = '⚠️ Pas de tableau'; return; }
+  const D = tabDonnees(k, 'mois'), c = tableauCanvas(D.html, D.titre), z = document.getElementById('copieimg-' + k); if (!c){ btn.innerHTML = '⚠️ Pas de tableau'; return; }
   z.innerHTML = `<img alt="Tableau des résultats" src="${c.toDataURL('image/png')}" style="width:100%;border-radius:10px;margin-top:8px"><div class="muted" style="font-size:.75rem;margin-top:4px">Si le collage ne marche pas : appui long sur l’image, puis « Copier ».</div>`;
-  // l'image est donnée sous forme de promesse : l'iPhone l'exige pour accepter la copie
-  try { await navigator.clipboard.write([new ClipboardItem({'image/png': new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('image')), 'image/png'))})]); btn.innerHTML = '✅ Tableau copié'; }
+  try { await copieImage(c); btn.innerHTML = '✅ Tableau copié'; }
   catch (e) { btn.innerHTML = '⚠️ Appui long sur l’image pour la copier'; }
 }
 async function copierTexte(btn, r, msg){

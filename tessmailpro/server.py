@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.52.0"
+VERSION = "0.53.0"
 
 
 def _options():
@@ -1656,6 +1656,20 @@ def region_tableau_lire(rep):
     return N
 
 
+def place_magasin(N, mags, code="G587"):
+    """Place du magasin dans sa région et en France : au taux (tx) et en nombre d'AOC (aoc) → [place, nombre de magasins]. Ex æquo : même place.
+    En France, le taux ne compare que les magasins ayant vendu au moins 20 iPhone (sinon 1 vente fausse tout)."""
+    moi = N.get(code)
+    if not moi or not moi["apple"]:
+        return {}
+    F = {c: o for c, o in N.items() if re.fullmatch(r"[A-Z]\d{3}", c) and o["apple"] > 0}
+    reg, mini = [o for c, o in F.items() if c in mags], min(20, moi["apple"])
+    fr = list(F.values())
+    aoc, tx = lambda o: o["tw"] + o["montres"], lambda o: o["tx"] or 0
+    pl = lambda L, f: [1 + sum(1 for o in L if f(o) > f(moi)), len(L)]
+    return {"tx": {"reg": pl(reg, tx), "fr": pl([o for o in fr if o["apple"] >= mini], tx)}, "aoc": {"reg": pl(reg, aoc), "fr": pl(fr, aoc)}}
+
+
 def region_tableau(debut, fin, mags):
     """Le tableau de Fabien refait depuis Focus, avec l'évolution sur 7 jours (même mois seulement)."""
     N = region_tableau_lire(_ina(region_tableau_corps(debut, fin)))
@@ -1678,7 +1692,7 @@ def region_tableau(debut, fin, mags):
         except Exception as e:
             log("Brief région, il y a 7 jours :", e)
     return {"magasins": L, "sel": N[REGION_NOEUD], "national": N["OS"], "grand_ouest": N.get("GO"), "lib_fsm": "FSM", "nb_regions": len(regions),
-            "rang": rangs.get("tx"), "rangs": rangs, "precedent": avant, "depuis": j7 if avant else "",
+            "rang": rangs.get("tx"), "rangs": rangs, "place": place_magasin(N, mags), "precedent": avant, "depuis": j7 if avant else "",
             "source": "focus", "fichier": "Focus", "debut": debut, "fin": fin, "maj": now_s(), "essai": now_s(), "error": ""}
 
 
@@ -1735,6 +1749,32 @@ def set_point_vu(cree, i, vu):
     return {"ok": False, "error": "Brief remplacé entre-temps"}
 
 
+def refresh_annees(fin):
+    """Résultats Apple depuis le 1er janvier (magasin et magasins de la région). En janvier, l'année précédente est encore relevée ; ensuite elle reste gardée."""
+    t = dt.date.today()
+    for an in sorted({t.year, dt.date.fromisoformat(fin).year} | ({t.year - 1} if t.month == 1 else set())):
+        try:
+            deb, f = "%d-01-01" % an, min(t, dt.date(an, 12, 31)).isoformat()
+            with LOCK:
+                mags = (load().get("region_sel") or {}).get("magasins") or {}
+            mags = mags or region_magasins()
+            L, _ = apple_ventes(deb, f)
+            if not L:   # tout début d'année
+                continue
+            N = region_tableau_lire(_ina(region_tableau_corps(deb, f)))
+            R = [dict(N[c], nom=c + " " + n) for c, n in mags.items() if c in N and N[c]["apple"]]
+            if REGION_NOEUD not in N or len(R) < 3:
+                raise RuntimeError("Focus : tableau de l'année incomplet")
+            A = {"debut": deb, "fin": f, "maj": now_s(), "mag": L, "magasins": sorted(R, key=lambda m: -(m["tx"] or 0)), "sel": N[REGION_NOEUD], "national": N.get("OS"), "place": place_magasin(N, mags)}
+            with LOCK:
+                d = load()
+                d.setdefault("apple_annees", {})[str(an)] = A
+                save(d)
+            log("Résultats Apple %d : %d conseillers, %d magasins" % (an, len(L), len(R)))
+        except Exception as e:
+            log("Résultats Apple %d :" % an, e)
+
+
 def refresh_apple_mag(auto=False):
     t = dt.date.today()
     try:
@@ -1761,6 +1801,7 @@ def refresh_apple_mag(auto=False):
     try:
         A = load().get("apple_mag") or {}
         refresh_region(A.get("debut") or t.replace(day=1).isoformat(), A.get("fin") or t.isoformat(), auto)
+        refresh_annees(A.get("fin") or t.isoformat())
     finally:
         with LOCK:
             d = load()
@@ -2358,7 +2399,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
+    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
                                  if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
@@ -2817,6 +2858,10 @@ def tool_call(name, args):
         t = json.dumps(refresh_apple_mag(), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "apple_annees":
+        with LOCK:
+            d = load()
+        return {"place_mois": (d.get("apple_region") or {}).get("place"), "maj": (d.get("apple_region") or {}).get("maj"), "annees": d.get("apple_annees") or {}}
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
         refresh_bl_collab(force=True)
         with LOCK:
