@@ -804,12 +804,20 @@ async function cmdMaj(auto){
 }
 async function cmdRelance(num, on){
   const c = ((W.commandes || {}).liste || {})[num]; if (!c) return;
-  try { const r = await api('commande-relance', {num, on}); if (!r || !r.ok) throw 0; if (r.relance) c.relance = r.relance; else delete c.relance; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  try { const r = await api('commande-relance', {num, on}); if (!r || !r.ok) throw 0; if (r.relance) c.relance = r.relance; else delete c.relance; W.commandes.coches = r.coches || []; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
   cmdCard();
 }
 async function cmdAuto(on){
   try { const r = await api('relances-actif', {on}); if (!r || !r.ok) throw 0; W.relances.actif = r.actif; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
   cmdCard();
+}
+let cmdHistOuvert = false;
+function cmdHist(N, X){   // historique des coches « Client relancé », avec ce qu'est devenu le questionnaire
+  const H = X.coches || [], L = X.liste || {}; if (!H.length) return '';
+  return `<details ${cmdHistOuvert ? 'open' : ''} ontoggle="cmdHistOuvert=this.open" style="margin-top:12px"><summary style="cursor:pointer;font-size:.88rem;padding:4px 0"><i class="mdi mdi-history"></i> <b>Historique de mes coches</b> <span class="muted">(${H.length})</span></summary>
+    ${H.map((h, i) => { const c = L[h.num] || {}, der = H.findIndex(x => x.num === h.num) === i; return `<div class="cmdl"><div><b>${cmdJ(h.t)}</b> <span class="muted" style="font-size:.76rem">${esc(h.t.slice(11).replace(':', 'h'))}</span></div><b class="qui">${esc(N[h.c] || bmPrenom(h.c))}</b>
+      <div class="det"><button class="num" onclick="cmdCopie(this,'${esc(h.num)}')">${esc(h.num)} <i class="mdi mdi-content-copy"></i></button><div class="tags"><span class="tag" style="background:${h.on ? '#4ade8022;color:#4ade80' : '#a8a3c022;color:#a8a3c0'}">${h.on ? 'Client relancé' : 'Décoché'}</span>${h.on && c.com ? '<span class="tag" style="background:#4ade8022;color:#4ade80">Questionnaire complété depuis</span>' : ''}</div></div>
+      <div class="rel">${der && h.on && c.relance ? `<button class="btn alt" style="padding:4px 9px;font-size:.78rem" onclick="cmdRelance('${esc(h.num)}',false)">Annuler</button>` : ''}</div></div>`; }).join('')}</details>`;
 }
 let cmdApOuvert = false;
 function cmdEnvoi(N){   // envoi automatique du mardi : état, dernier envoi, aperçu des messages
@@ -867,6 +875,7 @@ function cmdCard(){
       <div class="det"><button class="num" title="Copier le numéro" onclick="cmdCopie(this,'${esc(c.num)}')">${esc(c.num)} <i class="mdi mdi-content-copy"></i></button><div class="tags">${tags(c)}</div></div>
       <div class="rel">${incomplet(c) ? `<label style="cursor:pointer;font-size:.8rem;white-space:nowrap"><input type="checkbox" ${c.relance ? 'checked' : ''} onchange="cmdRelance('${esc(c.num)}',this.checked)"> ${c.relance ? 'Relancé le ' + cmdJ(c.relance) : 'Client relancé'}</label>` : ''}</div></div>`).join('') : '<div class="empty">Aucune commande dans cette liste.</div>'}
     <div class="muted" style="font-size:.74rem;margin-top:8px">Clique sur un numéro pour le copier. Focus ne donne pas le nom du client ni la date de son rendez-vous.</div>
+    ${cmdHist(N, X)}
     <div class="grp" style="margin-top:20px">Par conseiller</div>
     <div style="overflow-x:auto"><table class="cmdt"><tr><th>Conseiller</th><th>À relancer</th><th>PREDY ${ml(mc).toLowerCase()}</th><th>PREDY ${an}</th><th>Sans PTO ${an}</th></tr>
       ${eq.map(x => `<tr><td><b>${esc(N[x.n])}</b></td><td><b>${x.reste}</b></td>${cel('predy', x.rd.predy, `${x.D.com || 0}/${x.D.eli || 0}`)}${cel('predy', x.r.predy)}${cel('pto', x.r.pto)}</tr>`).join('')}</table></div>

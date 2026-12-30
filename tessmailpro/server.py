@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.57.2"
+VERSION = "0.58.0"
 
 
 def _options():
@@ -2095,8 +2095,11 @@ def commande_relance(num, on):
             c["relance"] = dt.date.today().isoformat()
         else:
             c.pop("relance", None)
+        H = d["commandes"].setdefault("coches", [])   # historique de tout ce qui est coché ou décoché (le plus récent en premier)
+        H.insert(0, {"t": now_s(), "num": num, "c": c.get("c"), "d": c.get("d"), "on": bool(on)})
+        del H[500:]
         save(d)
-        return {"ok": True, "relance": c.get("relance")}
+        return {"ok": True, "relance": c.get("relance"), "coches": H}
 
 
 def brief_mag_options(opts):
