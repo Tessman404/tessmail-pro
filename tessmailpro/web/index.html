@@ -1021,10 +1021,11 @@ function bmMessage(){
   // message vivant : accueil, bravo, question à l'équipe et fin changent d'un jour à l'autre
   const D = bmData(), J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), T = D.tot;
   const liste = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1], pick = L => L[j % L.length];
-  const top = k => { const m = Math.max(0, ...D.L.map(x => x[k])); return m ? {m, q: liste(D.L.filter(x => x[k] === m).map(x => x.n))} : null; };
+  const X = D.L.filter(x => x.n !== 'Thomas');   // Thomas envoie le message : il reste dans le tableau, mais pas dans les bravos
+  const top = k => { const m = Math.max(0, ...X.map(x => x[k])); return m ? {m, q: liste(X.filter(x => x[k] === m).map(x => x.n))} : null; };
   const deb = D.courant ? pick([`👋 Hello la team ! Petit point Apple ${D.mois} 🍏`, `☀️ Bonjour tout le monde ! On regarde où on en est sur Apple ${D.mois} ? 👀`, `🍏 Salut l’équipe ! C’est l’heure du point Apple ${D.mois} ⏰`,
     `🙌 Coucou la team ! Voici nos ventes Apple ${D.mois} 📲`, `☕ Bonjour à tous ! Un café et le point Apple ${D.mois} 🍏`]) : `👋 Hello la team ! Voici notre bilan Apple ${D.mois} 🍏`;
-  const taux = D.L.filter(x => x.i >= 5 && x.t > 0).slice(0, 3), acc = top('t');   // au moins 5 iPhone pour citer un taux
+  const taux = X.filter(x => x.i >= 5 && x.t > 0).slice(0, 3), acc = top('t');   // au moins 5 iPhone pour citer un taux
   const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
     '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
   const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son accessoire ! Belle journée la team 🧡']);
@@ -1141,23 +1142,23 @@ function rgOffres(){
 }
 // [clé, libellé, coché au départ, proposé aussi avec le brief du lundi]
 const RG_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '🎯 Taux de la région', 1], ['ventes', '📈 Ventes de la région', 1], ['compar', '🇫🇷 Comparaison avec le national', 0, 1], ['rang', '🗺️ Place parmi les régions', 0], ['pdm', '🍏 Part d’Apple', 0], ['fsm', '💳 Taux FSM', 0], ['jours', '⏳ Jours restants', 1],
-  ['topmag', '🏬 Meilleurs magasins', 1, 1], ['prog', '🚀 Plus fortes progressions', 0, 1], ['topw', '⌚ Magasins : plus de montres', 0, 1], ['topa', '🎧 Magasins : plus d’AirPods', 0, 1], ['topvend', '👥 Meilleurs vendeurs (taux)', 1, 1], ['topacc', '🏆 Vendeurs : plus d’accessoires', 0, 1],
-  ['tableau', '📋 Tableau des magasins', 1], ['offres', '🏷️ Offres Apple', 1], ['defi', '💪 Défi', 0, 1], ['question', '💬 Question à l’équipe', 0, 1], ['fin', '✨ Phrase de fin', 1], ['guer', '📍 Citer Guérande', 0, 1]];
+  ['topmag', '🏬 Meilleurs magasins', 1, 1], ['prog', '🚀 Plus fortes progressions', 0, 1], ['topw', '⌚ Magasins : plus de montres', 0, 1], ['topa', '🎧 Magasins : plus d’AirPods', 0, 1], ['topvend', '👥 Meilleurs vendeurs', 1, 1],
+  ['tableau', '📋 Tableau des magasins', 1], ['offres', '🏷️ Offres Apple', 1], ['defi', '💪 Défi', 0, 1], ['question', '💬 Question à l’équipe', 0, 1], ['fin', '✨ Phrase de fin', 1]];
 let rgGraine = 0, rgSauve = Promise.resolve();
 const rgPrepare = b => b ? (b.texte_prepare != null ? b.texte_prepare : b.perso ? '' : b.texte || '') : '';
 function rgOpt(){
   const O = W.region_options || {}, mode = O.mode === 'lundi' && rgPrepare((W.briefs || [])[0]) ? 'lundi' : 'carte', C = O[mode] || {};
-  return {mode, nv: O.nv || 10, nm: O.nm || 3, c: Object.fromEntries(RG_ELEMENTS.filter(e => mode === 'carte' || e[3]).map(([k, , d]) => [k, k in C ? !!C[k] : mode === 'carte' && !!d]))};
+  return {mode, nv: O.nv || 10, nm: O.nm || 3, cv: O.cv === 'acc' ? 'acc' : 'taux', c: Object.fromEntries(RG_ELEMENTS.filter(e => mode === 'carte' || e[3]).map(([k, , d]) => [k, k in C ? !!C[k] : mode === 'carte' && !!d]))};
 }
 function rgBlocs(o){
   const D = rgDonnees((W.briefs || [])[0]), {S, N, A} = D, J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) + rgGraine, pick = L => L[((j % L.length) + L.length) % L.length], c = o.c;
   const fin = A.fin || bmIso(d), courant = fin.slice(0, 7) === bmIso(d).slice(0, 7), mn = MOIS[Number(fin.slice(5, 7)) - 1], mois = (/^[aeiouâéèo]/i.test(mn) ? 'd’' : 'de ') + mn;
   const med = r => ['🥇', '🥈', '🥉'][r - 1] || r + '.', G = 'G587', B = {};
-  // classement : les ex æquo ont la même place ; Guérande n'est citée que si la case est cochée
-  const top = (L, cle, n, estG, ligne) => { const T = L.filter(x => cle(x)[0] > 0).sort((x, y) => { const p = cle(x), q = cle(y); for (let i = 0; i < p.length; i++) if (q[i] !== p[i]) return q[i] - p[i]; return 0; }); const coupe = !c.guer && T.slice(0, n).some(estG), U = (c.guer ? T : T.filter(x => !estG(x))).slice(0, n);
-    let r = 0; const l = U.map((x, i) => { const p = U[i - 1]; r = p && cle(p).join() === cle(x).join() ? r : i + 1; return med(r) + ' ' + ligne(x); }); return {l, hors: coupe ? ' (hors Guérande)' : ''}; };
-  const M = D.L.filter(m => (m.apple || 0) >= 5), mG = m => m.code === G, vG = v => v.mag === G, qui = v => `${rgVendeurNom(v.nom)} (${D.noms[v.mag] || v.mag})`;
-  const bloc = (k, t, r) => { if (c[k] && r.l.length) B[k] = [t + r.hors, ...r.l].join('\n'); };
+  // classement : les ex æquo ont la même place. Guérande (son magasin) et Thomas y figurent à leur vraie place, mais sans médaille : on ne se félicite pas soi-même
+  const top = (L, cle, n, sobre, ligne) => { const T = L.filter(x => cle(x)[0] > 0).sort((x, y) => { const p = cle(x), q = cle(y); for (let i = 0; i < p.length; i++) if (q[i] !== p[i]) return q[i] - p[i]; return 0; }).slice(0, n);
+    let r = 0; return T.map((x, i) => { const p = T[i - 1]; r = p && cle(p).join() === cle(x).join() ? r : i + 1; return (sobre(x) ? r + '.' : med(r)) + ' ' + ligne(x); }); };
+  const M = D.L.filter(m => (m.apple || 0) >= 5), mG = m => m.code === G, vG = v => v.nom === 'TESSON THOMAS', qui = v => `${rgVendeurNom(v.nom)} (${D.noms[v.mag] || v.mag})`;
+  const bloc = (k, t, l) => { if (c[k] && l.length) B[k] = [t, ...l].join('\n'); };
   if (c.accueil) B.accueil = pick([`👋 Hello la Team Apple ! Le point sur nos résultats ${mois} 🍏`, `🍏 Bonjour à tous ! Voici où en est la région sur Apple ${courant ? 'en ' + mn : 'à la fin ' + mois} 👀`, `☀️ Hello tout le monde ! On fait le point Apple ${mois} ensemble ?`, `🙌 Coucou la team ! Nos chiffres Apple ${mois} sont là 📊`, `📣 Bonjour la région ! C’est l’heure du point Apple ${mois} 🍏`]);
   if (S){ const e = N && N.tx != null && S.tx != null ? S.tx - N.tx : null;
     const l = [c.taux && S.tx != null && `🎯 Taux AirPods + montres : ${rgPct(S.tx)}${e != null ? ` (national : ${rgPct(N.tx)}${e >= .0005 ? ', on est au-dessus ✅' : ''})` : ''}`, c.ventes && `📈 ${rgNb(S.apple)} iPhone, 🎧 ${rgNb(S.tw)} AirPods et ⌚ ${rgNb(S.montres)} Apple Watch vendus`, c.rang && A.rang && `🗺️ ${A.rang}${A.rang === 1 ? 're' : 'e'} région sur ${A.nb_regions}`,
@@ -1169,8 +1170,8 @@ function rgBlocs(o){
   bloc('prog', `🚀 Les plus belles progressions${A.source === 'focus' ? ' en 7 jours' : ''}`, top(M.filter(m => m.evo != null && m.evo >= .001), m => [m.evo], 3, mG, m => `${m.court} : +${(m.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points, maintenant à ${rgPct(m.tx)}`));
   bloc('topw', '⌚ Le plus d’Apple Watch', top(M, m => [m.montres || 0], 3, mG, m => `${m.court} : ${rgNb(m.montres)}`));
   bloc('topa', '🎧 Le plus d’AirPods', top(M, m => [m.tw || 0], 3, mG, m => `${m.court} : ${rgNb(m.tw)}`));
-  bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs`, top(D.V.filter(v => v.i >= 5), v => [v.x, v.t], o.nv, vG, v => `${qui(v)} : ${rgPct(v.x)}, ${rgS(v.t, 'accessoire')} pour ${v.i} iPhone`));
-  bloc('topacc', `🏆 Les ${o.nv} vendeurs avec le plus d’accessoires`, top(D.V, v => [v.t, v.x], o.nv, vG, v => `${qui(v)} : ${rgS(v.t, 'accessoire')} (⌚ ${v.w} · 🎧 ${v.a})`));
+  if (o.cv === 'acc') bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, en nombre d’accessoires`, top(D.V, v => [v.t, v.x], o.nv, vG, v => `${qui(v)} : ${rgS(v.t, 'accessoire')} (⌚ ${v.w} · 🎧 ${v.a})`));
+  else bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, au taux`, top(D.V.filter(v => v.i >= 5), v => [v.x, v.t], o.nv, vG, v => `${qui(v)} : ${rgPct(v.x)}, ${rgS(v.t, 'accessoire')} pour ${v.i} iPhone`));
   if (c.tableau && D.L.length) B.tableau = '[TABLEAU]';
   if (c.offres){ const f = rgOffres(); if (f.length) B.offres = f.join('\n'); }
   if (c.defi) B.defi = '💪 Le défi : ' + pick(['une montre ou des AirPods présentés à chaque vente iPhone.', 'une Apple Watch essayée par chaque client iPhone.', 'une écoute de 30 secondes des AirPods proposée à chaque client iPhone.', 'chaque magasin gagne un point de taux d’ici le prochain brief.', 'montrer « Localiser » avec la montre à chaque transfert de données.']);
@@ -1180,9 +1181,9 @@ function rgBlocs(o){
 }
 function rgCompose(){
   const o = rgOpt(), B = rgBlocs(o);
-  if (o.mode === 'carte') return ['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'topacc', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n');
+  if (o.mode === 'carte') return ['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n');
   // brief du lundi : les éléments cochés sont ajoutés juste avant la phrase de fin
-  const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'topacc', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
+  const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
   return [...P, ...plus, ...(der ? [der] : [])].join('\n\n');
 }
 function rgLibre(){ const t = document.getElementById('brieftxt'); return !t || !(t.dataset.dirty || t.dataset.garde) || confirm('Refaire le texte avec les cases cochées ? Tes modifications à la main seront perdues.'); }
@@ -1198,10 +1199,10 @@ function rgGarder(o){
 }
 function rgCoche(c){
   if (!rgLibre()){ c.checked = !c.checked; return; }
-  const o = rgOpt(), O = W.region_options || {}; o.c[c.dataset.k] = c.checked; rgGarder({...O, mode: o.mode, nv: o.nv, nm: o.nm, [o.mode]: o.c}); rgPoser();
+  const o = rgOpt(), O = W.region_options || {}; o.c[c.dataset.k] = c.checked; rgGarder({...O, mode: o.mode, nv: o.nv, nm: o.nm, cv: o.cv, [o.mode]: o.c}); rgPoser();
 }
-function rgCombien(k, e){ const o = rgOpt(); if (!rgLibre()){ e.value = o[k]; return; } rgGarder({...(W.region_options || {}), mode: o.mode, nv: o.nv, nm: o.nm, [k]: +e.value}); rgPoser(); }
-function rgMode(m){ if (!rgLibre()) return; rgGarder({nv: 10, nm: 3, ...(W.region_options || {}), mode: m}); const t = document.getElementById('brieftxt'); if (t){ delete t.dataset.dirty; } window._rgNeuf = true; rgRefait(); }
+function rgCombien(k, e){ const o = rgOpt(); if (!rgLibre()){ e.value = o[k]; return; } rgGarder({...(W.region_options || {}), mode: o.mode, nv: o.nv, nm: o.nm, cv: o.cv, [k]: k === 'cv' ? e.value : +e.value}); rgPoser(); }
+function rgMode(m){ if (!rgLibre()) return; rgGarder({nv: 10, nm: 3, cv: 'taux', ...(W.region_options || {}), mode: m}); const t = document.getElementById('brieftxt'); if (t){ delete t.dataset.dirty; } window._rgNeuf = true; rgRefait(); }
 function rgAutre(){ if (!rgLibre()) return; rgGraine++; rgPoser(); }
 async function rgEnreg(btn){
   const t = document.getElementById('brieftxt'); btn.disabled = true;
@@ -1212,7 +1213,7 @@ function rgMessage(b){
   const nb = (k, L) => `<select aria-label="Combien" onclick="event.stopPropagation()" onchange="rgCombien('${k}',this)">${L.map(n => `<option ${o[k] === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   return `${prep ? `<div class="filters"><button type="button" class="f ${o.mode === 'carte' ? 'on' : ''}" onclick="rgMode('carte')">☑️ Brief à composer</button><button type="button" class="f ${o.mode === 'lundi' ? 'on' : ''}" onclick="rgMode('lundi')">📝 Brief préparé le ${esc(frDT(b.cree).slice(0, 5))}</button></div>` : ''}
     <div class="grp">${o.mode === 'carte' ? 'Ce que je mets dans le message' : 'Ce que j’ajoute au brief préparé'}</div>
-    <div class="bmopts">${RG_ELEMENTS.filter(e => k_in(o.c, e[0])).map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${o.c[k] ? 'checked' : ''} onchange="rgCoche(this)"><span style="flex:1">${n}</span>${k === 'topmag' ? nb('nm', [3, 5]) : k === 'topvend' ? nb('nv', [3, 5, 10]) : ''}</label>`).join('')}</div>
+    <div class="bmopts">${RG_ELEMENTS.filter(e => k_in(o.c, e[0])).map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${o.c[k] ? 'checked' : ''} onchange="rgCoche(this)"><span style="flex:1">${n}</span>${k === 'topmag' ? nb('nm', [3, 5]) : k === 'topvend' ? nb('nv', [3, 5, 10]) + `<select aria-label="Classement des vendeurs" onchange="rgCombien('cv',this)"><option value="taux" ${o.cv === 'taux' ? 'selected' : ''}>au taux</option><option value="acc" ${o.cv === 'acc' ? 'selected' : ''}>aux accessoires</option></select>` : ''}</label>`).join('')}</div>
     <div class="muted" id="rgoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp">Message pour Teams (modifiable)</div>
     ${garde ? `<div id="rggarde" style="padding:8px 11px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;margin-bottom:6px">💾 C’est ton texte enregistré le ${esc(frDT(b.modifie))}. <button class="btn alt" style="padding:4px 9px;font-size:.78rem;margin-left:4px" onclick="rgPoser()">Refaire avec les cases cochées</button></div>` : ''}
