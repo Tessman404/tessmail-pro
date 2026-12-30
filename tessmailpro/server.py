@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.48.0"
+VERSION = "0.49.0"
 
 
 def _options():
@@ -107,18 +107,11 @@ def vapid():
 
 
 def badge_count(d=None):
-    """Nombre affiché sur l'icône : mails importants non lus + Teams non lus + WhatsApp non lus."""
+    """Nombre affiché sur l'icône : WhatsApp non lus (les onglets Mails et Teams ont été retirés)."""
     if d is None:
         with LOCK:
             d = load()
-    n = 0
-    try:
-        n += sum(1 for m in d.get("mails", []) if m.get("non_lu") and not is_vu(d, m) and not work.ignored(m))
-    except Exception:
-        pass
-    n += sum(1 for c in (d.get("teams", {}).get("chats") or []) if c.get("non_lu"))
-    n += sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
-    return n
+    return sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
 
 
 def push(title, body, badge=None, sec="", tag="tesswork"):
@@ -176,12 +169,7 @@ def push_after_refresh():
         d["badge_last"] = n
         save(d)
     if n > last:
-        mails = sum(1 for m in d.get("mails", []) if m.get("non_lu") and not is_vu(d, m) and not work.ignored(m))
-        tm = sum(1 for c in (d.get("teams", {}).get("chats") or []) if c.get("non_lu"))
-        wa = sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
-        parts = [x for x in ("%d mail%s" % (mails, "s" if mails > 1 else "") if mails else "",
-                             "%d Teams" % tm if tm else "", "%d WhatsApp" % wa if wa else "") if x]
-        push("Du nouveau dans MyStore", " · ".join(parts) + " non lus", badge=n, sec="accueil", tag="releve")
+        push("Du nouveau dans MyStore", "%d WhatsApp non lu%s" % (n, "s" if n > 1 else ""), badge=n, sec="wa", tag="releve")
 
 
 def notify(title, msg):
@@ -1338,6 +1326,8 @@ def refresh_apple(force=False):
         A = load().get("apple_region") or {}
     t = dt.datetime.now()
     if not force:
+        if A.get("source") == "focus" and (A.get("maj") or "") > (t - dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M"):
+            return A   # tableau déjà fait depuis Focus : le fichier de Fabien n'est plus nécessaire
         if A.get("depose") and (A.get("maj") or "") > (t - dt.timedelta(days=2)).strftime("%Y-%m-%d %H:%M"):
             return A   # Thomas vient de déposer le fichier lui-même : on n'y touche pas
         # automatique : le lundi après 19 h et le mardi matin, une seule fois par nouveau fichier
@@ -1617,6 +1607,78 @@ def region_appliquer(R, codes):
     return R
 
 
+def region_tableau_corps(debut, fin):
+    """Requête Focus : les colonnes du tableau de Fabien (terminaux, FSM, PDM, iPhone, AirPods, montres, CA accessoires) pour toute la France."""
+    eq = lambda champ, vals: {"SetOperand": {"Elements": [{"Comparison": "=", "Low": v} for v in vals], "FieldName": champ}}
+    body = _apple_corps(debut, fin, "OS")
+    D = body["Analytics"]["Definition"]
+    D["Dimensions"][3] = {"Name": "HIER", "Axis": "Rows", "ReadMode": "Booked", "Hierarchy": {"Name": "HIER_OS", "InitialDrillLevel": 3},
+                          "Attributes": [{"Name": a, "Obtainability": "Always"} for a in ("[HIER].key", "[HIER].description")]}
+    D["DynamicFilter"] = {"Selection": {"Operator": {"Code": "And", "SubSelections": [
+        eq("Account.ID", ["VolReel", "CAReel"]),
+        {"Operator": {"Code": "Or", "SubSelections": [
+            eq("SousKPI_LBH.ID", ["Focus-Accessoires Mobiles-Montre-Apple", "Focus-Accessoires Mobiles-True wireless-Apple", "Focus-2025 PXF-2025 PXF-2025 PXF"]),
+            eq("SousKPI_LBH.Famille", ["Téléphones Neufs", "Terminaux hors Prepaid hors Pro"]), eq("SousKPI_LBH.KPI", ["Accessoires Mobiles"])]}},
+        eq("Version.ID", ["public.Actual"]),
+        {"SetOperand": {"Elements": [{"Comparison": "BETWEEN", "Low": debut, "High": fin}], "FieldName": "Date.DATE"}}]}}}
+    D["ResultSetFeatureRequest"]["SubSetDescription"]["RowTo"] = 60000
+    return body
+
+
+def region_tableau_lire(rep):
+    """{code: {nom, apple, tw, montres, tx, fsm, pdm, ca, terminaux}} pour les magasins, régions, territoires et la France (OS)."""
+    N = {}
+    for row, v in _ina_lignes(rep):
+        m = re.search(r"&\[(.+)\]$", row.get("[HIER].key") or "")
+        k = row.get("SousKPI_LBH.ID") or ""
+        if not m:
+            continue
+        o = N.setdefault(m.group(1), {"nom": (row.get("[HIER].description") or "").strip(), "apple": 0, "tw": 0, "montres": 0, "ca": 0, "terminaux": 0, "neufs": 0, "pxf": 0})
+        vol = v.get("VolReel") or 0
+        if k == "Focus-Accessoires Mobiles-Montre-Apple":
+            o["montres"] += vol
+        elif k == "Focus-Accessoires Mobiles-True wireless-Apple":
+            o["tw"] += vol
+        elif k.startswith(NEUFS):
+            o["neufs"] += vol
+            if k == NEUFS + "Apple":
+                o["apple"] += vol
+        elif "PXF" in k:
+            o["pxf"] += vol
+        elif "-Terminaux hors Prepaid hors Pro-" in k:
+            o["terminaux"] += vol
+        if k.startswith("Focus-Accessoires Mobiles-"):
+            o["ca"] += v.get("CAReel") or 0
+    div = lambda a, b: round(a / b, 4) if b else None
+    for o in N.values():
+        o.update(tx=div(o["tw"] + o["montres"], o["apple"]), fsm=div(o["pxf"], o["terminaux"]), pdm=div(o["apple"], o["neufs"]), ca=round(o["ca"], 2))
+        del o["pxf"], o["neufs"]
+    return N
+
+
+def region_tableau(debut, fin, mags):
+    """Le tableau de Fabien refait depuis Focus, avec l'évolution sur 7 jours (même mois seulement)."""
+    N = region_tableau_lire(_ina(region_tableau_corps(debut, fin)))
+    if REGION_NOEUD not in N or "OS" not in N:
+        raise RuntimeError("Focus : tableau de la région incomplet")
+    L = [dict(N[c], nom=c + " " + n) for c, n in mags.items() if c in N and N[c]["terminaux"]]
+    if len(L) < 3:
+        raise RuntimeError("Focus : tableau de la région incomplet")
+    L.sort(key=lambda m: -(m["tx"] or 0))
+    regions = sorted((o["tx"], c) for c, o in N.items() if re.fullmatch(r"[A-Z]{3}", c) and c not in ("GNE", "GSE", "GSO", "IDF") and o["tx"] is not None and o["apple"] >= 50)[::-1]
+    avant = []
+    j7 = (min(dt.date.fromisoformat(fin), dt.date.today()) - dt.timedelta(days=7)).isoformat()
+    if j7 >= debut:
+        try:
+            P = region_tableau_lire(_ina(region_tableau_corps(debut, j7)))
+            avant = [dict(P[c], nom=c + " " + n) for c, n in mags.items() if c in P]
+        except Exception as e:
+            log("Brief région, il y a 7 jours :", e)
+    return {"magasins": L, "sel": N[REGION_NOEUD], "national": N["OS"], "grand_ouest": N.get("GO"), "lib_fsm": "FSM", "nb_regions": len(regions),
+            "rang": next((i + 1 for i, r in enumerate(regions) if r[1] == REGION_NOEUD), None), "precedent": avant, "depuis": j7 if avant else "",
+            "source": "focus", "fichier": "Focus", "debut": debut, "fin": fin, "maj": now_s(), "essai": now_s(), "error": ""}
+
+
 def region_codes(d):
     return set((d.get("region_sel") or {}).get("magasins") or {})
 
@@ -1626,6 +1688,7 @@ def refresh_region(debut, fin, auto=False):
     try:
         mags = region_magasins()
         V = region_vendeurs_lire(_ina(_apple_corps(debut, fin, REGION_NOEUD)))
+        T = region_tableau(debut, fin, mags)
     except Exception as e:
         log("Brief région, conseillers :", e)
         with LOCK:
@@ -1644,9 +1707,8 @@ def refresh_region(debut, fin, auto=False):
             G["changements"] = [{"date": now_s(), "entres": plus, "sortis": moins}] + (G.get("changements") or [])[:9]
         G.update(magasins=mags, maj=now_s())
         d["region_vendeurs"] = {"debut": debut, "fin": fin, "maj": now_s(), "essai": now_s(), "auto": auto, "error": "", "vendeurs": V}
-        A = d.get("apple_region") or {}
-        if A.get("magasins"):
-            d["apple_region"] = region_appliquer(A, set(mags))
+        if T.get("magasins"):
+            d["apple_region"] = T
             b = (d["briefs"] or [{}])[0]
             if b and not b.get("envoye"):
                 b["magasins"] = d["apple_region"]["magasins"]
@@ -1710,6 +1772,20 @@ def brief_mag_options(opts):
     with LOCK:
         d = load()
         d.setdefault("apple_mag", {})["options"] = ok
+        save(d)
+    return {"ok": True}
+
+
+def brief_reg_options(o):
+    """Cases cochées du message région (gardées sur le mini PC)."""
+    o = o if isinstance(o, dict) else {}
+    cases = lambda x: {str(k)[:20]: bool(v) for k, v in list((x if isinstance(x, dict) else {}).items())[:30]}
+    nb = lambda v, ok, df: v if v in ok else df
+    r = {"mode": "lundi" if o.get("mode") == "lundi" else "carte", "carte": cases(o.get("carte")), "lundi": cases(o.get("lundi")),
+         "nv": nb(o.get("nv"), (3, 5, 10), 10), "nm": nb(o.get("nm"), (3, 5), 3)}
+    with LOCK:
+        d = load()
+        d["region_options"] = r
         save(d)
     return {"ok": True}
 
@@ -1952,6 +2028,8 @@ def brief_save(texte, nouveau=False):
                  "sources": ["Tableau SEL de MyStore"], "magasins": (d.get("apple_region") or {}).get("magasins") or []}
             d["briefs"] = [b] + d["briefs"][:7]
         if d["briefs"]:
+            if "texte_prepare" not in d["briefs"][0]:   # le brief du lundi reste disponible à côté du brief composé
+                d["briefs"][0]["texte_prepare"] = d["briefs"][0].get("texte") or ""
             d["briefs"][0]["texte"] = (texte or "")[:6000]
             d["briefs"][0]["modifie"] = now_s()
             if nouveau:
@@ -2277,7 +2355,7 @@ def work_payload(public=False):
                                  images=(ci["textes"].get(str(x["e"])) or {}).get("_images", [])) for x in ci["editions"]],
                "periodes": sorted(ci["periodes"], key=lambda p: (p.get("debut") or "", p.get("marque") or "")),
                "last_ok": ci["last_ok"], "error": ci["error"]}
-    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
+    out = {"version": VERSION, "etat": _status(), "taches": taches, "teams": d["teams"], "capinfo": capinfo, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
                                  if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
@@ -2591,7 +2669,11 @@ def tool_call(name, args):
             d = load()
             if (d["briefs"] or [{}])[0].get("perso") == dt.date.today().isoformat():
                 return {"ok": False, "error": "Thomas a déjà préparé son brief aujourd'hui dans MyStore : on ne le remplace pas."}
-            F = region_appliquer({"magasins": b["magasins"]}, region_codes(d))
+            b["texte_prepare"] = b["texte"]
+            F = region_appliquer({"magasins": sel_magasins() or b["magasins"]}, region_codes(d))
+            A = d.get("apple_region") or {}
+            if A.get("source") == "focus":
+                F.update(magasins=A["magasins"], sel=A["sel"])
             cites = [n for n in F["sortis"] if _sans_accent(n) in _sans_accent(b["texte"])]
             if cites:
                 S = F["sel"]
@@ -2710,6 +2792,18 @@ def tool_call(name, args):
         return {k: v for k, v in A.items() if k != "items"} | {"nb": len(its), "exactes": sum(1 for a in its if a.get("exacte")), "apercu": its[:6]}
     if name == "lire_capture" and args.get("fichier") == "apple_region":
         return refresh_apple(force=True)
+    if name == "lire_capture" and args.get("fichier") == "region_tableau":   # pour préparer le brief : le tableau de Fabien, refait depuis Focus
+        if args.get("partie") == "actualiser":
+            refresh_apple_mag()
+        with LOCK:
+            d = load()
+        A, V = d.get("apple_region") or {}, (d.get("region_vendeurs") or {}).get("vendeurs") or []
+        P = {m["nom"]: m for m in A.get("precedent") or []}
+        col = ("nom", "apple", "tw", "montres", "tx", "fsm", "pdm", "ca")
+        return {"source": A.get("fichier"), "maj": A.get("maj"), "erreur": (d.get("region_vendeurs") or {}).get("error"), "debut": A.get("debut"), "fin": A.get("fin"), "comparaison_au": A.get("depuis"),
+                "region_SEL": A.get("sel"), "national": A.get("national"), "grand_ouest": A.get("grand_ouest"), "rang": A.get("rang"), "nb_regions": A.get("nb_regions"),
+                "magasins": [dict({k: m.get(k) for k in col}, avant={k: P[m["nom"]].get(k) for k in ("apple", "tw", "montres", "tx")} if m["nom"] in P else None) for m in A.get("magasins") or []],
+                "liste_region": (d.get("region_sel") or {}).get("magasins"), "conseillers": len(V)}
     if name == "lire_capture" and args.get("fichier") == "region":   # contrôle : liste des magasins et nombre de conseillers lus
         with LOCK:
             d = load()
@@ -3037,6 +3131,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, apple_depot(str(b.get("nom") or ""), str(b.get("b64") or "")))
             elif p == "/api/point-vu":
                 return self._send(200, set_point_vu(str(b.get("cree") or ""), int(b.get("i") or 0), bool(b.get("vu"))))
+            elif p == "/api/brief-reg-options":
+                return self._send(200, brief_reg_options(b.get("options")))
             elif p == "/api/brief-mag-options":
                 return self._send(200, brief_mag_options(b.get("options")))
             elif p == "/api/apple-mag":
@@ -3064,7 +3160,7 @@ def main():
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
