@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.57.0"
+VERSION = "0.57.1"
 
 
 def _options():
@@ -2045,6 +2045,20 @@ def relances_actif(on):
     return {"ok": True, "actif": bool(on)}
 
 
+RELANCES_TEST = {}
+
+
+def relances_test(noms):
+    """Ouvre chaque conversation privée sans rien écrire, pour vérifier les adresses."""
+    RELANCES_TEST.clear()
+    for nom in noms:
+        RELANCES_TEST[nom] = "en cours"
+        try:
+            RELANCES_TEST[nom] = "OK : " + str(BROWSER.call(owa.teams_send, relance_email(nom), "", False, nom, timeout=300).get("conversation"))
+        except Exception as e:
+            RELANCES_TEST[nom] = "ERREUR " + str(e)[:200]
+
+
 def relances_page(d):
     """Ce que l'onglet Commandes affiche : état de l'envoi automatique et aperçu des messages du prochain mardi."""
     t = dt.datetime.now()
@@ -3059,12 +3073,9 @@ def tool_call(name, args):
         with LOCK:
             P = relances_page(load())
         if args.get("partie") == "test":
-            for a in P["apercu"]:
-                try:
-                    a["conversation"] = BROWSER.call(owa.teams_send, relance_email(a["nom"]), "", False, a["nom"], timeout=240).get("conversation")
-                except Exception as e:
-                    a["conversation"] = "ERREUR " + str(e)[:200]
-                a.pop("texte")
+            threading.Thread(target=relances_test, args=([x["nom"] for x in P["apercu"]],), daemon=True).start()
+            return {"ok": True, "message": "Test lancé"}
+        P["test"] = RELANCES_TEST
         return P
     if name == "lire_capture" and args.get("fichier") == "commandes":   # suivi des commandes fibre (partie « actualiser » : relit Focus)
         if args.get("partie") == "actualiser":
