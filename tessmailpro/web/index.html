@@ -1021,11 +1021,13 @@ function bmMessage(){
   // message vivant : accueil, bravo, question à l'équipe et fin changent d'un jour à l'autre
   const D = bmData(), J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), T = D.tot;
   const liste = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1], pick = L => L[j % L.length];
-  const X = D.L.filter(x => x.n !== 'Thomas');   // Thomas envoie le message : il reste dans le tableau, mais pas dans les bravos
+  const X = D.L;   // Thomas est classé comme les autres, à sa vraie place, mais sans médaille : c'est lui qui envoie le message
   const top = k => { const m = Math.max(0, ...X.map(x => x[k])); return m ? {m, q: liste(X.filter(x => x[k] === m).map(x => x.n))} : null; };
   const deb = D.courant ? pick([`👋 Hello la team ! Petit point Apple ${D.mois} 🍏`, `☀️ Bonjour tout le monde ! On regarde où on en est sur Apple ${D.mois} ? 👀`, `🍏 Salut l’équipe ! C’est l’heure du point Apple ${D.mois} ⏰`,
     `🙌 Coucou la team ! Voici nos ventes Apple ${D.mois} 📲`, `☕ Bonjour à tous ! Un café et le point Apple ${D.mois} 🍏`]) : `👋 Hello la team ! Voici notre bilan Apple ${D.mois} 🍏`;
-  const taux = X.filter(x => x.i >= 5 && x.t > 0).slice(0, 3), acc = top('t');   // au moins 5 iPhone pour citer un taux
+  const acc = top('t'), taux = X.filter(x => x.i >= 5 && x.t > 0).map(x => ({...x, v: x.t / x.i})).sort((x, y) => y.v - x.v || y.t - x.t);   // au moins 5 iPhone pour citer un taux
+  taux.forEach((x, k) => { const p = taux[k - 1]; x.r = p && p.v === x.v && p.t === x.t ? p.r : k + 1; });
+  const podium = taux.filter(x => x.r <= 3).map(x => `${x.n === 'Thomas' ? x.r + '.' : ['🥇', '🥈', '🥉'][x.r - 1]} ${x.n} : ${bmPct(x)} (${x.t} AOC pour ${x.i} iPhone)`);
   const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
     '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
   const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son AOC ! Belle journée la team 🧡']);
@@ -1034,14 +1036,14 @@ function bmMessage(){
   bloc([o.accueil && deb]);
   bloc([o.taux && `📊 Notre taux d’AOC : ${bmPct(T)}`, o.ventes && `📈 ${T.t} AOC vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`,
     o.pdm && D.pdm && `🍏 Part de marché iPhone du magasin : ${D.pdm} des téléphones neufs vendus`, o.jours && D.courant && `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`]);
-  const bravo = [o.bravotaux && taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, o.bravoacc && acc && `🏆 Le plus d’AOC : ${acc.q} (${acc.m})`].filter(Boolean);
-  if (bravo.length) bloc(['👏 Bravo à :', ...bravo]);
+  if (o.bravotaux && podium.length) bloc(['🎯 Les meilleurs taux du magasin', ...podium]);
+  bloc([o.bravoacc && acc && `🏆 Le plus d’AOC : ${acc.q} (${acc.m})`]);
   bloc([o.tableau && '[TABLEAU]']); bloc([o.question && quest]); bloc([o.fin && fin]);
   return B.join('\n\n');
 }
 // éléments à cocher pour composer le message (3e valeur : coché au départ)
 const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['pdm', '🍏 Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
-  ['bravotaux', '🎯 Bravo : meilleurs taux', 1], ['bravoacc', '🏆 Bravo : plus d’AOC', 1], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1]];
+  ['bravotaux', '🎯 Classement : meilleurs taux', 1], ['bravoacc', '🏆 Classement : plus d’AOC', 1], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1]];
 function bmOptions(){ const O = (W.apple_mag || {}).options || {}; return Object.fromEntries(BM_ELEMENTS.map(([k, , def]) => [k, k in O ? !!O[k] : !!def])); }
 let bmSauve = Promise.resolve();
 function bmCoche(c){
@@ -1155,8 +1157,9 @@ function rgBlocs(o){
   const fin = A.fin || bmIso(d), courant = fin.slice(0, 7) === bmIso(d).slice(0, 7), mn = MOIS[Number(fin.slice(5, 7)) - 1], mois = (/^[aeiouâéèo]/i.test(mn) ? 'd’' : 'de ') + mn;
   const med = r => ['🥇', '🥈', '🥉'][r - 1] || r + '.', G = 'G587', B = {};
   // classement : les ex æquo ont la même place. Guérande (son magasin) et Thomas y figurent à leur vraie place, mais sans médaille : on ne se félicite pas soi-même
-  const top = (L, cle, n, sobre, ligne) => { const T = L.filter(x => cle(x)[0] > 0).sort((x, y) => { const p = cle(x), q = cle(y); for (let i = 0; i < p.length; i++) if (q[i] !== p[i]) return q[i] - p[i]; return 0; }).slice(0, n);
-    let r = 0; return T.map((x, i) => { const p = T[i - 1]; r = p && cle(p).join() === cle(x).join() ? r : i + 1; return (sobre(x) ? r + '.' : med(r)) + ' ' + ligne(x); }); };
+  const top = (L, cle, n, sobre, ligne) => { const T = L.filter(x => cle(x)[0] > 0).sort((x, y) => { const p = cle(x), q = cle(y); for (let i = 0; i < p.length; i++) if (q[i] !== p[i]) return q[i] - p[i]; return 0; });
+    // les ex æquo de la dernière place restent tous dans la liste
+    let r = 0; return T.map((x, i) => { const p = T[i - 1]; r = p && cle(p).join() === cle(x).join() ? r : i + 1; return r > n ? null : (sobre(x) ? r + '.' : med(r)) + ' ' + ligne(x); }).filter(Boolean); };
   const M = D.L.filter(m => (m.apple || 0) >= 5), mG = m => m.code === G, vG = v => v.nom === 'TESSON THOMAS', qui = v => `${rgVendeurNom(v.nom)} (${D.noms[v.mag] || v.mag})`;
   const bloc = (k, t, l) => { if (c[k] && l.length) B[k] = [t, ...l].join('\n'); };
   if (c.accueil) B.accueil = pick([`👋 Hello la Team Apple ! Le point sur nos résultats ${mois} 🍏`, `🍏 Bonjour à tous ! Voici où en est la région sur Apple ${courant ? 'en ' + mn : 'à la fin ' + mois} 👀`, `☀️ Hello tout le monde ! On fait le point Apple ${mois} ensemble ?`, `🙌 Coucou la team ! Nos chiffres Apple ${mois} sont là 📊`, `📣 Bonjour la région ! C’est l’heure du point Apple ${mois} 🍏`]);
