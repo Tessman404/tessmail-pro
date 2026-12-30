@@ -941,16 +941,16 @@ function rgMagasins(D){
     ch && `Dernier changement le ${esc(frDT(ch.date))}${ch.entres.length ? ' · entré : ' + esc(ch.entres.join(', ')) : ''}${ch.sortis.length ? ' · sorti : ' + esc(ch.sortis.join(', ')) : ''}.`].filter(Boolean);
   const vend = c => D.V.filter(v => v.par[c]).map(v => { const q = v.par[c], t = q.w + q.a; return {n: rgVendeurNom(v.nom), ...q, t, x: q.i ? t / q.i : -1}; }).sort((x, y) => y.x - x.x || y.t - x.t);
   return err + `${A.source === 'focus' ? bmHeure({maj: A.maj, auto: (W.region_vendeurs || {}).auto}) : `<div class="muted" style="font-size:.76rem">📊 ${esc(A.fichier || 'Excel de Fabien')} · lu le ${esc(dh(A.maj))}</div>`}
-    ${S ? `<div class="bmscore"><div><b style="color:${rgCoul(S.tx)}">${rgPct(S.tx)}</b><span>🎯 taux de la région</span></div>${N ? `<div><b>${rgPct(N.tx)}</b><span>national</span></div>` : ''}<div><b>${rgNb((S.tw || 0) + (S.montres || 0))}</b><span>accessoires vendus</span></div><div><b>${rgNb(S.montres)}</b><span>⌚ Apple Watch</span></div><div><b>${rgNb(S.tw)}</b><span>🎧 AirPods</span></div><div><b>${rgNb(S.apple)}</b><span>📱 Apple vendus</span></div>${A.rang ? `<div><b>${A.rang}<sup style="font-size:.6em">${A.rang === 1 ? 're' : 'e'}</sup> / ${A.nb_regions}</b><span>rang${A.recalcule ? ' (fichier de Fabien)' : ' de la région'}</span></div>` : ''}</div>` : ''}
+    ${S ? `<div class="bmscore"><div><b style="color:${rgCoul(S.tx)}">${rgPct(S.tx)}</b><span>🎯 taux de la région</span></div>${N ? `<div><b>${rgPct(N.tx)}</b><span>national</span></div>` : ''}<div><b>${rgNb((S.tw || 0) + (S.montres || 0))}</b><span>AOC vendus</span></div><div><b>${rgNb(S.montres)}</b><span>⌚ Apple Watch</span></div><div><b>${rgNb(S.tw)}</b><span>🎧 AirPods</span></div><div><b>${rgNb(S.apple)}</b><span>📱 Apple vendus</span></div>${A.rang ? `<div><b>${A.rang}<sup style="font-size:.6em">${A.rang === 1 ? 're' : 'e'}</sup> / ${A.nb_regions}</b><span>rang${A.recalcule ? ' (fichier de Fabien)' : ' de la région'}</span></div>` : ''}</div>` : ''}
     ${note.length ? `<div style="margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;line-height:1.5">🔄 ${note.join('<br>')}</div>` : ''}
     <div class="grp">${L.length} magasins, classés par taux</div>
     ${L.map((m, k) => { const o = rgOuvert === m.code, T = o ? vend(m.code) : []; return `<div class="rgmag ${o ? 'on' : ''}" id="rgm-${m.code}"><button type="button" class="bmlane" aria-expanded="${o}" onclick="rgOuvert=${o ? 'null' : `'${m.code}'`};rgRefait()"><span class="bmnom"><span class="muted">${k + 1}.</span> ${esc(m.court)}</span><span class="bmpiste"><i style="width:${(m.tx || 0) / max * 100}%;background:${rgCoul(m.tx)}"></i>${N && N.tx ? `<u style="left:${N.tx / max * 100}%"></u>` : ''}</span><b style="text-align:right;white-space:nowrap">${rgPct(m.tx)}</b>
-        <span class="muted bmdet"><b style="color:var(--txt)">${rgS(m.t, 'accessoire')}</b> (⌚ ${rgNb(m.montres)} · 🎧 ${rgNb(m.tw)}) · ${rgNb(m.apple)} Apple <i class="mdi mdi-chevron-${o ? 'up' : 'down'}"></i></span></button>
+        <span class="muted bmdet"><b style="color:var(--txt)">${rgNb(m.t) + ' AOC'}</b> (⌚ ${rgNb(m.montres)} · 🎧 ${rgNb(m.tw)}) · ${rgNb(m.apple)} Apple <i class="mdi mdi-chevron-${o ? 'up' : 'down'}"></i></span></button>
       ${o ? `<div class="rgdet"><div class="rgchips">${m.evo != null ? `<span style="color:${m.evo >= 0 ? '#4ade80' : '#f87171'}">${m.evo >= 0 ? '▲ +' : '▼ −'}${Math.abs(m.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points ${A.source === 'focus' ? 'en 7 jours' : 'depuis le fichier précédent'}</span>` : ''}<span>${esc(lib)} ${rgPct(m.fsm)}</span><span>Part d’Apple ${rgPct(m.pdm)}</span><span>${rgNb(m.ca)} € d’accessoires</span></div>
         ${T.length ? `<div class="muted" style="font-size:.74rem;margin:8px 0 2px">Conseillers (Focus) :</div>${T.map(v => `<div class="rgv"><span>${esc(v.n)}</span><b>${rgPct(v.x)}</b><span class="muted">⌚ ${v.w} · 🎧 ${v.a} · ${v.i} iPhone</span></div>`).join('')}` : '<div class="muted" style="font-size:.8rem;margin-top:6px">Pas encore de détail par conseiller.</div>'}</div>` : ''}</div>`; }).join('')}
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = (⌚ + 🎧) ÷ Apple vendus. Trait blanc = moyenne nationale. Vert : 30 % et plus, orange : 20 à 30 %, rouge : moins de 20 %. Touche un magasin pour le détail.</div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = AOC (accessoires connectés : ⌚ + 🎧) ÷ iPhone vendus. Trait blanc = moyenne nationale. Vert : 30 % et plus, orange : 20 à 30 %, rouge : moins de 20 %. Touche un magasin pour le détail.</div>`;
 }
-const RG_TRIS = {x: ['🎯 Taux', v => rgPct(v.x)], t: ['Accessoires', v => v.t], w: ['⌚ Montres', v => v.w], a: ['🎧 AirPods', v => v.a], i: ['📱 iPhone', v => v.i]};
+const RG_TRIS = {x: ['🎯 Taux', v => rgPct(v.x)], t: ['AOC', v => v.t], w: ['⌚ Montres', v => v.w], a: ['🎧 AirPods', v => v.a], i: ['📱 iPhone', v => v.i]};
 function rgVendeurs(D){
   const R = W.region_vendeurs || {}, lit = bmLit || (W.apple_mag || {}).en_cours;
   const bas = `<button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button>`;
@@ -971,7 +971,7 @@ function rgVendeurs(D){
     <div class="rgvl">${aff.map(([v, i]) => ligne(v, i)).join('')}</div>
     ${cl.length > 15 || (petits.length && !rgTout) ? `<button class="btn alt" style="margin-top:8px" onclick="rgTout=!rgTout;rgRefait()">${rgTout ? 'Réduire la liste' : `Voir les ${T.length} conseillers`}</button>` : ''}
     ${rgTout && petits.length ? `<div class="grp" style="margin-top:12px">Moins de 5 iPhone : pas classés au taux</div><div class="rgvl">${petits.map(v => ligne(v, null)).join('')}</div>` : ''}
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = (⌚ + 🎧) ÷ iPhone neufs, à partir de 5 iPhone vendus. Un conseiller passé par plusieurs magasins est compté une seule fois.</div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = AOC (accessoires connectés : ⌚ + 🎧) ÷ iPhone neufs, à partir de 5 iPhone vendus. Un conseiller passé par plusieurs magasins est compté une seule fois.</div>`;
 }
 async function majApple(btn){
   const avant = (W.apple_region || {}).essai || '';
@@ -1010,7 +1010,7 @@ const bmIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, 
 const bmPrenom = n => { const w = String(n || '').trim().split(/\s+/).pop() || ''; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
 function bmData(){
   const A = W.apple_mag || {}, L = Object.entries(A.mois || {}).map(([n, v]) => ({n: bmPrenom(n), ...v, t: v.w + v.a, x: v.i ? (v.w + v.a) / v.i : -1}))
-    .sort((x, y) => y.x - x.x || y.t - x.t || x.n.localeCompare(y.n));   // le meilleur taux d'abord, puis le plus d'accessoires
+    .sort((x, y) => y.x - x.x || y.t - x.t || x.n.localeCompare(y.n));   // le meilleur taux d'abord, puis le plus d'AOC
   const tot = {n: 'Magasin', w: 0, a: 0, i: 0, t: 0}; L.forEach(x => ['w', 'a', 'i', 't'].forEach(k => tot[k] += x[k] || 0));
   const B = Object.entries(A.marques || {}).sort((x, y) => y[1] - x[1]), neufs = B.reduce((n, x) => n + x[1], 0);   // téléphones neufs par marque
   const fin = A.fin || '', mn = MOIS[Number(fin.slice(5, 7)) - 1] || '';
@@ -1028,20 +1028,20 @@ function bmMessage(){
   const taux = X.filter(x => x.i >= 5 && x.t > 0).slice(0, 3), acc = top('t');   // au moins 5 iPhone pour citer un taux
   const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
     '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
-  const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son accessoire ! Belle journée la team 🧡']);
+  const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son AOC ! Belle journée la team 🧡']);
   const o = bmOptions(), B = [];   // chaque bloc coché, séparé par une ligne vide
   const bloc = L => { const x = L.filter(Boolean); if (x.length) B.push(x.join('\n')); };
   bloc([o.accueil && deb]);
-  bloc([o.taux && `📊 Notre taux d’accessoires : ${bmPct(T)}`, o.ventes && `📈 ${T.t} accessoires vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`,
+  bloc([o.taux && `📊 Notre taux d’AOC : ${bmPct(T)}`, o.ventes && `📈 ${T.t} AOC vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`,
     o.pdm && D.pdm && `🍏 Part de marché iPhone du magasin : ${D.pdm} des téléphones neufs vendus`, o.jours && D.courant && `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`]);
-  const bravo = [o.bravotaux && taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, o.bravoacc && acc && `🏆 Le plus d’accessoires : ${acc.q} (${acc.m})`].filter(Boolean);
+  const bravo = [o.bravotaux && taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, o.bravoacc && acc && `🏆 Le plus d’AOC : ${acc.q} (${acc.m})`].filter(Boolean);
   if (bravo.length) bloc(['👏 Bravo à :', ...bravo]);
   bloc([o.tableau && '[TABLEAU]']); bloc([o.question && quest]); bloc([o.fin && fin]);
   return B.join('\n\n');
 }
 // éléments à cocher pour composer le message (3e valeur : coché au départ)
-const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 Accessoires vendus', 1], ['pdm', '🍏 Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
-  ['bravotaux', '🎯 Bravo : meilleurs taux', 1], ['bravoacc', '🏆 Bravo : plus d’accessoires', 1], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1]];
+const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['pdm', '🍏 Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
+  ['bravotaux', '🎯 Bravo : meilleurs taux', 1], ['bravoacc', '🏆 Bravo : plus d’AOC', 1], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1]];
 function bmOptions(){ const O = (W.apple_mag || {}).options || {}; return Object.fromEntries(BM_ELEMENTS.map(([k, , def]) => [k, k in O ? !!O[k] : !!def])); }
 let bmSauve = Promise.resolve();
 function bmCoche(c){
@@ -1054,9 +1054,9 @@ function bmCoche(c){
 }
 function bmParts(texte){
   const D = bmData(), td = 'style="border:1px solid #999;padding:5px 10px"', L = [...D.L, D.tot], T = texte.split('\n');
-  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', '🎯 Taux', 'Accessoires', '⌚ Apple Watch', '🎧 AirPods', '📱 iPhone neufs'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', '🎯 Taux', 'AOC', '⌚ Apple Watch', '🎧 AirPods', '📱 iPhone neufs'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     L.map(x => { const g = v => x === D.tot ? `<b>${v}</b>` : v; return `<tr><td ${td}>${g(esc(x.n))}</td><td ${td}><b>${bmPct(x)}</b></td><td ${td}><b>${x.t}</b></td><td ${td}>${g(x.w)}</td><td ${td}>${g(x.a)}</td><td ${td}>${g(x.i)}</td></tr>`; }).join('') + '</table>';
-  const simple = L.map(x => `${x.n} : ${bmPct(x)} · ${x.t} accessoire${x.t > 1 ? 's' : ''} (⌚ ${x.w}, 🎧 ${x.a}) pour ${x.i} iPhone`).join('\n');
+  const simple = L.map(x => `${x.n} : ${bmPct(x)} · ${x.t} AOC (⌚ ${x.w}, 🎧 ${x.a}) pour ${x.i} iPhone`).join('\n');
   return {plain: T.map(l => l.trim() === '[TABLEAU]' ? simple : l).join('\n'),
     html: T.map(l => l.trim() === '[TABLEAU]' ? `<div style="margin:6px 0 10px">${table}</div>` : l.trim() ? `<p style="margin:0 0 4px;line-height:1.5">${esc(l)}</p>` : '<p style="margin:0;line-height:1">&nbsp;</p>').join('')};
 }
@@ -1092,11 +1092,11 @@ function briefMagCard(force){
   if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Lecture des ventes en cours…' : 'Pas encore de résultats : clique sur « Actualiser les ventes ».'}</div>`; return; }
   const max = Math.max(.01, ...D.L.map(x => x.x)), cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];
   el.innerHTML = head + `
-    <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>accessoires vendus</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div>${D.pdm ? `<button type="button" class="bmpdm" aria-expanded="${bmPdmOuvert}" onclick="bmPdmOuvert=!bmPdmOuvert;briefMagCard(true)"><b>${D.pdm}</b><span>🍏 part de marché iPhone <i class="mdi mdi-chevron-${bmPdmOuvert ? 'up' : 'down'}"></i></span></button>` : ''}</div>
+    <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>AOC vendus</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div>${D.pdm ? `<button type="button" class="bmpdm" aria-expanded="${bmPdmOuvert}" onclick="bmPdmOuvert=!bmPdmOuvert;briefMagCard(true)"><b>${D.pdm}</b><span>🍏 part de marché iPhone <i class="mdi mdi-chevron-${bmPdmOuvert ? 'up' : 'down'}"></i></span></button>` : ''}</div>
     ${D.pdm && bmPdmOuvert ? `<div class="bmmarques"><div style="font-size:.82rem;font-weight:700;margin-bottom:4px">Part de marché de toutes les marques</div>${D.B.map(([m, v]) => `<div class="bmmarque"><span>${esc(m === 'Tcl' ? 'TCL' : m)}</span><div class="bmpiste"><i style="width:${Math.max(0, v) / D.B[0][1] * 100}%;background:${m === 'Apple' ? '#4ade80' : '#a855f7'}"></i></div><b>${(v / D.neufs * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} %</b><span class="muted">${v} vendu${v > 1 ? 's' : ''}</span></div>`).join('')}<div class="muted" style="font-size:.74rem;margin-top:6px">Sur ${D.neufs} téléphones neufs vendus ${esc(D.mois.replace(/^de /, 'en ').replace(/^d’/, 'en '))}, hors reconditionnés.</div></div>` : ''}
     <div class="grp">Résultats individuels, classés par taux</div>
-    <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.x) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${bmPct(x)}</b><span class="muted bmdet"><b style="color:var(--txt)">${x.t} accessoire${x.t > 1 ? 's' : ''}</b> (⌚ ${x.w} · 🎧 ${x.a}) · ${x.i} iPhone</span></div>`).join('')}</div>
-    <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = accessoires (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À taux égal, celui qui a vendu le plus d’accessoires passe devant.</div>
+    <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.x) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${bmPct(x)}</b><span class="muted bmdet"><b style="color:var(--txt)">${x.t} AOC</b> (⌚ ${x.w} · 🎧 ${x.a}) · ${x.i} iPhone</span></div>`).join('')}</div>
+    <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = AOC, les accessoires connectés (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À taux égal, celui qui a vendu le plus d’AOC passe devant.</div>
     <div class="grp" style="margin-top:14px">Ce que je mets dans le message</div>
     <div class="bmopts">${BM_ELEMENTS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${bmOptions()[k] ? 'checked' : ''} onchange="bmCoche(this)"><span>${n}</span></label>`).join('')}</div>
     <div class="muted" id="bmoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
@@ -1166,17 +1166,17 @@ function rgBlocs(o){
     if (l.length) B.region = l.join('\n'); }
   else if (c.jours && courant) B.region = `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci`;
   if (c.compar){ const I = rgIndic(A); if (I.length) B.compar = ['🇫🇷 Où on se situe face au national', ...I.map(x => `${x.e} ${x.n} : ${rgPct(x.s)} (national : ${rgPct(x.f)}, ${rgEcart(x.s - x.f)})`)].join('\n'); }
-  bloc('topmag', `🏬 Nos ${o.nm} meilleurs magasins`, top(M, m => [m.tx || 0, m.t], o.nm, mG, m => `${m.court} : ${rgPct(m.tx)} (${rgS(m.t, 'accessoire')})`));
+  bloc('topmag', `🏬 Nos ${o.nm} meilleurs magasins`, top(M, m => [m.tx || 0, m.t], o.nm, mG, m => `${m.court} : ${rgPct(m.tx)} (${rgNb(m.t) + ' AOC'})`));
   bloc('prog', `🚀 Les plus belles progressions${A.source === 'focus' ? ' en 7 jours' : ''}`, top(M.filter(m => m.evo != null && m.evo >= .001), m => [m.evo], 3, mG, m => `${m.court} : +${(m.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points, maintenant à ${rgPct(m.tx)}`));
   bloc('topw', '⌚ Le plus d’Apple Watch', top(M, m => [m.montres || 0], 3, mG, m => `${m.court} : ${rgNb(m.montres)}`));
   bloc('topa', '🎧 Le plus d’AirPods', top(M, m => [m.tw || 0], 3, mG, m => `${m.court} : ${rgNb(m.tw)}`));
-  if (o.cv === 'acc') bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, en nombre d’accessoires`, top(D.V, v => [v.t, v.x], o.nv, vG, v => `${qui(v)} : ${rgS(v.t, 'accessoire')} (⌚ ${v.w} · 🎧 ${v.a})`));
-  else bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, au taux`, top(D.V.filter(v => v.i >= 5), v => [v.x, v.t], o.nv, vG, v => `${qui(v)} : ${rgPct(v.x)}, ${rgS(v.t, 'accessoire')} pour ${v.i} iPhone`));
+  if (o.cv === 'acc') bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, en nombre d’AOC`, top(D.V, v => [v.t, v.x], o.nv, vG, v => `${qui(v)} : ${rgNb(v.t) + ' AOC'} (⌚ ${v.w} · 🎧 ${v.a})`));
+  else bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, au taux`, top(D.V.filter(v => v.i >= 5), v => [v.x, v.t], o.nv, vG, v => `${qui(v)} : ${rgPct(v.x)}, ${rgNb(v.t) + ' AOC'} pour ${v.i} iPhone`));
   if (c.tableau && D.L.length) B.tableau = '[TABLEAU]';
   if (c.offres){ const f = rgOffres(); if (f.length) B.offres = f.join('\n'); }
   if (c.defi) B.defi = '💪 Le défi : ' + pick(['une montre ou des AirPods présentés à chaque vente iPhone.', 'une Apple Watch essayée par chaque client iPhone.', 'une écoute de 30 secondes des AirPods proposée à chaque client iPhone.', 'chaque magasin gagne un point de taux d’ici le prochain brief.', 'montrer « Localiser » avec la montre à chaque transfert de données.']);
   if (c.question) B.question = pick(['💬 Quelle est votre meilleure phrase pour proposer la montre ? Partagez-la en réponse 👇', '💬 Une belle vente Apple cette semaine ? Racontez-la nous 👇', '💬 Montre ou AirPods : lequel est le plus facile à proposer chez vous ? ⌚ ou 🎧 en réaction', '💬 Une question sur un produit Apple ? Posez-la ici, on y répond ensemble 🤝']);
-  if (c.fin) B.fin = pick(['🔥 On continue comme ça, tous ensemble ! Belle journée à tous 😄', '🚀 Chaque iPhone mérite son accessoire. Belle journée la team !', '💪 Merci à tous pour votre énergie, on garde le rythme !', '🧡 Bravo à tous les magasins, et bonnes ventes !']);
+  if (c.fin) B.fin = pick(['🔥 On continue comme ça, tous ensemble ! Belle journée à tous 😄', '🚀 Chaque iPhone mérite son AOC. Belle journée la team !', '💪 Merci à tous pour votre énergie, on garde le rythme !', '🧡 Bravo à tous les magasins, et bonnes ventes !']);
   return B;
 }
 function rgCompose(){
@@ -1213,7 +1213,7 @@ function rgMessage(b){
   const nb = (k, L) => `<select aria-label="Combien" onclick="event.stopPropagation()" onchange="rgCombien('${k}',this)">${L.map(n => `<option ${o[k] === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   return `${prep ? `<div class="filters"><button type="button" class="f ${o.mode === 'carte' ? 'on' : ''}" onclick="rgMode('carte')">☑️ Brief à composer</button><button type="button" class="f ${o.mode === 'lundi' ? 'on' : ''}" onclick="rgMode('lundi')">📝 Brief préparé le ${esc(frDT(b.cree).slice(0, 5))}</button></div>` : ''}
     <div class="grp">${o.mode === 'carte' ? 'Ce que je mets dans le message' : 'Ce que j’ajoute au brief préparé'}</div>
-    <div class="bmopts">${RG_ELEMENTS.filter(e => k_in(o.c, e[0])).map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${o.c[k] ? 'checked' : ''} onchange="rgCoche(this)"><span style="flex:1">${n}</span>${k === 'topmag' ? nb('nm', [3, 5]) : k === 'topvend' ? nb('nv', [3, 5, 10]) + `<select aria-label="Classement des vendeurs" onchange="rgCombien('cv',this)"><option value="taux" ${o.cv === 'taux' ? 'selected' : ''}>au taux</option><option value="acc" ${o.cv === 'acc' ? 'selected' : ''}>aux accessoires</option></select>` : ''}</label>`).join('')}</div>
+    <div class="bmopts">${RG_ELEMENTS.filter(e => k_in(o.c, e[0])).map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${o.c[k] ? 'checked' : ''} onchange="rgCoche(this)"><span style="flex:1">${n}</span>${k === 'topmag' ? nb('nm', [3, 5]) : k === 'topvend' ? nb('nv', [3, 5, 10]) + `<select aria-label="Classement des vendeurs" onchange="rgCombien('cv',this)"><option value="taux" ${o.cv === 'taux' ? 'selected' : ''}>au taux</option><option value="acc" ${o.cv === 'acc' ? 'selected' : ''}>aux AOC</option></select>` : ''}</label>`).join('')}</div>
     <div class="muted" id="rgoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp">Message pour Teams (modifiable)</div>
     ${garde ? `<div id="rggarde" style="padding:8px 11px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;margin-bottom:6px">💾 C’est ton texte enregistré le ${esc(frDT(b.modifie))}. <button class="btn alt" style="padding:4px 9px;font-size:.78rem;margin-left:4px" onclick="rgPoser()">Refaire avec les cases cochées</button></div>` : ''}
