@@ -873,6 +873,8 @@ function avisCard(){
     <div class="muted" style="font-size:.72rem;margin-top:10px">Avis lus sur la fiche Google du magasin. Un avis compte pour chaque conseiller dont le prénom apparaît dans le commentaire. « (environ) » : Google n'affiche que « il y a X semaines ».</div>`;
 }
 /* ===== Brief Région : 4 vues (points clés, magasins, vendeurs, message) ===== */
+// logo Apple : une icône à l'écran (visible partout), le caractère U+F8FF dans les messages (visible seulement sur les appareils Apple)
+const POMME = '<i class="mdi mdi-apple"></i>', pommeHtml = t => String(t).replaceAll('🍏', POMME), pommeTxt = (t, oui) => oui ? t.replaceAll('🍏', '\uF8FF') : t;
 let rgVue = 'points', rgOuvert = null, rgTri = 't', rgMag = '', rgTout = false, rgFiltre = 'tous';
 const rgPct = v => v == null || v < 0 ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', rgNb = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
 const rgCoul = v => v == null ? '#a8a3c0' : v >= .3 ? '#4ade80' : v >= .2 ? '#fbbf24' : '#f87171';
@@ -898,7 +900,7 @@ const rgEcart = d => { const v = Math.round(d * 1000) / 10; return v === 0 ? 'au
 function rgSitue(A){
   const I = rgIndic(A); if (!I.length) return '';
   return `<div class="grp">Où on se situe face au national</div><div class="rgsit">${I.map(x => { const m = Math.max(x.s, x.f, x.g || 0, .001), d = Math.round((x.s - x.f) * 1000), c = d > 0 ? '#4ade80' : d < 0 ? '#f87171' : '#a8a3c0', l = (n, v, col, b) => v == null ? '' : `<div class="rgsl"><span class="${b ? '' : 'muted'}">${b ? '<b>' + n + '</b>' : n}</span><div class="bmpiste"><i style="width:${v / m * 100}%;background:${col}"></i></div><b>${rgPct(v)}</b></div>`;
-    return `<div class="rgsi"><div class="rgst"><b>${x.e} ${x.n}</b><span style="color:${c};background:${c}1c">${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${rgEcart(x.s - x.f)}</span></div>${l('Notre région', x.s, c, 1)}${l('National', x.f, '#8b86a5')}${l('Grand Ouest', x.g, '#5f5a78')}${x.r ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.r}${x.r === 1 ? 're' : 'e'} région sur ${A.nb_regions}</div>` : ''}</div>`; }).join('')}</div>`;
+    return `<div class="rgsi"><div class="rgst"><b>${pommeHtml(x.e)} ${x.n}</b><span style="color:${c};background:${c}1c">${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${rgEcart(x.s - x.f)}</span></div>${l('Notre région', x.s, c, 1)}${l('National', x.f, '#8b86a5')}${l('Grand Ouest', x.g, '#5f5a78')}${x.r ? `<div class="muted" style="font-size:.76rem;margin-top:3px">${x.r}${x.r === 1 ? 're' : 'e'} région sur ${A.nb_regions}</div>` : ''}</div>`; }).join('')}</div>`;
 }
 function rgPoints(b, D){
   // cartes « en un coup d'œil » : chaque carte ouvre le détail
@@ -1039,11 +1041,11 @@ function bmMessage(){
   if (o.classement && pAcc.length) bloc(['🏆 Nos meilleurs vendeurs, en nombre d’AOC', ...pAcc]);
   if (o.classtaux && pTaux.length) bloc(['🎯 Les meilleurs taux du magasin', ...pTaux]);
   bloc([o.tableau && '[TABLEAU]']); bloc([o.question && quest]); bloc([o.fin && fin]);
-  return B.join('\n\n');
+  return pommeTxt(B.join('\n\n'), o.logo);
 }
 // éléments à cocher pour composer le message (3e valeur : coché au départ)
-const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['pdm', '🍏 Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
-  ['classement', '🏆 Classement : AOC puis taux', 1], ['classtaux', '🎯 Classement : taux seul', 0], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1]];
+const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['pdm', POMME + ' Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
+  ['classement', '🏆 Classement : AOC puis taux', 1], ['classtaux', '🎯 Classement : taux seul', 0], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1], ['logo', POMME + ' Logo Apple (sinon pomme verte)', 1]];
 function bmOptions(){ const O = (W.apple_mag || {}).options || {}; return Object.fromEntries(BM_ELEMENTS.map(([k, , def]) => [k, k in O ? !!O[k] : !!def])); }
 let bmSauve = Promise.resolve();
 function bmCoche(c){
@@ -1094,7 +1096,7 @@ function briefMagCard(force){
   if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Lecture des ventes en cours…' : 'Pas encore de résultats : clique sur « Actualiser les ventes ».'}</div>`; return; }
   const max = Math.max(1, ...D.L.map(x => x.t)), cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];
   el.innerHTML = head + `
-    <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>AOC vendus</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div>${D.pdm ? `<button type="button" class="bmpdm" aria-expanded="${bmPdmOuvert}" onclick="bmPdmOuvert=!bmPdmOuvert;briefMagCard(true)"><b>${D.pdm}</b><span>🍏 part de marché iPhone <i class="mdi mdi-chevron-${bmPdmOuvert ? 'up' : 'down'}"></i></span></button>` : ''}</div>
+    <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>AOC vendus</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div>${D.pdm ? `<button type="button" class="bmpdm" aria-expanded="${bmPdmOuvert}" onclick="bmPdmOuvert=!bmPdmOuvert;briefMagCard(true)"><b>${D.pdm}</b><span>${POMME} part de marché iPhone <i class="mdi mdi-chevron-${bmPdmOuvert ? 'up' : 'down'}"></i></span></button>` : ''}</div>
     ${D.pdm && bmPdmOuvert ? `<div class="bmmarques"><div style="font-size:.82rem;font-weight:700;margin-bottom:4px">Part de marché de toutes les marques</div>${D.B.map(([m, v]) => `<div class="bmmarque"><span>${esc(m === 'Tcl' ? 'TCL' : m)}</span><div class="bmpiste"><i style="width:${Math.max(0, v) / D.B[0][1] * 100}%;background:${m === 'Apple' ? '#4ade80' : '#a855f7'}"></i></div><b>${(v / D.neufs * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} %</b><span class="muted">${v} vendu${v > 1 ? 's' : ''}</span></div>`).join('')}<div class="muted" style="font-size:.74rem;margin-top:6px">Sur ${D.neufs} téléphones neufs vendus ${esc(D.mois.replace(/^de /, 'en ').replace(/^d’/, 'en '))}, hors reconditionnés.</div></div>` : ''}
     <div class="grp">Résultats individuels, classés par nombre d’AOC puis par taux</div>
     <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.t) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${x.t} AOC</b><span class="muted bmdet"><b style="color:var(--txt)">🎯 ${bmPct(x)}</b> · ⌚ ${x.w} · 🎧 ${x.a} · ${x.i} iPhone</span></div>`).join('')}</div>
@@ -1143,14 +1145,14 @@ function rgOffres(){
   return [];
 }
 // [clé, libellé, coché au départ, proposé aussi avec le brief du lundi]
-const RG_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '🎯 Taux de la région', 1], ['ventes', '📈 Ventes de la région', 1], ['compar', '🇫🇷 Comparaison avec le national', 0, 1], ['rang', '🗺️ Place parmi les régions', 0], ['pdm', '🍏 Part d’Apple', 0], ['fsm', '💳 Taux FSM', 0], ['jours', '⏳ Jours restants', 1],
+const RG_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '🎯 Taux de la région', 1], ['ventes', '📈 Ventes de la région', 1], ['compar', '🇫🇷 Comparaison avec le national', 0, 1], ['rang', '🗺️ Place parmi les régions', 0], ['pdm', POMME + ' Part d’Apple', 0], ['fsm', '💳 Taux FSM', 0], ['jours', '⏳ Jours restants', 1],
   ['topmag', '🏬 Meilleurs magasins', 1, 1], ['prog', '🚀 Plus fortes progressions', 0, 1], ['topw', '⌚ Magasins : plus de montres', 0, 1], ['topa', '🎧 Magasins : plus d’AirPods', 0, 1], ['topvend', '👥 Meilleurs vendeurs', 1, 1],
-  ['tableau', '📋 Tableau des magasins', 1], ['offres', '🏷️ Offres Apple', 1], ['defi', '💪 Défi', 0, 1], ['question', '💬 Question à l’équipe', 0, 1], ['fin', '✨ Phrase de fin', 1]];
+  ['tableau', '📋 Tableau des magasins', 1], ['offres', '🏷️ Offres Apple', 1], ['defi', '💪 Défi', 0, 1], ['question', '💬 Question à l’équipe', 0, 1], ['fin', '✨ Phrase de fin', 1], ['logo', POMME + ' Logo Apple (sinon pomme verte)', 1, 1]];
 let rgGraine = 0, rgSauve = Promise.resolve();
 const rgPrepare = b => b ? (b.texte_prepare != null ? b.texte_prepare : b.perso ? '' : b.texte || '') : '';
 function rgOpt(){
   const O = W.region_options || {}, mode = O.mode === 'lundi' && rgPrepare((W.briefs || [])[0]) ? 'lundi' : 'carte', C = O[mode] || {};
-  return {mode, nv: O.nv || 10, nm: O.nm || 3, cv: O.cv === 'tx' ? 'tx' : 'acc', c: Object.fromEntries(RG_ELEMENTS.filter(e => mode === 'carte' || e[3]).map(([k, , d]) => [k, k in C ? !!C[k] : mode === 'carte' && !!d]))};
+  return {mode, nv: O.nv || 10, nm: O.nm || 3, cv: O.cv === 'tx' ? 'tx' : 'acc', c: Object.fromEntries(RG_ELEMENTS.filter(e => mode === 'carte' || e[3]).map(([k, , d]) => [k, k in C ? !!C[k] : (mode === 'carte' || k === 'logo') && !!d]))};
 }
 function rgBlocs(o){
   const D = rgDonnees((W.briefs || [])[0]), {S, N, A} = D, J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) + rgGraine, pick = L => L[((j % L.length) + L.length) % L.length], c = o.c;
@@ -1184,10 +1186,10 @@ function rgBlocs(o){
 }
 function rgCompose(){
   const o = rgOpt(), B = rgBlocs(o);
-  if (o.mode === 'carte') return ['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n');
+  if (o.mode === 'carte') return pommeTxt(['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n'), o.c.logo);
   // brief du lundi : les éléments cochés sont ajoutés juste avant la phrase de fin
   const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
-  return [...P, ...plus, ...(der ? [der] : [])].join('\n\n');
+  return pommeTxt([...P, ...plus, ...(der ? [der] : [])].join('\n\n'), o.c.logo);
 }
 function rgLibre(){ const t = document.getElementById('brieftxt'); return !t || !(t.dataset.dirty || t.dataset.garde) || confirm('Refaire le texte avec les cases cochées ? Tes modifications à la main seront perdues.'); }
 function rgPoser(){ const t = document.getElementById('brieftxt'); if (!t) return; t.value = rgCompose(); delete t.dataset.dirty; delete t.dataset.garde; const i = document.getElementById('rggarde'); if (i) i.remove(); rgAlerte(); }
