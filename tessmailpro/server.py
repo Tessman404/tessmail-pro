@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.55.0"
+VERSION = "0.56.0"
 
 
 def _options():
@@ -1811,6 +1811,139 @@ def refresh_apple_mag(auto=False):
     return d["apple_mag"]
 
 
+# ---------- Commandes fibre (« Commande parfaite » de Focus) : PTO, questionnaire PREDY, annulations, adresses. Lu seulement à la demande.
+CMD_SRC = "Cpmkbd048vgf9hn2n1u3m4ct4t"
+CMD_KPI = {"NbCmdeFibre": "fib", "NbCmdeEligiblePredy": "eli", "NbCmdeFormPrepRdvComplet": "com", "NbCmdePTO": "pto", "NbCmdePTONonIdentifiee": "non",
+           "NbCmdeFibreAnnulAvantRdv": "ann", "NbCmdeFibrePbAdr": "adr", "NbCommandePTOPredy": "pp"}
+CMD_DETAIL = {"NbCmdeEligiblePredyDetail": "eli", "NbCmdeFormPrepRdvCompletDetail": "com", "NbCmdePTONonIdentifieeDetail": "non",
+              "NbCommandePTOPredyDetail": "pp", "NbCmdeFibrePbAdrDetail": "adr", "NbCmdeFibreAnnulAvantRdvDetail": "ann"}
+
+
+def cmd_corps(lignes, filtres, mag="G587"):
+    """Requête Focus sur les commandes fibre du magasin. lignes : [(dimension, [attributs])]."""
+    dim = lambda n, axe, attrs: {"Name": n, "Axis": axe, "ReadMode": "Booked", "Attributes": [{"Name": a, "Obtainability": "Always"} for a in attrs]}
+    mes = dim("CustomDimension1", "Columns", ["[Measures].[Measures]"])
+    mes["Members"] = [{"MemberName": "SignedData", "Visibility": "Visible"}]
+    noeud = {"SetOperand": {"ConvertToFlatSelection": True, "FieldName": "[HIER].key", "Hierarchy": {"Name": "HIER_OS"},
+                            "Elements": [{"Comparison": "=", "Hierarchy": {"Name": "HIER_OS"}, "Low": "[HIER].[HIER_OS].&[%s]" % mag}]}}
+    version = {"SetOperand": {"Elements": [{"Comparison": "=", "Low": "public.Actual"}], "FieldName": "Version.ID"}}
+    return {"Analytics": {"Capabilities": INA_CAPS, "Language": "FR",
+        "DataSource": {"ObjectName": "/t.3.%s/%s_qs" % (CMD_SRC, CMD_SRC), "SchemaName": "TENANT_3", "Type": "Planning"},
+        "Definition": {
+            "Dimensions": [mes, dim("Account.ID", "Columns", ["Account.ID"])] + [dim(n, "Rows", a) for n, a in lignes],
+            "DynamicFilter": {"Selection": {"Operator": {"Code": "And", "SubSelections": [version, noeud] + filtres}}},
+            "ResultSetFeatureRequest": {"ResultEncoding": "None", "ResultFormat": "Version2",
+                                        "SubSetDescription": {"ColumnFrom": 0, "ColumnTo": 50, "RowFrom": 0, "RowTo": 20000}}}}}
+
+
+def _cmd_cumul(o, row, v):
+    """Ajoute une ligne « indicateur du mois » (grand public + pro)."""
+    p = (row.get("SousKPI_LBH.ID") or "").split("-")
+    k = CMD_KPI.get(p[1]) if len(p) == 3 else None
+    n = int(round(v.get("VolReel") or 0))
+    if k and n:
+        m = o.setdefault(row.get("Date.CALMONTH") or "", {})
+        m[k] = m.get(k, 0) + n
+
+
+def cmd_fusion(ancien, lignes, jour):
+    """Commandes du détail Focus (30 derniers jours glissants) ajoutées à celles déjà connues : le suivi reste même quand Focus ne les montre plus."""
+    L = {n: dict(c, focus=False) for n, c in (ancien or {}).items()}
+    for row, v in lignes:
+        num = str(row.get("NumeroDeLaCommande.ID") or "").strip()
+        if not num or num == "#":
+            continue
+        c = {k: 1 if (v.get(a) or 0) > 0 else 0 for a, k in CMD_DETAIL.items()}
+        old = L.get(num) or {}
+        c.update(d=str(row.get("Date.DATE") or "")[:10], c=(row.get("HIER.Description") or "").strip(), focus=True)
+        if old.get("relance"):
+            c["relance"] = old["relance"]
+        if c["com"]:   # date à laquelle on a vu le questionnaire passer à « complété »
+            if old.get("com_le"):
+                c["com_le"] = old["com_le"]
+            elif old and not old.get("com"):
+                c["com_le"] = jour
+        L[num] = c
+    limite = (dt.date.fromisoformat(jour) - dt.timedelta(days=120)).isoformat()
+    return {n: c for n, c in L.items() if (c.get("d") or "") >= limite}
+
+
+def refresh_commandes():
+    t = dt.date.today()
+    maj = {}
+    try:
+        o = _options()
+        if (o.get("focus_identifiant") or "").strip():
+            owa._WEB["ident"] = (o["focus_identifiant"].strip(), o.get("focus_mot_de_passe") or "")
+        eq = lambda champ, vals: {"SetOperand": {"Elements": [{"Comparison": "=", "Low": v} for v in vals], "FieldName": champ}}
+        entre = lambda champ, a, b: {"SetOperand": {"Elements": [{"Comparison": "BETWEEN", "Low": a, "High": b}], "FieldName": champ}}
+        vol, kpi, mois = eq("Account.ID", ["VolReel"]), ("SousKPI_LBH", ["SousKPI_LBH.ID"]), ("Date.CALMONTH", ["Date.CALMONTH"])
+        M, C = {}, {}
+        for row, v in _ina_lignes(_ina(cmd_corps([mois, kpi], [vol, entre("Date.CALMONTH", "%d01" % (t.year - 1), t.strftime("%Y%m"))]))):
+            _cmd_cumul(M, row, v)
+        if not M:
+            raise RuntimeError("Focus : aucune commande fibre trouvée")
+        prec = t.replace(day=1) - dt.timedelta(days=1)
+        for row, v in _ina_lignes(_ina(cmd_corps([("HIER", ["HIER.ID", "HIER.Description"]), mois, kpi],
+                                                 [vol, entre("Date.CALMONTH", min("%d01" % t.year, prec.strftime("%Y%m")), t.strftime("%Y%m"))]))):
+            nom = (row.get("HIER.Description") or "").strip()
+            if nom and re.fullmatch(r"[A-Z]\d{3}-\d+", str(row.get("HIER.ID") or "")):
+                _cmd_cumul(C.setdefault(nom, {}), row, v)
+        D = _ina_lignes(_ina(cmd_corps([("NumeroDeLaCommande", ["NumeroDeLaCommande.ID"]), ("Date.DATE", ["Date.DATE"]), ("HIER", ["HIER.Description"])],
+                                       [eq("SousKPI_LBH.ID", ["#"]), entre("Date.DATE", (t - dt.timedelta(days=62)).isoformat(), t.isoformat())])))
+        if not any(str(r.get("NumeroDeLaCommande.ID") or "#") != "#" for r, _ in D):
+            raise RuntimeError("Focus : liste des commandes vide")
+        au = ""
+        try:   # date de remontée des données affichée par Focus
+            R = cmd_corps([("DateRemonteeDonnees.DATE", ["DateRemonteeDonnees.DATE"])], [])
+            R["Analytics"]["Definition"]["DynamicFilter"] = {"Selection": {"SetOperand": {"Elements": [{"Comparison": ">", "Low": "2020-01-01"}], "FieldName": "DateRemonteeDonnees.DATE"}}}
+            au = max((str(r.get("DateRemonteeDonnees.DATE") or "")[:10] for r, _ in _ina_lignes(_ina(R))), default="")
+        except Exception as e:
+            log("Commandes (date des données) :", e)
+        maj = {"mois": M, "conseillers": {n: c for n, c in C.items() if c}, "au": au, "maj": now_s(), "error": ""}
+        log("Commandes fibre : %d commandes lues" % len(D))
+    except Exception as e:
+        log("Commandes fibre :", e)
+        D, maj = None, {"error": str(e)[:300]}
+    with LOCK:
+        d = load()
+        X = d.setdefault("commandes", {})
+        if D is not None:
+            X["liste"] = cmd_fusion(X.get("liste"), D, t.isoformat())
+        X.update(maj, essai=now_s(), en_cours=False)
+        save(d)
+    return X
+
+
+def commandes_bg(auto=False):
+    """Bouton « Mettre à jour » de l'onglet Commandes (auto : première ouverture, tant qu'il n'y a encore rien)."""
+    with LOCK:
+        d = load()
+        X = d.setdefault("commandes", {})
+        recent = (dt.datetime.now() - dt.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
+        if (X.get("en_cours") and (X.get("lance") or "") > recent) or (auto and X.get("essai")):
+            return {"ok": True, "deja": True}
+        X.update(en_cours=True, lance=now_s())
+        save(d)
+    threading.Thread(target=refresh_commandes, daemon=True).start()
+    return {"ok": True}
+
+
+def commande_relance(num, on):
+    """Client relancé pour son questionnaire : case cochée par Thomas, gardée sur le mini PC."""
+    with LOCK:
+        d = load()
+        c = ((d.get("commandes") or {}).get("liste") or {}).get(num)
+        if not c:
+            return {"ok": False, "error": "Commande introuvable"}
+        if on:
+            c["relance"] = dt.date.today().isoformat()
+        else:
+            c.pop("relance", None)
+        save(d)
+        return {"ok": True, "relance": c.get("relance")}
+
+
 def brief_mag_options(opts):
     """Éléments cochés pour le message du Brief Magasin (gardés sur le mini PC : mêmes choix sur le Mac et les iPhone)."""
     ok = {str(k)[:20]: bool(v) for k, v in list((opts if isinstance(opts, dict) else {}).items())[:20]}
@@ -2322,7 +2455,7 @@ def work_payload(public=False):
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
     out = {"version": VERSION, "etat": _status(), "taches": taches, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
-                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -2781,6 +2914,11 @@ def tool_call(name, args):
         t = json.dumps(refresh_apple_mag(), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "commandes":   # suivi des commandes fibre (partie « actualiser » : relit Focus)
+        if args.get("partie") == "actualiser":
+            refresh_commandes()
+        with LOCK:
+            return load().get("commandes") or {}
     if name == "lire_capture" and args.get("fichier") == "apple_annees":
         with LOCK:
             d = load()
@@ -3105,6 +3243,10 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, focus_refresh_bg())
             elif p == "/api/jour-exclu":
                 return self._send(200, set_jour_exclu(str(b.get("jour") or ""), bool(b.get("on"))))
+            elif p == "/api/commandes":
+                return self._send(200, commandes_bg(bool(b.get("auto"))))
+            elif p == "/api/commande-relance":
+                return self._send(200, commande_relance(str(b.get("num") or ""), bool(b.get("on"))))
             elif p == "/api/avis-import":
                 return self._send(200, avis_import(b.get("items")))
             elif p == "/api/avis-refresh":
@@ -3122,7 +3264,7 @@ def main():
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))

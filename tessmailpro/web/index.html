@@ -162,6 +162,13 @@ input,select,textarea{font-size:16px!important}
 .bmscore{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.bmscore>div{flex:1 1 90px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.bmscore b{display:block;font-size:1.35rem;white-space:nowrap}.bmscore span{font-size:.7rem;color:var(--mut)}
 .bmlane{display:grid;grid-template-columns:90px 1fr 50px 230px;align-items:center;gap:8px;padding:5px 0;font-size:.88rem}.bmnom{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bmdet{font-size:.78rem;white-space:nowrap}
 .bmpiste{height:18px;border-radius:10px;background:rgba(255,255,255,.06)}.bmpiste i{display:block;height:100%;border-radius:10px}
+.cmdk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.cmdk div{padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}.cmdk b{display:block;font-size:1.35rem}.cmdk span{font-size:.74rem;color:var(--mut);display:block}
+.cmdl{display:grid;grid-template-columns:92px 110px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:9px 4px;border-top:1px solid var(--line);font-size:.86rem}
+.cmdl .num{font-family:ui-monospace,Menlo,monospace;font-size:.8rem;background:none;border:0;color:#c4b5fd;cursor:pointer;padding:4px 0;text-align:left}
+.cmdl .tags{display:flex;gap:5px;flex-wrap:wrap}.cmdl .tag{font-weight:700}
+.cmdt{width:100%;border-collapse:collapse;font-size:.84rem}.cmdt td,.cmdt th{padding:7px 8px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}.cmdt th{color:var(--mut);font-weight:600;font-size:.74rem}.cmdt td:first-child,.cmdt th:first-child{text-align:left}
+@media(max-width:640px){.cmdk{grid-template-columns:1fr 1fr}.cmdl{grid-template-columns:minmax(0,1fr) auto}.cmdl .qui{text-align:right}.cmdl .det{grid-column:1/-1}.cmdl .rel{grid-column:1/-1}.cmdt td,.cmdt th{padding:7px 5px;font-size:.78rem}}
 @media(max-width:640px){.bmlane{grid-template-columns:80px 1fr 50px}.bmdet{grid-column:1/-1;margin:-4px 0 2px}}
 .bmopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:6px}.bmopts label{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:.85rem;cursor:pointer}.bmopts input{width:19px;height:19px;flex:none;accent-color:#a855f7;margin:0}.bmopts label:has(input:checked){border-color:#a855f799;background:rgba(168,85,247,.16)}
 .rgvues{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0;padding:6px;border-radius:14px;background:#181127;border:1px solid var(--line)}.rgvues button{font:inherit;font-size:.82rem;color:var(--mut);background:none;border:0;border-radius:10px;padding:8px 2px;cursor:pointer}.rgvues button span{display:block;font-size:1.15rem;margin-bottom:2px}.rgvues button.on{background:linear-gradient(135deg,#7c3aed,#a21caf);color:#fff;font-weight:700}
@@ -200,6 +207,7 @@ input,select,textarea{font-size:16px!important}
     <span class="navbr"></span>
     <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
+    <a data-s="cmd" class="sec2"><i class="mdi mdi-clipboard-list-outline"></i>Commandes</a>
     <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
     <a data-s="avis" class="sec2"><i class="mdi mdi-google"></i>Avis Google</a>
@@ -267,6 +275,7 @@ input,select,textarea{font-size:16px!important}
   <section class="sec" id="s-brief"><div class="briefsw"><button type="button" class="" onclick="show('briefmag')">🏪 Mon magasin</button><button type="button" class="on" onclick="show('brief')">🗺️ Ma région</button></div><div class="card" id="brief"></div></section>
   <section class="sec" id="s-briefmag"><div class="briefsw"><button type="button" class="on" onclick="show('briefmag')">🏪 Mon magasin</button><button type="button" class="" onclick="show('brief')">🗺️ Ma région</button></div><div class="card" id="briefmag"></div></section>
   <section class="sec" id="s-focus"><div class="card" id="focus"></div></section>
+  <section class="sec" id="s-cmd"><div class="card" id="cmd"></div></section>
   <section class="sec" id="s-objindiv"><div class="card" id="objindiv"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
   <section class="sec" id="s-avis"><div class="card" id="avis"></div></section>
@@ -454,6 +463,7 @@ function show(sec){
   document.querySelectorAll('.sec').forEach(x => x.classList.toggle('on', x.id === 's-' + sec));
   window.scrollTo(0, 0);
   if (sec === 'briefmag') bmOuvrir();
+  if (sec === 'cmd') cmdOuvrir();
 }
 document.querySelectorAll('.nav a[data-s]').forEach(a => a.onclick = () => { let s = a.dataset.s; if (s === 'brief') { s = 'briefmag'; try { s = localStorage.getItem('briefVue') || s; } catch (e) {} } show(s); });   // un seul menu : on rouvre le dernier brief regardé
 let wOff = 0, aMode = 'w';
@@ -780,6 +790,74 @@ function avisCard(){
         <div style="font-size:.86rem;line-height:1.5">${a.texte ? surl(a.texte, a.prenoms) : '<span class="muted">(note sans commentaire)</span>'}</div></div>`).join('')
       : `<div class="muted">Aucun avis relevé pour ${lib}.</div>`}
     <div class="muted" style="font-size:.72rem;margin-top:10px">Avis lus sur la fiche Google du magasin. Un avis compte pour chaque conseiller dont le prénom apparaît dans le commentaire. « (environ) » : Google n'affiche que « il y a X semaines ».</div>`;
+}
+/* ===== Commandes fibre : questionnaires PREDY à relancer, PTO, adresses, annulations (Focus « Commande parfaite ») ===== */
+let cmdVue = 'predy', cmdQui = '', cmdLit = false;
+function cmdOuvrir(){ if (W && SEC === 'cmd' && !(W.commandes || {}).essai) cmdMaj(true); }
+async function cmdMaj(auto){
+  if (cmdLit) return; cmdLit = true; cmdCard();
+  try {
+    const r = await api('commandes', {auto: !!auto});
+    if (r && r.ok) for (let i = 0; i < 80; i++){ await new Promise(r => setTimeout(r, 3000)); try { const w = await api('work'); if (w && w.commandes) W = w; } catch (e) { continue; } if (!(W.commandes || {}).en_cours) break; }
+  } catch (e) {}
+  cmdLit = false; cmdCard();
+}
+async function cmdRelance(num, on){
+  const c = ((W.commandes || {}).liste || {})[num]; if (!c) return;
+  try { const r = await api('commande-relance', {num, on}); if (!r || !r.ok) throw 0; if (r.relance) c.relance = r.relance; else delete c.relance; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  cmdCard();
+}
+async function cmdCopie(b, num){ const t = b.innerHTML; try { await navigator.clipboard.writeText(num); b.innerHTML = '✅ Copié'; } catch (e) { b.innerHTML = '⚠️ Copie refusée'; } setTimeout(() => b.innerHTML = t, 1500); }
+function cmdNoms(L){   // prénom, avec l'initiale du nom si deux conseillers ont le même
+  const U = [...new Set(L)], pr = U.map(bmPrenom); return Object.fromEntries(U.map((n, i) => [n, pr.filter(p => p === pr[i]).length > 1 ? pr[i] + ' ' + n.trim().charAt(0) + '.' : pr[i]]));
+}
+const cmdTx = (a, b) => b ? a / b : null, cmdPc = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', cmdJ = x => (x || '').slice(8, 10) + '/' + (x || '').slice(5, 7);
+const cmdSom = L => L.reduce((o, m) => { Object.entries(m || {}).forEach(([k, v]) => o[k] = (o[k] || 0) + v); return o; }, {});
+const cmdRates = m => ({predy: cmdTx(m.com || 0, m.eli || 0), pto: cmdTx(m.non || 0, (m.non || 0) + (m.pto || 0)), ann: cmdTx(m.ann || 0, m.fib || 0), adr: cmdTx(m.adr || 0, m.fib || 0)});
+const CMD_BUT = {predy: v => v >= .7, pto: v => v <= .25, ann: v => v <= .02, adr: v => v <= .009};
+const cmdCol = (k, v) => v == null ? 'var(--mut)' : CMD_BUT[k](v) ? '#4ade80' : '#f87171';
+function cmdCard(){
+  const el = document.getElementById('cmd'); if (!el) return;
+  const X = W.commandes || {}, T = Object.entries(X.liste || {}).map(([num, c]) => ({num, ...c})), N = cmdNoms([...T.map(c => c.c), ...Object.keys(X.conseillers || {})]);
+  const auj = new Date(iso(new Date()) + 'T12:00'), age = c => Math.max(0, Math.round((auj - new Date(c.d + 'T12:00')) / 864e5));
+  const incomplet = c => c.eli && !c.com && !c.ann && c.focus;
+  const F = {predy: ['PREDY à relancer', incomplet], pto: ['Sans PTO', c => c.non && c.focus], adr: ['Adresse / annulées', c => (c.adr || c.ann) && c.focus], tout: ['Toutes', () => true]};
+  const qui = c => !cmdQui || c.c === cmdQui, L = T.filter(c => F[cmdVue][1](c) && qui(c)).sort((a, b) => cmdVue === 'predy' ? (!!a.relance - !!b.relance) || a.d.localeCompare(b.d) : b.d.localeCompare(a.d));
+  const mois = Object.keys(X.mois || {}).sort(), mc = mois[mois.length - 1], m = (X.mois || {})[mc] || {}, R = cmdRates(m), ml = k => { const x = MOIS[Number(k.slice(4)) - 1] || ''; return x.charAt(0).toUpperCase() + x.slice(1); };
+  const occupe = cmdLit || X.en_cours, tuile = (k, t, b, det) => `<div style="border-color:${cmdCol(k, R[k])}66"><span>${t}</span><b style="color:${cmdCol(k, R[k])}">${cmdPc(R[k])}</b><span>${det} · but ${b}</span></div>`;
+  const tag = (t, c) => `<span class="tag" style="background:${c}22;color:${c}">${t}</span>`;
+  const tags = c => [c.ann ? tag('Annulée', '#f87171') : '', c.com ? tag('PREDY complété' + (c.com_le ? ' (vu le ' + cmdJ(c.com_le) + ')' : ''), '#4ade80') : c.eli ? tag('PREDY non complété', '#fbbf24') : tag('Pas de PREDY à remplir', '#a8a3c0'),
+    c.non ? tag(c.pp ? 'PTO via PREDY' : 'Sans PTO', c.pp ? '#60a5fa' : '#f87171') : '', c.adr ? tag('Problème d’adresse', '#f87171') : '', c.focus ? '' : tag('Sortie du suivi Focus', '#a8a3c0')].join('');
+  { // message Teams : questionnaires à relancer, par conseiller
+    const P = T.filter(c => incomplet(c) && qui(c)).sort((a, b) => a.d.localeCompare(b.d)), G = {}; P.forEach(c => (G[c.c] = G[c.c] || []).push(c));
+    const E = Object.entries(G).sort((a, b) => b[1].length - a[1].length || N[a[0]].localeCompare(N[b[0]])), h = `📋 Questionnaires PREDY à relancer${X.au ? ' · données au ' + cmdJ(X.au) : ''}`, s = `${P.length} commande${P.length > 1 ? 's' : ''} fibre sans questionnaire complété`;
+    window._cmdTxt = {plain: [h, '', s, ...E.flatMap(([n, l]) => ['', `${N[n]} (${l.length})`, ...l.map(c => `• ${c.num} du ${cmdJ(c.d)}`)])].join('\n'),
+      html: `<p><b>${esc(h)}</b></p><p>${s}</p>` + E.map(([n, l]) => `<p style="margin:8px 0 0"><b>${esc(N[n])} (${l.length})</b></p>` + l.map(c => `<p style="margin:0">• ${esc(c.num)} du ${cmdJ(c.d)}</p>`).join('')).join('')};
+  }
+  const an = String(mc || '').slice(0, 4), act = [...new Set(T.filter(c => c.focus).map(c => c.c))], eq = Object.entries(X.conseillers || {}).filter(([n]) => act.includes(n)).map(([n, M]) => { const A = cmdSom(Object.entries(M).filter(([k]) => k.startsWith(an)).map(x => x[1])), D = M[mc] || {}; return {n, A, D, r: cmdRates(A), rd: cmdRates(D), reste: T.filter(c => incomplet(c) && c.c === n).length}; }).sort((a, b) => b.reste - a.reste || N[a.n].localeCompare(N[b.n]));
+  const cel = (k, v, d) => `<td><b style="color:${cmdCol(k, v)}">${cmdPc(v)}</b>${d ? ` <span class="muted">${d}</span>` : ''}</td>`;
+  const lu = String(X.maj || '').match(/^\d{4}-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+  el.innerHTML = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-clipboard-list-outline"></i>Commandes fibre · Guérande</h2>
+      <div class="row"><button class="btn" onclick="cmdMaj()" ${occupe ? 'disabled' : ''}>${occupe ? '⏳ Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Mettre à jour'}</button>
+      <button class="btn alt" onclick="copierTexte(this, window._cmdTxt)" ${T.length ? '' : 'disabled'}><i class="mdi mdi-content-copy"></i>Copier les relances PREDY</button></div></div>
+    <div class="muted" style="font-size:.8rem;margin-top:6px">${X.au ? `Données Focus au ${cmdJ(X.au)}` : ''}${lu ? ` · lues le ${lu[2]}/${lu[1]} à ${lu[3]}h${lu[4]}` : ''}</div>
+    ${X.error && !occupe ? `<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(X.error)}</div>` : ''}
+    ${!mc ? `<div class="empty">${occupe ? 'Première lecture en cours…' : 'Aucune commande lue. Clique sur « Mettre à jour ».'}</div>` : `
+    <div class="grp">${ml(mc)}</div>
+    <div class="cmdk" style="margin-top:0">${tuile('predy', 'Questionnaire PREDY', '≥ 70 %', `${m.com || 0}/${m.eli || 0}`)}${tuile('pto', 'Commandes sans PTO', '≤ 25 %', `${m.non || 0}/${(m.non || 0) + (m.pto || 0)}`)}${tuile('ann', 'Annulations', '≤ 2 %', `${m.ann || 0}/${m.fib || 0}`)}${tuile('adr', 'Problèmes d’adresse', '≤ 0,9 %', `${m.adr || 0}/${m.fib || 0}`)}</div>
+    <div class="grp">Suivi des commandes (30 derniers jours)</div>
+    <div class="filters">${Object.entries(F).map(([k, f]) => `<span class="f ${cmdVue === k ? 'on' : ''}" onclick="cmdVue='${k}';cmdCard()">${f[0]} <em>${T.filter(c => f[1](c) && qui(c)).length}</em></span>`).join('')}
+      <select class="f" aria-label="Conseiller" onchange="cmdQui=this.value;cmdCard()"><option value="">Tous les conseillers</option>${[...new Set(T.map(c => c.c))].sort((a, b) => N[a].localeCompare(N[b])).map(n => `<option value="${esc(n)}" ${cmdQui === n ? 'selected' : ''} style="color:#000">${esc(N[n])}</option>`).join('')}</select></div>
+    ${L.length ? L.map(c => `<div class="cmdl" style="${c.relance && cmdVue === 'predy' ? 'opacity:.6' : ''}"><div><b>${cmdJ(c.d)}</b> <span class="muted" style="font-size:.76rem">${age(c)} j</span></div><b class="qui">${esc(N[c.c] || c.c)}</b>
+      <div class="det"><button class="num" title="Copier le numéro" onclick="cmdCopie(this,'${esc(c.num)}')">${esc(c.num)} <i class="mdi mdi-content-copy"></i></button><div class="tags">${tags(c)}</div></div>
+      <div class="rel">${incomplet(c) ? `<label style="cursor:pointer;font-size:.8rem;white-space:nowrap"><input type="checkbox" ${c.relance ? 'checked' : ''} onchange="cmdRelance('${esc(c.num)}',this.checked)"> ${c.relance ? 'Relancé le ' + cmdJ(c.relance) : 'Client relancé'}</label>` : ''}</div></div>`).join('') : '<div class="empty">Aucune commande dans cette liste.</div>'}
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Clique sur un numéro pour le copier. Focus ne donne pas le nom du client ni la date de son rendez-vous.</div>
+    <div class="grp" style="margin-top:20px">Par conseiller</div>
+    <div style="overflow-x:auto"><table class="cmdt"><tr><th>Conseiller</th><th>À relancer</th><th>PREDY ${ml(mc).toLowerCase()}</th><th>PREDY ${an}</th><th>Sans PTO ${an}</th></tr>
+      ${eq.map(x => `<tr><td><b>${esc(N[x.n])}</b></td><td><b>${x.reste}</b></td>${cel('predy', x.rd.predy, `${x.D.com || 0}/${x.D.eli || 0}`)}${cel('predy', x.r.predy)}${cel('pto', x.r.pto)}</tr>`).join('')}</table></div>
+    <div class="grp" style="margin-top:20px">Mois par mois</div>
+    <div style="overflow-x:auto"><table class="cmdt"><tr><th>Mois</th><th>Fibre</th><th>PREDY</th><th>Sans PTO</th><th>Annul.</th><th>Adresse</th></tr>
+      ${mois.slice(-12).reverse().map(k => { const M = X.mois[k], r = cmdRates(M); return `<tr><td>${ml(k)} ${k.slice(0, 4)}</td><td>${M.fib || 0}</td>${['predy', 'pto', 'ann', 'adr'].map(q => cel(q, r[q])).join('')}</tr>`; }).join('')}</table></div>`}`;
 }
 /* ===== Brief Région : 4 vues (points clés, magasins, vendeurs, message) ===== */
 // logo Apple : une icône à l'écran (visible partout), le caractère U+F8FF dans les messages (visible seulement sur les appareils Apple)
@@ -1984,7 +2062,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); lancementCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); lancementCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard(); cmdCard(); cmdOuvrir();
   pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }
