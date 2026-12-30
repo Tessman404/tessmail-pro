@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.51.2"
+VERSION = "0.51.3"
 
 
 def _options():
@@ -1785,7 +1785,7 @@ def brief_reg_options(o):
     cases = lambda x: {str(k)[:20]: bool(v) for k, v in list((x if isinstance(x, dict) else {}).items())[:30]}
     nb = lambda v, ok, df: v if v in ok else df
     r = {"mode": "lundi" if o.get("mode") == "lundi" else "carte", "carte": cases(o.get("carte")), "lundi": cases(o.get("lundi")),
-         "nv": nb(o.get("nv"), (3, 5, 10), 10), "nm": nb(o.get("nm"), (3, 5), 3), "cv": "acc" if o.get("cv") == "acc" else "taux"}
+         "nv": nb(o.get("nv"), (3, 5, 10), 10), "nm": nb(o.get("nm"), (3, 5), 3), "cv": "tx" if o.get("cv") == "tx" else "acc"}
     with LOCK:
         d = load()
         d["region_options"] = r
