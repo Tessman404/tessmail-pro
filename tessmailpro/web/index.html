@@ -880,7 +880,7 @@ function avisCard(){
 /* ===== Brief Région : 4 vues (points clés, magasins, vendeurs, message) ===== */
 // logo Apple : une icône à l'écran (visible partout), le caractère U+F8FF dans les messages (visible seulement sur les appareils Apple)
 const POMME = '<i class="mdi mdi-apple"></i>', pommeHtml = t => String(t).replaceAll('🍏', POMME), pommeTxt = (t, oui) => oui ? t.replaceAll('🍏', '\uF8FF') : t;
-let rgVue = 'points', rgOuvert = null, rgTri = 't', rgMag = '', rgTout = false, rgFiltre = 'tous';
+let rgVue = 'points', rgOuvert = null, rgTri = 't', rgPer = 'mois', rgMag = '', rgTout = false, rgFiltre = 'tous';
 const rgPct = v => v == null || v < 0 ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', rgNb = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
 const rgCoul = v => v == null ? '#a8a3c0' : v >= .3 ? '#4ade80' : v >= .2 ? '#fbbf24' : '#f87171';
 const rgCode = n => (String(n || '').match(/^[A-Z]\d{3}/) || [''])[0], rgNom = n => String(n || '').replace(/^[A-Z]\d{3}\s+/, '');
@@ -963,6 +963,8 @@ function rgVendeurs(D){
   const R = W.region_vendeurs || {}, lit = bmLit || (W.apple_mag || {}).en_cours;
   const bas = `<button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button>`;
   const err = R.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(R.error)}${R.maj ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : '';
+  const ans = Object.keys(W.apple_annees || {}).filter(a => (W.apple_annees[a].vendeurs || []).length).sort().reverse(); if (!ans.includes(rgPer)) rgPer = 'mois';
+  if (rgPer !== 'mois') D = {...D, V: anVend(rgPer)};
   if (!D.V.length) return bas + err + '<div class="muted" style="font-size:.85rem;margin-top:8px">Pas encore de résultats : clique sur « Actualiser les ventes ».</div>';
   const val = v => v[rgTri], C = Object.entries(D.noms).filter(([c]) => D.V.some(v => v.par[c])).sort((x, y) => x[1].localeCompare(y[1]));
   if (rgMag && !C.some(([c]) => c === rgMag)) rgMag = '';
@@ -971,15 +973,16 @@ function rgVendeurs(D){
   const ok = v => rgTri !== 'x' || v.i >= 5, cl = T.filter(ok).sort((x, y) => val(y) - val(x) || y.t - x.t || y.x - x.x || x.nom.localeCompare(y.nom)), petits = T.filter(v => !ok(v)).sort((x, y) => y.t - x.t || y.i - x.i);
   cl.forEach((v, i) => { const p = cl[i - 1]; v.rang = p && val(p) === val(v) && p.t === v.t && p.i === v.i ? p.rang : i + 1; });   // mêmes chiffres = même place
   const max = Math.max(.01, ...cl.map(val)), moi = cl.findIndex(v => v.nom === 'TESSON THOMAS'), N = rgTout ? cl.length : 15, aff = cl.slice(0, N).map((v, i) => [v, i]); if (moi >= N) aff.push([cl[moi], moi]);
-  const ligne = (v, i) => `<div class="bmlane ${v.nom === 'TESSON THOMAS' ? 'rgmoi' : ''}"><span class="bmnom">${i == null ? '' : `<span class="muted">${v.rang}.</span> `}${esc(rgVendeurNom(v.nom))}</span><div class="bmpiste"><i style="width:${i == null ? 0 : Math.max(0, val(v)) / max * 100}%;background:${rgTri === 'x' ? rgCoul(v.x) : '#a855f7'}"></i></div><b style="text-align:right;white-space:nowrap">${RG_TRIS[rgTri][1](v)}</b><span class="muted bmdet"><b style="color:#c4b5fd">${esc(D.noms[v.mag] || v.mag)}</b> · ⌚ ${v.w} · 🎧 ${v.a} · ${v.i} iPhone${rgTri === 'x' ? '' : ' · ' + rgPct(v.x)}</span></div>`;
-  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="grp" style="margin:0">Meilleurs vendeurs Apple de la région</div>${bas}</div>${err}${bmHeure(R)}
+  const ligne = (v, i) => `<div class="bmlane ${v.nom === 'TESSON THOMAS' ? 'rgmoi' : ''}"><span class="bmnom">${i == null ? '' : `<span class="muted">${v.rang}.</span> `}${esc(rgVendeurNom(v.nom))}</span><div class="bmpiste"><i style="width:${i == null ? 0 : Math.max(0, val(v)) / max * 100}%;background:${rgTri === 'x' ? rgCoul(v.x) : '#a855f7'}"></i></div><b style="text-align:right;white-space:nowrap">${RG_TRIS[rgTri][1](v)}</b><span class="muted bmdet"><b style="color:#c4b5fd">${esc(D.noms[v.mag] || v.mag)}</b> · ⌚ ${v.w} · 🎧 ${v.a} · ${v.i} iPhone${rgTri === 'x' ? '' : ' · ' + rgPct(v.x)}${v.fr ? ` · 🇫🇷 ${plOrd(v.fr)}` : ''}</span></div>`;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="grp" style="margin:0">Meilleurs vendeurs Apple de la région</div>${bas}</div>${err}${bmHeure(R)}${numeroUnCarte('reg')}
+    ${ans.length ? `<div class="filters" style="margin-top:8px">${[['mois', (m => m.charAt(0).toUpperCase() + m.slice(1))(MOIS[Number((R.fin || '').slice(5, 7)) - 1] || 'mois')], ...ans.map(a => [a, 'Année ' + a])].map(([v, n]) => `<button type="button" class="f ${rgPer === v ? 'on' : ''}" onclick="rgPer='${v}';rgRefait()">${n}</button>`).join('')}</div>` : ''}
     <div class="filters" style="margin-top:8px">${Object.entries(RG_TRIS).map(([k, x]) => `<button type="button" class="f ${rgTri === k ? 'on' : ''}" onclick="rgTri='${k}';rgRefait()">${x[0]}</button>`).join('')}
       <select aria-label="Magasin" onchange="rgMag=this.value;rgRefait()" style="background:#1c1530;color:inherit;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font:inherit;font-size:.82rem"><option value="">Tous les magasins</option>${C.map(([c, n]) => `<option value="${c}" ${c === rgMag ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-    ${moi >= 0 ? `<div style="font-size:.86rem;margin:2px 0 8px">Ta place : <b>${cl[moi].rang}${cl[moi].rang > 1 ? 'e' : 'er'} sur ${cl.length}</b>${cl.filter(v => v.rang === cl[moi].rang).length > 1 ? ' (ex æquo)' : ''}</div>` : ''}
+    ${moi >= 0 ? `<div style="font-size:.86rem;margin:2px 0 8px">Ta place : <b>${cl[moi].rang}${cl[moi].rang > 1 ? 'e' : 'er'} sur ${cl.length}</b>${cl.filter(v => v.rang === cl[moi].rang).length > 1 ? ' (ex æquo)' : ''}${cl[moi].fr ? ` · <b>${plOrd(cl[moi].fr)}</b> en France sur ${rgNb(W.apple_annees[rgPer].nb_fr)}` : ''}</div>` : ''}
     <div class="rgvl">${aff.map(([v, i]) => ligne(v, i)).join('')}</div>
     ${cl.length > 15 || (petits.length && !rgTout) ? `<button class="btn alt" style="margin-top:8px" onclick="rgTout=!rgTout;rgRefait()">${rgTout ? 'Réduire la liste' : `Voir les ${T.length} conseillers`}</button>` : ''}
     ${rgTout && petits.length ? `<div class="grp" style="margin-top:12px">Moins de 5 iPhone : pas classés au taux</div><div class="rgvl">${petits.map(v => ligne(v, null)).join('')}</div>` : ''}
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = AOC (accessoires connectés : ⌚ + 🎧) ÷ iPhone neufs, à partir de 5 iPhone vendus. Un conseiller passé par plusieurs magasins est compté une seule fois.</div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = AOC (accessoires connectés : ⌚ + 🎧) ÷ iPhone neufs, à partir de 5 iPhone vendus. Un conseiller passé par plusieurs magasins est compté une seule fois.${rgPer !== 'mois' ? ' 🇫🇷 = place en France au nombre d’AOC.' : ''}</div>`;
 }
 async function majApple(btn){
   const avant = (W.apple_region || {}).essai || '';
@@ -1048,13 +1051,14 @@ function bmMessage(){
   if (o.place) bloc(placeLignes((W.apple_region || {}).place, (/^de /.test(D.mois) ? D.mois.replace(/^de /, 'en ') : D.mois.replace(/^d’/, 'en '))));
   if (o.placean && an) bloc(placeLignes(W.apple_annees[an].place, 'depuis le début de ' + an));
   if (o.classement && pAcc.length) bloc(['🏆 Nos meilleurs vendeurs, en nombre d’AOC', ...pAcc]);
+  if (o.numero1) bloc(numeroUnLignes('mag'));
   if (o.classtaux && pTaux.length) bloc(['🎯 Les meilleurs taux du magasin', ...pTaux]);
   bloc([o.tableau && '[TABLEAU]']); bloc([o.question && quest]); bloc([o.fin && fin]);
   return pommeTxt(B.join('\n\n'), o.logo);
 }
 // éléments à cocher pour composer le message (3e valeur : coché au départ)
 const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 AOC vendus', 1], ['place', '🏅 Place du magasin (région et France)', 1], ['placean', '📅 Place du magasin sur l’année', 0], ['pdm', POMME + ' Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
-  ['classement', '🏆 Classement : AOC puis taux', 1], ['classtaux', '🎯 Classement : taux seul', 0], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1], ['logo', POMME + ' Logo Apple (sinon pomme verte)', 1]];
+  ['classement', '🏆 Classement : AOC puis taux', 1], ['classtaux', '🎯 Classement : taux seul', 0], ['numero1', '👑 N°1 de l’année', 0], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1], ['logo', POMME + ' Logo Apple (sinon pomme verte)', 1]];
 function bmOptions(){ const O = (W.apple_mag || {}).options || {}; return Object.fromEntries(BM_ELEMENTS.map(([k, , def]) => [k, k in O ? !!O[k] : !!def])); }
 let bmSauve = Promise.resolve();
 function bmCoche(c){
@@ -1115,7 +1119,7 @@ function briefMagCard(force){
     <div class="grp">Résultats individuels, classés par nombre d’AOC puis par taux</div>
     <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.t) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${x.t} AOC</b><span class="muted bmdet"><b style="color:var(--txt)">🎯 ${bmPct(x)}</b> · ⌚ ${x.w} · 🎧 ${x.a} · ${x.i} iPhone</span></div>`).join('')}</div>
     <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = AOC, les accessoires connectés (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À nombre d’AOC égal, le meilleur taux passe devant.</div>
-    ${placeCarte()}
+    ${numeroUnCarte('mag')}${placeCarte()}
     ${tabCarte('mag')}
     <div class="grp" style="margin-top:14px">Ce que je mets dans le message</div>
     <div class="bmopts">${BM_ELEMENTS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${bmOptions()[k] ? 'checked' : ''} onchange="bmCoche(this)"><span>${n}</span></label>`).join('')}</div>
@@ -1162,7 +1166,7 @@ function rgOffres(){
 }
 // [clé, libellé, coché au départ, proposé aussi avec le brief du lundi]
 const RG_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '🎯 Taux de la région', 1], ['ventes', '📈 Ventes de la région', 1], ['compar', '🇫🇷 Comparaison avec le national', 0, 1], ['rang', '🗺️ Place parmi les régions', 0], ['pdm', POMME + ' Part d’Apple', 0], ['fsm', '💳 Taux FSM', 0], ['jours', '⏳ Jours restants', 1],
-  ['topmag', '🏬 Meilleurs magasins', 1, 1], ['prog', '🚀 Plus fortes progressions', 0, 1], ['topw', '⌚ Magasins : plus de montres', 0, 1], ['topa', '🎧 Magasins : plus d’AirPods', 0, 1], ['topvend', '👥 Meilleurs vendeurs', 1, 1],
+  ['topmag', '🏬 Meilleurs magasins', 1, 1], ['prog', '🚀 Plus fortes progressions', 0, 1], ['topw', '⌚ Magasins : plus de montres', 0, 1], ['topa', '🎧 Magasins : plus d’AirPods', 0, 1], ['topvend', '👥 Meilleurs vendeurs', 1, 1], ['numero1', '👑 N°1 de la région sur l’année', 0, 1],
   ['tableau', '📋 Tableau des magasins', 1], ['offres', '🏷️ Offres Apple', 1], ['defi', '💪 Défi', 0, 1], ['question', '💬 Question à l’équipe', 0, 1], ['fin', '✨ Phrase de fin', 1], ['logo', POMME + ' Logo Apple (sinon pomme verte)', 1, 1]];
 let rgGraine = 0, rgSauve = Promise.resolve();
 const rgPrepare = b => b ? (b.texte_prepare != null ? b.texte_prepare : b.perso ? '' : b.texte || '') : '';
@@ -1193,6 +1197,7 @@ function rgBlocs(o){
   bloc('topa', '🎧 Le plus d’AirPods', top(M, m => [m.tw || 0], 3, mG, m => `${m.court} : ${rgNb(m.tw)}`));
   if (o.cv === 'acc') bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, en nombre d’AOC`, top(D.V, v => [v.t, v.x], o.nv, vG, v => `${qui(v)} : ${rgNb(v.t) + ' AOC'}, taux ${v.i ? rgPct(v.x) : '–'} (⌚ ${v.w} · 🎧 ${v.a})`));
   else bloc('topvend', `👥 Nos ${o.nv} meilleurs vendeurs, au taux`, top(D.V.filter(v => v.i >= 5), v => [v.x, v.t], o.nv, vG, v => `${qui(v)} : ${rgPct(v.x)}, ${rgNb(v.t) + ' AOC'} pour ${v.i} iPhone`));
+  if (c.numero1){ const l = numeroUnLignes('reg'); if (l.length) B.numero1 = l.join('\n'); }
   if (c.tableau && D.L.length) B.tableau = '[TABLEAU]';
   if (c.offres){ const f = rgOffres(); if (f.length) B.offres = f.join('\n'); }
   if (c.defi) B.defi = '💪 Le défi : ' + pick(['une montre ou des AirPods présentés à chaque vente iPhone.', 'une Apple Watch essayée par chaque client iPhone.', 'une écoute de 30 secondes des AirPods proposée à chaque client iPhone.', 'chaque magasin gagne un point de taux d’ici le prochain brief.', 'montrer « Localiser » avec la montre à chaque transfert de données.']);
@@ -1202,9 +1207,9 @@ function rgBlocs(o){
 }
 function rgCompose(){
   const o = rgOpt(), B = rgBlocs(o);
-  if (o.mode === 'carte') return pommeTxt(['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n'), o.c.logo);
+  if (o.mode === 'carte') return pommeTxt(['accueil', 'region', 'compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'numero1', 'tableau', 'offres', 'defi', 'question', 'fin'].map(k => B[k]).filter(Boolean).join('\n\n'), o.c.logo);
   // brief du lundi : les éléments cochés sont ajoutés juste avant la phrase de fin
-  const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
+  const P = rgPrepare(W.briefs[0]).trim().split(/\n\s*\n/), plus = ['compar', 'topmag', 'prog', 'topw', 'topa', 'topvend', 'numero1', 'defi', 'question'].map(k => B[k]).filter(Boolean), der = P.length > 1 && P[P.length - 1].trim() !== '[TABLEAU]' ? P.pop() : null;
   return pommeTxt([...P, ...plus, ...(der ? [der] : [])].join('\n\n'), o.c.logo);
 }
 function rgLibre(){ const t = document.getElementById('brieftxt'); return !t || !(t.dataset.dirty || t.dataset.garde) || confirm('Refaire le texte avec les cases cochées ? Tes modifications à la main seront perdues.'); }
@@ -1799,6 +1804,24 @@ function tabDonnees(k, per){
   if (k === 'mag'){ const D = anneeMag(A); return {titre: `Résultats Apple ${per} · Guérande${au}`, ...bmTable(D.L, D.tot)}; }
   return {titre: `Résultats Apple ${per} · magasins de la région${au}`, ...rgTable(A.magasins)};
 }
+/* n°1 de l'année, au nombre d'AOC puis au taux : magasin (mag) ou région (reg). En janvier, c'est encore l'année qui vient de finir. */
+const anRef = () => { const L = Object.keys(W.apple_annees || {}).sort().reverse(), d = new Date(), p = String(d.getFullYear() - 1); return d.getMonth() === 0 && L.includes(p) ? p : L[0]; };
+const anVend = an => { const L = ((W.apple_annees || {})[an] || {}).vendeurs || []; return L.map(v => ({...v, t: v.w + v.a, x: v.i ? (v.w + v.a) / v.i : -1})).sort((x, y) => y.t - x.t || y.x - x.x || x.nom.localeCompare(y.nom)); };
+function numeroUn(k){
+  const an = anRef(), A = (W.apple_annees || {})[an]; if (!A) return null; const V = anVend(an);
+  let v = V[0];
+  if (k === 'mag'){ const [n, q] = Object.entries(A.mag || {}).map(([n, q]) => [n, {...q, t: q.w + q.a, x: q.i ? (q.w + q.a) / q.i : -1}]).sort((x, y) => y[1].t - x[1].t || y[1].x - x[1].x)[0] || []; if (!n) return null;
+    v = {...(V.find(o => o.nom === n) || {}), nom: n, w: q.w, a: q.a, i: q.i, t: q.t, x: q.x}; }
+  if (!v || !v.t) return null;
+  const g = V.find(o => o.nom === v.nom), d = new Date(), fini = +an < d.getFullYear() || d.getMonth() === 11;
+  return {...v, an, fini, reg: g ? 1 + V.filter(o => o.t > g.t || (o.t === g.t && o.x > g.x)).length : 0, nreg: V.length, nfr: A.nb_fr, mag: g && ((W.region_sel || {}).magasins || {})[g.mag] || ''};
+}
+function numeroUnLignes(k){
+  const v = numeroUn(k); if (!v) return []; const quand = v.fini ? `de l’année ${v.an}` : `depuis le début de ${v.an}`, fr = v.fr ? `🇫🇷 ${plOrd(v.fr)} de France sur ${rgNb(v.nfr)} vendeurs` : '';
+  return [k === 'mag' ? `👑 Notre n°1 ${quand} : ${bmPrenom(v.nom)}` : `👑 Le n°1 de la région ${v.fini ? 'en ' + v.an : quand} : ${rgVendeurNom(v.nom)}${v.mag ? ` (${v.mag})` : ''}`, `🏆 ${rgNb(v.t)} AOC (⌚ ${v.w} · 🎧 ${v.a}), taux ${rgPct(v.x)}`,
+    [k === 'mag' && v.reg ? `🗺️ ${plOrd(v.reg)} de la région sur ${rgNb(v.nreg)}` : '', fr].filter(Boolean).join(' · ')].filter(Boolean).concat('👏 Bravo !');
+}
+const numeroUnCarte = k => { const L = numeroUnLignes(k); return L.length ? `<div class="rgsi" style="margin:10px 0;border-color:#fbbf2466;background:#fbbf2412"><div class="rgst"><b>${esc(L[0])}</b></div>${L.slice(1, -1).map(l => `<div style="font-size:.84rem;margin-top:5px">${esc(l)}</div>`).join('')}</div>` : ''; };
 // place du magasin dans la région et en France (mois ou année)
 const plOrd = n => n === 1 ? '1er' : rgNb(n) + 'e', plTxt = (P, z) => `${plOrd(P.aoc[z][0])} sur ${rgNb(P.aoc[z][1])} en nombre d’AOC, ${plOrd(P.tx[z][0])} sur ${rgNb(P.tx[z][1])} au taux`;
 function placeLignes(P, titre){ return P && P.tx ? [`🏅 Notre magasin ${titre}`, `🗺️ Région : ${plTxt(P, 'reg')}`, `🇫🇷 France : ${plTxt(P, 'fr')}`] : []; }

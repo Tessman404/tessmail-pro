@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.53.0"
+VERSION = "0.54.0"
 
 
 def _options():
@@ -1749,6 +1749,33 @@ def set_point_vu(cree, i, vu):
     return {"ok": False, "error": "Brief remplacé entre-temps"}
 
 
+def vendeurs_france_corps(debut, fin):
+    """Requête Focus : Apple Watch, AirPods et iPhone de chaque vendeur de France."""
+    body = _apple_corps(debut, fin, "OS")
+    D = body["Analytics"]["Definition"]
+    S = D["DynamicFilter"]["Selection"]["Operator"]["SubSelections"]
+    eq = lambda champ, vals: {"SetOperand": {"Elements": [{"Comparison": "=", "Low": v} for v in vals], "FieldName": champ}}
+    S[0], S[1] = eq("Account.ID", ["VolReel"]), eq("SousKPI_LBH.ID", list(APPLE_KPI))
+    D["ResultSetFeatureRequest"]["SubSetDescription"]["RowTo"] = 60000
+    return body
+
+
+def vendeurs_annee(F, mags):
+    """Vendeurs de la région (ventes faites dans la région) avec leur place en France au nombre d'AOC. Seuls ceux de la région sont gardés."""
+    aoc = lambda o: o["w"] + o["a"]
+    T = sorted((aoc(v) for v in F), reverse=True)
+    rang = {}
+    for i, n in enumerate(T):
+        rang.setdefault(n, i + 1)
+    out = []
+    for v in F:
+        par = {c: q for c, q in v["par"].items() if c in mags}
+        if par:
+            som = {k: sum(q[k] for q in par.values()) for k in ("w", "a", "i")}
+            out.append(dict(som, nom=v["nom"], par=par, mag=max(par, key=lambda c: (sum(par[c].values()), c)), fr=rang[aoc(v)]))
+    return out
+
+
 def refresh_annees(fin):
     """Résultats Apple depuis le 1er janvier (magasin et magasins de la région). En janvier, l'année précédente est encore relevée ; ensuite elle reste gardée."""
     t = dt.date.today()
@@ -1766,8 +1793,18 @@ def refresh_annees(fin):
             if REGION_NOEUD not in N or len(R) < 3:
                 raise RuntimeError("Focus : tableau de l'année incomplet")
             A = {"debut": deb, "fin": f, "maj": now_s(), "mag": L, "magasins": sorted(R, key=lambda m: -(m["tx"] or 0)), "sel": N[REGION_NOEUD], "national": N.get("OS"), "place": place_magasin(N, mags)}
+            try:
+                F = region_vendeurs_lire(_ina(vendeurs_france_corps(deb, f)))
+                if len(F) < 500 and an < t.year:
+                    raise RuntimeError("liste des vendeurs de France incomplète")
+                A.update(vendeurs=vendeurs_annee(F, mags), nb_fr=len(F))
+            except Exception as e:
+                log("Vendeurs de France %d :" % an, e)
             with LOCK:
                 d = load()
+                V = (d.get("apple_annees") or {}).get(str(an)) or {}
+                if "vendeurs" not in A and V.get("vendeurs"):   # en cas de panne, le dernier classement reste affiché
+                    A.update(vendeurs=V["vendeurs"], nb_fr=V.get("nb_fr"))
                 d.setdefault("apple_annees", {})[str(an)] = A
                 save(d)
             log("Résultats Apple %d : %d conseillers, %d magasins" % (an, len(L), len(R)))
