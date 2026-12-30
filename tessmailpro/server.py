@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.58.1"
+VERSION = "0.58.2"
 
 
 def _options():
@@ -1955,13 +1955,13 @@ def relance_messages(X, jour):
     return out
 
 
-def relance_test_envoi(nom):
+def relance_test_envoi(nom, encore=False):
     """Envoi réel, tout de suite, à une seule personne (à la demande de Thomas). Un seul essai, une seule fois par jour et par personne."""
     jour = dt.date.today().isoformat()
     with LOCK:
         d = load()
         T = d.setdefault("relances", {}).setdefault("tests", {})
-        if T.get(nom, {}).get("jour") == jour:
+        if T.get(nom, {}).get("jour") == jour and not (encore and T[nom].get("etat") not in ("envoyé", "en cours")):
             return T[nom]
         M = relance_messages(d.get("commandes") or {}, jour)
         if nom not in M or nom == MOI:
@@ -2023,7 +2023,7 @@ def relances_envoyer(jour):
                 err = str(e)[:200]
                 log("Relance PREDY", nom, ":", err)
                 # nouvel essai seulement si on est sûr que rien n'a été écrit
-                if not re.search("introuvable|rien n'a été écrit", err):
+                if not re.search("introuvable|rien n'a été", err):
                     etat = "à vérifier"
                     break
                 etat = "échec"
@@ -3117,6 +3117,8 @@ def tool_call(name, args):
             return commande_relance(args["partie"][9:].strip(), False)
         if str(args.get("partie") or "").startswith("envoyer:"):
             return relance_test_envoi(args["partie"][8:].strip())
+        if str(args.get("partie") or "").startswith("renvoyer:"):   # après avoir vérifié à l'œil que le premier n'est pas parti
+            return relance_test_envoi(args["partie"][9:].strip(), True)
         P["test"] = RELANCES_TEST
         return P
     if name == "lire_capture" and args.get("fichier") == "commandes":   # suivi des commandes fibre (partie « actualiser » : relit Focus)

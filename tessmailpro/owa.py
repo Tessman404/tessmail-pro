@@ -806,44 +806,79 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
         hdr = tp.evaluate("() => (document.querySelector('[data-tid=\"chat-title\"], h2') || {}).innerText || ''")
         _teams_neutral(tp)
         return {"ok": True, "conversation": hdr[:80]}
-    box.first.click()
-    tp.wait_for_timeout(500)
-    tp.keyboard.press("Control+A")          # vide un éventuel brouillon resté dans la zone
-    tp.keyboard.press("Backspace")
-    tp.wait_for_timeout(300)
-    lines = message.split("\n")
-    for i, l in enumerate(lines):
-        if l:
-            tp.keyboard.type(l, delay=8)     # vraies frappes : l'éditeur de Teams les prend en compte
-        if i < len(lines) - 1:
-            tp.keyboard.press("Shift+Enter")
-    tp.wait_for_timeout(1000)
-    sent_btn = tp.locator('button[data-tid="newMessageCommands-send"], button[name="send"], button[aria-label^="Envoyer"], button[aria-label^="Send"]')
-    if sent_btn.count():
-        sent_btn.first.click()
-    else:
-        tp.keyboard.press("Enter")
-    probe = re.sub(r"\s+", " ", (preuve or message).strip())[:40]
-    ok = False
-    for _ in range(10):
+    net = lambda x: re.sub(r"\s+", "", (x or "").replace("\u200b", "").replace("\ufeff", ""))
+    probe = net(preuve or message.strip()[:25])
+    dans_zone = lambda: probe in net(box.first.inner_text(timeout=5000))
+    dans_conv = lambda: probe in net(" ".join(tp.eval_on_selector_all('[data-tid="chat-pane-message"]', "els => els.slice(-5).map(e => e.innerText)")))
+
+    def vider():
+        box.first.click()
+        tp.wait_for_timeout(300)
+        tp.keyboard.press("Control+A")
+        tp.keyboard.press("Backspace")
+        tp.wait_for_timeout(300)
+    if preuve and dans_conv():
+        _teams_neutral(tp)
+        raise RuntimeError("Teams : ce message est déjà dans la conversation, il n'a pas été renvoyé")
+    lines, ecrit = message.split("\n"), False
+    for _ in range(2):   # juste après l'ouverture, Teams peut se redessiner et perdre des lettres : on relit ce qui est écrit
+        vider()          # vide aussi un éventuel brouillon resté dans la zone
+        for i, l in enumerate(lines):
+            if l:
+                tp.keyboard.type(l, delay=8)     # vraies frappes : l'éditeur de Teams les prend en compte
+            if i < len(lines) - 1:
+                tp.keyboard.press("Shift+Enter")
         tp.wait_for_timeout(1500)
-        txt = " ".join(tp.eval_on_selector_all('[data-tid="chat-pane-message"]', "els => els.slice(-5).map(e => e.innerText)"))
-        if probe[:25] in re.sub(r"\s+", " ", txt):
-            ok = True
+        mots = lambda x: re.sub(r"[^0-9A-Za-zÀ-ÿ]", "", x or "")
+        ecrit = mots(box.first.inner_text(timeout=5000)) == mots(message)
+        if ecrit:
             break
-    if not ok:   # dernier essai : bouton Envoyer
+        tp.wait_for_timeout(5000)
+    if not ecrit:
+        vu = box.first.inner_text(timeout=5000)
+        vider()
+        _teams_neutral(tp)
+        raise RuntimeError("Teams : texte mal écrit dans la zone de saisie (%d caractères lus), effacé, rien n'a été envoyé" % len(vu))
+
+    def bouton():
+        b = tp.locator('button[data-tid="newMessageCommands-send"], button[data-tid="sendMessageCommands-send"], button[name="send"]')
+        if not b.count():
+            b = tp.locator('button[aria-label^="Envoyer ("], button[aria-label^="Send ("], button[aria-label="Envoyer"], button[aria-label="Send"]')
+        b.last.click(timeout=5000)
+
+    def touche(k):
+        box.first.click()
+        tp.keyboard.press("Control+End")
+        tp.keyboard.press(k)
+    ok, essais = False, []
+    for nom_essai, envoi in (("bouton", bouton), ("Ctrl+Entrée", lambda: touche("Control+Enter")), ("Entrée", lambda: touche("Enter"))):
         try:
-            tp.locator('button[name="send"], button[data-tid="newMessageCommands-send"], button[aria-label*="Envoyer"]').first.click(timeout=5000)
-            tp.wait_for_timeout(3000)
-            txt = " ".join(tp.eval_on_selector_all('[data-tid="chat-pane-message"]', "els => els.slice(-5).map(e => e.innerText)"))
-            ok = probe[:25] in re.sub(r"\s+", " ", txt)
-        except Exception:
-            pass
+            envoi()
+        except Exception as e:
+            essais.append(nom_essai + " : " + str(e).split("\n")[0][:60])
+        for _ in range(8):
+            tp.wait_for_timeout(1500)
+            if dans_conv():
+                ok = True
+                break
+        # autre façon d'envoyer seulement si le texte est encore dans la zone de saisie : il n'est donc pas parti
+        if ok or not dans_zone():
+            break
+        essais.append(nom_essai + " sans effet")
+    if essais:
+        log("Teams, envoi :", " / ".join(essais))
+    reste = False if ok else dans_zone()
     try:
         os.makedirs(CAP_IMG_DIR, exist_ok=True)
         tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_0.png"))
     except Exception:
         pass
+    if reste:   # resté en brouillon : on l'efface, rien n'est parti
+        try:
+            vider()
+        finally:
+            _teams_neutral(tp)
+        raise RuntimeError("Teams a refusé l'envoi (%s), texte effacé, rien n'a été envoyé" % " / ".join(essais)[:150])
     _teams_neutral(tp)
     if not ok:
         raise RuntimeError("Teams n'a pas confirmé l'envoi : le message n'apparaît pas dans la conversation")
