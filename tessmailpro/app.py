@@ -249,6 +249,8 @@ def make_handler(ctx):
                     return self._send(200, ctx["brief_save"](str(b.get("texte", "")), bool(b.get("nouveau"))))
                 if p == "/api/apple-depot":
                     return self._send(200, ctx["apple_depot"](str(b.get("nom") or ""), str(b.get("b64") or "")))
+                if p == "/api/point-vu":
+                    return self._send(200, ctx["point_vu"](str(b.get("cree") or ""), int(b.get("i") or 0), bool(b.get("vu"))))
                 if p == "/api/brief-mag-options":
                     return self._send(200, ctx["brief_mag_options"](b.get("options")))
                 if p == "/api/apple-mag":

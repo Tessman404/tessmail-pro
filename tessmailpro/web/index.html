@@ -164,6 +164,14 @@ input,select,textarea{font-size:16px!important}
 .bmpiste{height:18px;border-radius:10px;background:rgba(255,255,255,.06)}.bmpiste i{display:block;height:100%;border-radius:10px}
 @media(max-width:640px){.bmlane{grid-template-columns:80px 1fr 50px}.bmdet{grid-column:1/-1;margin:-4px 0 2px}}
 .bmopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:6px}.bmopts label{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:.85rem;cursor:pointer}.bmopts input{width:19px;height:19px;flex:none;accent-color:#a855f7;margin:0}.bmopts label:has(input:checked){border-color:#a855f799;background:rgba(168,85,247,.16)}
+.rgvues{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0;padding:6px;border-radius:14px;background:#181127;border:1px solid var(--line)}.rgvues button{font:inherit;font-size:.82rem;color:var(--mut);background:none;border:0;border-radius:10px;padding:8px 2px;cursor:pointer}.rgvues button span{display:block;font-size:1.15rem;margin-bottom:2px}.rgvues button.on{background:linear-gradient(135deg,#7c3aed,#a21caf);color:#fff;font-weight:700}
+.rgcartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.rgcarte{font:inherit;color:inherit;text-align:left;border:1px solid;border-radius:14px;padding:11px 12px;cursor:pointer;display:flex;flex-direction:column;gap:3px}.rgcarte .muted{font-size:.73rem}.rgcarte b{font-size:1rem}.rgcarte:active{transform:scale(.97)}
+.rgpoint{display:flex;gap:10px;align-items:center;padding:11px 12px;margin-top:7px;border-radius:12px;background:rgba(255,255,255,.05);border-left:4px solid}.rgpoint .tx{font-size:.9rem;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}.rgpoint .btn{flex:none;white-space:nowrap}.rgpoint.vu{opacity:.55}.rgpoint.vu .tx{text-decoration:line-through}
+.rgmag button.bmlane{width:100%;font:inherit;font-size:.88rem;color:inherit;background:none;border:0;text-align:left;cursor:pointer;border-radius:10px}.rgmag.on{background:rgba(255,255,255,.05);border-radius:12px;padding:4px 8px;margin:4px -8px}.rgmag .bmpiste{display:block;position:relative}.rgmag .bmpiste u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;opacity:.75}
+#brief .bmlane{grid-template-columns:165px 1fr 56px 270px}.rgdet{padding:4px 2px 10px}.rgchips{display:flex;flex-wrap:wrap;gap:6px}.rgchips span{font-size:.76rem;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07)}.rgv{display:grid;grid-template-columns:1fr 56px 150px;gap:8px;font-size:.82rem;padding:5px 0;border-top:1px solid var(--line)}.rgv>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rgv b{text-align:right}
+.rgmoi{background:rgba(168,85,247,.2);border-radius:10px;padding:5px 8px!important;margin:0 -8px}#brief button.f{font:inherit;font-size:.8rem}
+@media(max-width:640px){#brief .bmlane{grid-template-columns:140px 1fr 54px}#brief .bmdet{white-space:normal}}
+#brief .bmnom{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 </style>
 </head>
 <body>
@@ -861,25 +869,94 @@ function avisCard(){
       : `<div class="muted">Aucun avis relevé pour ${lib}.</div>`}
     <div class="muted" style="font-size:.72rem;margin-top:10px">Avis lus sur la fiche Google du magasin. Un avis compte pour chaque conseiller dont le prénom apparaît dans le commentaire. « (environ) » : Google n'affiche que « il y a X semaines ».</div>`;
 }
-function regionApple(b){
-  // tableau des magasins SEL lu par le mini PC dans le dernier Excel de Fabien (ou celui du brouillon déjà envoyé)
-  const A = W.apple_region || {}, M = b && b.envoye && (b.magasins || []).length ? b.magasins : ((A.magasins || []).length ? A.magasins : ((b || {}).magasins || []));
-  const P = v => v == null ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', N = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR'),
-    col = v => v == null ? '' : v >= 0.3 ? '#4ade80' : v >= 0.2 ? '#fbbf24' : '#f87171';
-  const dh = x => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '';
-  const pub = A.publie ? dh(new Date(A.publie).toLocaleString('sv-SE', {timeZone: 'Europe/Paris'})) : '';
-  const info = A.maj ? `<div class="muted" style="font-size:.75rem;margin-bottom:6px">📊 ${esc(A.fichier || 'Excel de Fabien')}${pub ? ' · publié le ' + esc(pub) : ''} · lu le ${esc(dh(A.maj))}</div>` : '';
-  const err = A.error ? `<div style="margin:4px 0 8px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : '';
-  const S = A.sel, Nat = A.national;
-  const resume = S ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 10px">
-      <div style="padding:8px 14px;border-radius:12px;background:${col(S.tx)}22;border:1px solid ${col(S.tx)}"><div class="muted" style="font-size:.7rem">Région SEL · TW + montres</div><div style="font-size:1.4rem;font-weight:800;color:${col(S.tx)}">${P(S.tx)}</div></div>
-      ${A.rang ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Classement des régions</div><div style="font-size:1.4rem;font-weight:800">${A.rang}<sup>e</sup> <span class="muted" style="font-size:.8rem">/ ${A.nb_regions}</span></div></div>` : ''}
-      <div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">Apple vendus SEL</div><div style="font-size:1.4rem;font-weight:800">${N(S.apple)}</div></div>
-      ${Nat ? `<div style="padding:8px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)"><div class="muted" style="font-size:.7rem">National · TW + montres</div><div style="font-size:1.4rem;font-weight:800">${P(Nat.tx)}</div></div>` : ''}</div>` : '';
-  if (!M.length) return `<div class="grp">Résultats Apple de la région SEL</div>${err}<div class="muted" style="font-size:.85rem">Pas encore de tableau : clique sur « Chercher le fichier dans Teams » pour lire le dernier fichier Excel de Fabien (groupe Apple Champion). Le mini PC le fait aussi tout seul le lundi soir et le mardi matin.</div>`;
-  return `<div class="grp">Résultats Apple de la région SEL (Excel de Fabien)</div>${info}${err}${resume}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-    <tr class="muted"><td style="padding:4px">#</td><td>Magasin</td><td style="text-align:right">Apple</td><td style="text-align:right">AirPods</td><td style="text-align:right">Montres</td><td style="text-align:right">TW + montres</td><td style="text-align:right">${esc(A.lib_fsm || 'FSM')}</td><td style="text-align:right">PDM</td><td style="text-align:right;padding:4px">CA acc.</td></tr>
-    ${M.map((m, k) => `<tr style="border-top:1px solid var(--line)"><td style="padding:4px">${k + 1}</td><td>${esc(m.nom)}</td><td style="text-align:right">${N(m.apple)}</td><td style="text-align:right">${N(m.tw)}</td><td style="text-align:right">${N(m.montres)}</td><td style="text-align:right;color:${col(m.tx)};font-weight:700">${P(m.tx)}</td><td style="text-align:right">${P(m.fsm)}</td><td style="text-align:right">${P(m.pdm)}</td><td style="text-align:right;padding:4px">${N(m.ca)} €</td></tr>`).join('')}</table></div>`;
+/* ===== Brief Région : 4 vues (points clés, magasins, vendeurs, message) ===== */
+let rgVue = 'points', rgOuvert = null, rgTri = 'x', rgMag = '', rgTout = false, rgFiltre = 'tous';
+const rgPct = v => v == null || v < 0 ? '–' : (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %', rgNb = v => v == null ? '–' : Math.round(v).toLocaleString('fr-FR');
+const rgCoul = v => v == null ? '#a8a3c0' : v >= .3 ? '#4ade80' : v >= .2 ? '#fbbf24' : '#f87171';
+const rgCode = n => (String(n || '').match(/^[A-Z]\d{3}/) || [''])[0], rgNom = n => String(n || '').replace(/^[A-Z]\d{3}\s+/, '');
+const rgS = (n, u) => `${rgNb(n)} ${u}${n > 1 ? 's' : ''}`;
+function rgRefait(){ const y = scrollY; briefCard(true, true); scrollTo(0, y); }
+function rgAller(v, code){ rgVue = v; if (code !== undefined) rgOuvert = code; rgRefait(); if (code){ const e = document.getElementById('rgm-' + code); if (e) e.scrollIntoView({behavior: 'smooth', block: 'center'}); } }
+function rgDonnees(b){
+  const A = W.apple_region || {}, M = (A.magasins || []).length ? A.magasins : ((b || {}).magasins || []), av = {};
+  (A.precedent || []).forEach(m => av[m.nom] = m);
+  const noms = (W.region_sel || {}).magasins || {}, V = ((W.region_vendeurs || {}).vendeurs || []).map(v => ({...v, t: v.w + v.a, x: v.i ? (v.w + v.a) / v.i : -1}));
+  const L = M.map(m => ({...m, code: rgCode(m.nom), court: rgNom(m.nom), t: (m.tw || 0) + (m.montres || 0), evo: av[m.nom] && av[m.nom].tx != null && m.tx != null ? m.tx - av[m.nom].tx : null})).sort((x, y) => (y.tx || 0) - (x.tx || 0));
+  return {A, L, V, noms, S: A.sel, N: A.national};
+}
+const rgVendeurNom = n => { const p = String(n || '').trim().split(/\s+/), f = p.pop() || ''; return f.charAt(0) + f.slice(1).toLowerCase() + ' ' + p.join(' '); };
+function rgPoints(b, D){
+  // cartes « en un coup d'œil » : chaque carte ouvre le détail
+  const L = D.L.filter(m => (m.apple || 0) >= 5), carte = (ic, t, q, v, c, act) => `<button type="button" class="rgcarte" style="border-color:${c}77;background:${c}18" onclick="${act}"><span class="muted">${ic} ${t}</span><b>${esc(q)}</b><span style="color:${c};font-weight:700">${esc(v)}</span></button>`;
+  const max = k => [...L].sort((x, y) => (y[k] || 0) - (x[k] || 0))[0], go = m => `rgAller('magasins','${m.code}')`, C = [];
+  if (L.length){
+    const e = L.filter(m => m.evo != null).sort((x, y) => y.evo - x.evo), up = e[0], w = max('montres'), a = max('tw'), bas = L[L.length - 1];
+    C.push(carte('🎯', 'Meilleur taux', L[0].court, rgPct(L[0].tx), '#4ade80', go(L[0])));
+    if (up && up.evo > 0) C.push(carte('📈', 'Plus forte progression', up.court, `+${(up.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points`, '#4ade80', go(up)));
+    if (w.montres) C.push(carte('⌚', 'Le plus de montres', w.court, rgNb(w.montres) + ' Apple Watch', '#60a5fa', go(w)));
+    if (a.tw) C.push(carte('🎧', 'Le plus d’AirPods', a.court, rgNb(a.tw) + ' AirPods', '#c084fc', go(a)));
+    C.push(carte('🤝', 'À accompagner', bas.court, rgPct(bas.tx), '#fbbf24', go(bas)));
+  }
+  const v = D.V.filter(x => x.i >= 5).sort((x, y) => y.x - x.x || y.t - x.t)[0];
+  if (v) C.push(carte('🏆', 'Meilleur vendeur', rgVendeurNom(v.nom).split(' ')[0] + ' · ' + (D.noms[v.mag] || v.mag), rgPct(v.x), '#f472b6', "rgAller('vendeurs')"));
+  // points préparés pour la semaine, à cocher une fois vus
+  const type = x => /v[ée]rifi|attention|illisible|manqu|en baisse|erreur|incertain/i.test(x) ? ['verif', '⚠️', 'À vérifier', '#fbbf24'] : /giphy|\bgif\b/i.test(x) ? ['info', '🎬', 'GIF', '#60a5fa'] : /\bangle\b/i.test(x) ? ['info', '🧭', 'Angle de la semaine', '#c084fc']
+    : /ODR|offre|remise|promo|bonus/i.test(x) ? ['info', '🏷️', 'Offre', '#f472b6'] : ['info', '💡', 'À savoir', '#4ade80'];
+  const lien = t => esc(t).replace(/https:\/\/[^\s<&]+[^\s<&.,;)]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd" onclick="event.stopPropagation()">${u.length > 40 ? u.slice(0, 38) + '…' : u}</a>`);
+  const P = ((b || {}).points_cles || []).map((x, i) => ({x, i, y: type(x), vu: (b.points_vus || []).includes(i)})), nv = P.filter(p => p.y[0] === 'verif').length, vus = P.filter(p => p.vu).length;
+  const Q = P.filter(p => rgFiltre === 'tous' || (rgFiltre === 'verif' ? p.y[0] === 'verif' : !p.vu)).sort((p, q) => p.vu - q.vu || (q.y[0] === 'verif') - (p.y[0] === 'verif') || p.i - q.i);
+  return `${C.length ? `<div class="grp">En un coup d’œil</div><div class="rgcartes">${C.join('')}</div><div class="muted" style="font-size:.74rem;margin:5px 0 12px">Touche une carte pour voir le détail.</div>` : ''}
+    ${P.length ? `<div class="grp">Points de la semaine</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="bmpiste" style="flex:1;height:10px"><i style="width:${vus / P.length * 100}%;background:#4ade80"></i></div><b style="font-size:.82rem">${vus} / ${P.length} vus</b></div>
+      <div class="filters">${[['tous', 'Tous'], ['reste', 'À voir (' + (P.length - vus) + ')'], ['verif', '⚠️ À vérifier (' + nv + ')']].map(([k, n]) => `<button type="button" class="f ${rgFiltre === k ? 'on' : ''}" onclick="rgFiltre='${k}';rgRefait()">${n}</button>`).join('')}</div>
+      ${Q.map(p => `<div class="rgpoint ${p.vu ? 'vu' : ''}" style="border-left-color:${p.y[3]}"><div style="flex:1;min-width:0"><div style="font-size:.74rem;font-weight:700;color:${p.y[3]}">${p.y[1]} ${p.y[2]}</div><div class="tx">${lien(p.x)}</div></div>
+        <button type="button" class="btn ${p.vu ? 'alt' : ''}" aria-label="${p.vu ? 'Remettre à voir' : 'Marquer comme vu'}" onclick="rgPointVu(${p.i},${!p.vu})">${p.vu ? '↩︎' : '✓ Vu'}</button></div>`).join('') || '<div class="muted" style="font-size:.85rem">Rien ici, tout est vu 👌</div>'}`
+    : '<div class="muted" style="font-size:.85rem">Les points de la semaine arrivent avec le brouillon du lundi soir.</div>'}`;
+}
+async function rgPointVu(i, vu){
+  const b = (W.briefs || [])[0]; if (!b) return; const L = new Set(b.points_vus || []); vu ? L.add(i) : L.delete(i); b.points_vus = [...L]; rgRefait();
+  try { const r = await api('point-vu', {cree: b.cree, i, vu}); if (!r || !r.ok) throw 0; } catch (e) { vu ? L.delete(i) : L.add(i); b.points_vus = [...L]; rgRefait(); }
+}
+function rgMagasins(D){
+  const {A, L, S, N} = D, err = A.error ? `<div style="margin:4px 0 8px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}</div>` : '';
+  if (!L.length) return err + '<div class="muted" style="font-size:.85rem">Pas encore de tableau : dépose le fichier Excel de Fabien ci-dessus.</div>';
+  const dh = x => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(x || '') ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' à ' + x.slice(11, 13) + 'h' + x.slice(14, 16) : '', max = Math.max(.01, ...L.map(m => m.tx || 0), (N || {}).tx || 0), lib = A.lib_fsm || 'FSM';
+  const dans = new Set(L.map(m => m.code)), absents = L.some(m => m.code) ? Object.entries(D.noms).filter(([c]) => !dans.has(c)).map(x => x[1]) : [], ch = ((W.region_sel || {}).changements || [])[0];
+  const note = [(A.sortis || []).length && `<b>${esc(A.sortis.join(' et '))}</b> : plus dans la région, retiré${A.sortis.length > 1 ? 's' : ''} du tableau et des totaux.`, absents.length && `<b>${esc(absents.join(' et '))}</b> : dans la région, mais sans résultat dans le fichier de Fabien.`,
+    ch && `Dernier changement le ${esc(frDT(ch.date))}${ch.entres.length ? ' · entré : ' + esc(ch.entres.join(', ')) : ''}${ch.sortis.length ? ' · sorti : ' + esc(ch.sortis.join(', ')) : ''}.`].filter(Boolean);
+  const vend = c => D.V.filter(v => v.par[c]).map(v => { const q = v.par[c], t = q.w + q.a; return {n: rgVendeurNom(v.nom), ...q, t, x: q.i ? t / q.i : -1}; }).sort((x, y) => y.x - x.x || y.t - x.t);
+  return err + `<div class="muted" style="font-size:.76rem">📊 ${esc(A.fichier || 'Excel de Fabien')} · lu le ${esc(dh(A.maj))}</div>
+    ${S ? `<div class="bmscore"><div><b style="color:${rgCoul(S.tx)}">${rgPct(S.tx)}</b><span>🎯 taux de la région</span></div>${N ? `<div><b>${rgPct(N.tx)}</b><span>national</span></div>` : ''}<div><b>${rgNb((S.tw || 0) + (S.montres || 0))}</b><span>accessoires vendus</span></div><div><b>${rgNb(S.montres)}</b><span>⌚ Apple Watch</span></div><div><b>${rgNb(S.tw)}</b><span>🎧 AirPods</span></div><div><b>${rgNb(S.apple)}</b><span>📱 Apple vendus</span></div>${A.rang ? `<div><b>${A.rang}<sup style="font-size:.6em">${A.rang === 1 ? 're' : 'e'}</sup> / ${A.nb_regions}</b><span>rang${A.recalcule ? ' (fichier de Fabien)' : ' de la région'}</span></div>` : ''}</div>` : ''}
+    ${note.length ? `<div style="margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;line-height:1.5">🔄 ${note.join('<br>')}</div>` : ''}
+    <div class="grp">${L.length} magasins, classés par taux</div>
+    ${L.map((m, k) => { const o = rgOuvert === m.code, T = o ? vend(m.code) : []; return `<div class="rgmag ${o ? 'on' : ''}" id="rgm-${m.code}"><button type="button" class="bmlane" aria-expanded="${o}" onclick="rgOuvert=${o ? 'null' : `'${m.code}'`};rgRefait()"><span class="bmnom"><span class="muted">${k + 1}.</span> ${esc(m.court)}</span><span class="bmpiste"><i style="width:${(m.tx || 0) / max * 100}%;background:${rgCoul(m.tx)}"></i>${N && N.tx ? `<u style="left:${N.tx / max * 100}%"></u>` : ''}</span><b style="text-align:right;white-space:nowrap">${rgPct(m.tx)}</b>
+        <span class="muted bmdet"><b style="color:var(--txt)">${rgS(m.t, 'accessoire')}</b> (⌚ ${rgNb(m.montres)} · 🎧 ${rgNb(m.tw)}) · ${rgNb(m.apple)} Apple <i class="mdi mdi-chevron-${o ? 'up' : 'down'}"></i></span></button>
+      ${o ? `<div class="rgdet"><div class="rgchips">${m.evo != null ? `<span style="color:${m.evo >= 0 ? '#4ade80' : '#f87171'}">${m.evo >= 0 ? '▲ +' : '▼ −'}${Math.abs(m.evo * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1})} points depuis le fichier précédent</span>` : ''}<span>${esc(lib)} ${rgPct(m.fsm)}</span><span>Part d’Apple ${rgPct(m.pdm)}</span><span>${rgNb(m.ca)} € d’accessoires</span></div>
+        ${T.length ? `<div class="muted" style="font-size:.74rem;margin:8px 0 2px">Conseillers (Focus) :</div>${T.map(v => `<div class="rgv"><span>${esc(v.n)}</span><b>${rgPct(v.x)}</b><span class="muted">⌚ ${v.w} · 🎧 ${v.a} · ${v.i} iPhone</span></div>`).join('')}` : '<div class="muted" style="font-size:.8rem;margin-top:6px">Pas encore de détail par conseiller.</div>'}</div>` : ''}</div>`; }).join('')}
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = (⌚ + 🎧) ÷ Apple vendus. Trait blanc = moyenne nationale. Vert : 30 % et plus, orange : 20 à 30 %, rouge : moins de 20 %. Touche un magasin pour le détail.</div>`;
+}
+const RG_TRIS = {x: ['🎯 Taux', v => rgPct(v.x)], t: ['Accessoires', v => v.t], w: ['⌚ Montres', v => v.w], a: ['🎧 AirPods', v => v.a], i: ['📱 iPhone', v => v.i]};
+function rgVendeurs(D){
+  const R = W.region_vendeurs || {}, lit = bmLit || (W.apple_mag || {}).en_cours;
+  const bas = `<button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button>`;
+  const err = R.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(R.error)}${R.maj ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : '';
+  if (!D.V.length) return bas + err + '<div class="muted" style="font-size:.85rem;margin-top:8px">Pas encore de résultats : clique sur « Actualiser les ventes ».</div>';
+  const val = v => v[rgTri], C = Object.entries(D.noms).filter(([c]) => D.V.some(v => v.par[c])).sort((x, y) => x[1].localeCompare(y[1]));
+  if (rgMag && !C.some(([c]) => c === rgMag)) rgMag = '';
+  // en vue magasin, seules les ventes faites dans ce magasin comptent
+  const T = D.V.filter(v => !rgMag || v.par[rgMag]).map(v => { if (!rgMag) return v; const q = v.par[rgMag], t = q.w + q.a; return {...v, ...q, t, x: q.i ? t / q.i : -1, mag: rgMag}; });
+  const ok = v => rgTri !== 'x' || v.i >= 5, cl = T.filter(ok).sort((x, y) => val(y) - val(x) || y.t - x.t || y.x - x.x || x.nom.localeCompare(y.nom)), petits = T.filter(v => !ok(v)).sort((x, y) => y.t - x.t || y.i - x.i);
+  cl.forEach((v, i) => { const p = cl[i - 1]; v.rang = p && val(p) === val(v) && p.t === v.t && p.i === v.i ? p.rang : i + 1; });   // mêmes chiffres = même place
+  const max = Math.max(.01, ...cl.map(val)), moi = cl.findIndex(v => v.nom === 'TESSON THOMAS'), N = rgTout ? cl.length : 15, aff = cl.slice(0, N).map((v, i) => [v, i]); if (moi >= N) aff.push([cl[moi], moi]);
+  const ligne = (v, i) => `<div class="bmlane ${v.nom === 'TESSON THOMAS' ? 'rgmoi' : ''}"><span class="bmnom">${i == null ? '' : `<span class="muted">${v.rang}.</span> `}${esc(rgVendeurNom(v.nom))}</span><div class="bmpiste"><i style="width:${i == null ? 0 : Math.max(0, val(v)) / max * 100}%;background:${rgTri === 'x' ? rgCoul(v.x) : '#a855f7'}"></i></div><b style="text-align:right;white-space:nowrap">${RG_TRIS[rgTri][1](v)}</b><span class="muted bmdet"><b style="color:#c4b5fd">${esc(D.noms[v.mag] || v.mag)}</b> · ⌚ ${v.w} · 🎧 ${v.a} · ${v.i} iPhone${rgTri === 'x' ? '' : ' · ' + rgPct(v.x)}</span></div>`;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="grp" style="margin:0">Meilleurs vendeurs Apple de la région</div>${bas}</div>${err}${bmHeure(R)}
+    <div class="filters" style="margin-top:8px">${Object.entries(RG_TRIS).map(([k, x]) => `<button type="button" class="f ${rgTri === k ? 'on' : ''}" onclick="rgTri='${k}';rgRefait()">${x[0]}</button>`).join('')}
+      <select aria-label="Magasin" onchange="rgMag=this.value;rgRefait()" style="background:#1c1530;color:inherit;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font:inherit;font-size:.82rem"><option value="">Tous les magasins</option>${C.map(([c, n]) => `<option value="${c}" ${c === rgMag ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+    ${moi >= 0 ? `<div style="font-size:.86rem;margin:2px 0 8px">Ta place : <b>${cl[moi].rang}${cl[moi].rang > 1 ? 'e' : 'er'} sur ${cl.length}</b>${cl.filter(v => v.rang === cl[moi].rang).length > 1 ? ' (ex æquo)' : ''}</div>` : ''}
+    <div class="rgvl">${aff.map(([v, i]) => ligne(v, i)).join('')}</div>
+    ${cl.length > 15 || (petits.length && !rgTout) ? `<button class="btn alt" style="margin-top:8px" onclick="rgTout=!rgTout;rgRefait()">${rgTout ? 'Réduire la liste' : `Voir les ${T.length} conseillers`}</button>` : ''}
+    ${rgTout && petits.length ? `<div class="grp" style="margin-top:12px">Moins de 5 iPhone : pas classés au taux</div><div class="rgvl">${petits.map(v => ligne(v, null)).join('')}</div>` : ''}
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Taux = (⌚ + 🎧) ÷ iPhone neufs, à partir de 5 iPhone vendus. Un conseiller passé par plusieurs magasins est compté une seule fois.</div>`;
 }
 async function majApple(btn){
   const avant = (W.apple_region || {}).essai || '';
@@ -893,22 +970,24 @@ async function majApple(btn){
   }
   briefCard(true);
 }
-function briefCard(force){
+function briefCard(force, garder){
   const L = W.briefs || [], b = L[0], el = document.getElementById('brief');
-  const cur = document.getElementById('brieftxt');
-  if (!force && cur && cur.dataset.dirty){
+  const cur = document.getElementById('brieftxt'), sale = cur && cur.dataset.dirty;
+  const sig = JSON.stringify([b, W.apple_region, (W.region_vendeurs || {}).maj, (W.region_vendeurs || {}).error, (W.apple_mag || {}).en_cours, W.region_sel]);
+  if (!force && el.dataset.sig === sig) return;
+  if (!force && sale && b && el.dataset.cree && b.cree !== el.dataset.cree){
     // tu es en train de modifier : on ne remplace rien, on prévient seulement qu'une nouvelle version existe
-    if (b && el.dataset.cree && b.cree !== el.dataset.cree && !document.getElementById('briefnew')){
-      el.insertAdjacentHTML('afterbegin', `<div id="briefnew" style="padding:10px;border-radius:12px;background:#4ade8022;margin-bottom:8px">🆕 Un nouveau brief a été préparé (${esc(frDT(b.cree))}). <button class="btn" style="margin-left:6px" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Afficher le nouveau brief</button> <span class="muted" style="font-size:.75rem">(tes modifications non enregistrées seront remplacées)</span></div>`);
-    }
+    if (!document.getElementById('briefnew')) el.insertAdjacentHTML('afterbegin', `<div id="briefnew" style="padding:10px;border-radius:12px;background:#4ade8022;margin-bottom:8px">🆕 Un nouveau brief a été préparé (${esc(frDT(b.cree))}). <button class="btn" style="margin-left:6px" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Afficher le nouveau brief</button> <span class="muted" style="font-size:.75rem">(tes modifications non enregistrées seront remplacées)</span></div>`);
     return;
   }
-  if (b) el.dataset.cree = b.cree || '';
-  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple Région · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" id="btnApple" onclick="majApple(this)"><i class="mdi mdi-microsoft-teams"></i>Chercher le fichier dans Teams</button><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div></div>` + depotZone();
-  if (!b){ el.innerHTML = head + regionApple(null) + '<div class="muted" style="margin-top:10px">Le brouillon du brief arrive le lundi soir. Tu le relis, tu le modifies et tu l’envoies d’ici.</div><button class="btn" style="margin-top:8px" onclick="rgNouveau(this)"><i class="mdi mdi-dice-multiple-outline"></i>Nouveau texte</button>'; return; }
-  el.innerHTML = head + `<div class="muted" style="font-size:.78rem">Semaine du ${esc(dfrl(b.semaine) || '')} · préparé ${esc(frDT(b.cree))}${b.envoye ? ' · <b style="color:#4ade80">envoyé ' + esc(frDT(b.envoye)) + '</b>' : ''}</div>
-    ${(b.points_cles || []).length ? `<div class="grp">Points clés</div>${b.points_cles.map(x => `<div style="font-size:.86rem">• ${esc(x)}</div>`).join('')}` : ''}
-    ${regionApple(b)}
+  const garde = sale && (garder || !force) ? {v: cur.value, auto: cur.dataset.auto} : null;   // ton texte en cours est conservé quand la page se redessine
+  el.dataset.sig = sig; el.dataset.cree = (b && b.cree) || '';
+  const D = rgDonnees(b);
+  const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple Région · Team Apple #GoOuest</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn alt" id="btnApple" onclick="majApple(this)"><i class="mdi mdi-microsoft-teams"></i>Chercher le fichier dans Teams</button><button class="btn alt" onclick="briefReload(this)"><i class="mdi mdi-refresh"></i>Actualiser</button></div></div>` + `<div class="rgvues">${[['points', '💡', 'Points clés'], ['magasins', '🏬', 'Magasins'], ['vendeurs', '👥', 'Vendeurs'], ['message', '💬', 'Message']].map(([k, e, n]) => `<button type="button" class="${rgVue === k ? 'on' : ''}" onclick="rgAller('${k}')"><span>${e}</span>${n}</button>`).join('')}</div>`
+    + (rgVue === 'magasins' ? depotZone() + rgMagasins(D) : rgVue === 'vendeurs' ? rgVendeurs(D) : rgVue === 'points' ? rgPoints(b, D) : '');
+  const cache = rgVue === 'message' ? '' : 'display:none';
+  if (!b){ el.innerHTML = head + `<div style="${cache}">` + '<div class="muted" style="margin-top:10px">Le brouillon du brief arrive le lundi soir. Tu le relis, tu le modifies et tu l’envoies d’ici.</div><button class="btn" style="margin-top:8px" onclick="rgNouveau(this)"><i class="mdi mdi-dice-multiple-outline"></i>Nouveau texte</button></div>'; return; }
+  el.innerHTML = head + `<div style="${cache}"><div class="muted" style="font-size:.78rem">Semaine du ${esc(dfrl(b.semaine) || '')} · préparé ${esc(frDT(b.cree))}${b.envoye ? ' · <b style="color:#4ade80">envoyé ' + esc(frDT(b.envoye)) + '</b>' : ''}</div>
     <div class="grp">Brief à envoyer (modifiable)</div>${((b.magasins || []).length || ((W.apple_region || {}).magasins || []).length) && /\[TABLEAU\]/.test(b.texte) ? '<div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] sera remplacée par le tableau des magasins dans Teams.</div>' : ''}
     <textarea id="brieftxt" oninput="this.dataset.dirty=1" style="width:100%;min-height:340px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.65">${esc(b.texte)}</textarea>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
@@ -916,7 +995,8 @@ function briefCard(force){
       <button class="btn alt" onclick="rgNouveau(this)"><i class="mdi mdi-dice-multiple-outline"></i>Nouveau texte</button>
       <button class="btn alt" onclick="briefCopy(this)"><i class="mdi mdi-content-copy"></i>Copier</button>
       <button class="btn" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
-    ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}`;
+    ${(b.sources || []).length ? `<div class="muted" style="font-size:.72rem;margin-top:8px">Sources : ${b.sources.map(esc).join(' · ')}</div>` : ''}</div>`;
+  if (garde){ const t = document.getElementById('brieftxt'); if (t){ t.value = garde.v; t.dataset.dirty = 1; if (garde.auto) t.dataset.auto = 1; } }
 }
 /* ===== Brief Apple Magasin : résultats individuels (Focus) + petit message à copier dans Teams ===== */
 const bmIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -992,11 +1072,11 @@ async function bmMaj(auto){
   try {
     const r = await api('apple-mag', {auto: !!auto});
     if (r && r.ok && !(auto && r.deja && !(W.apple_mag || {}).en_cours)){
-      W.apple_mag = {...(W.apple_mag || {}), en_cours: true}; briefMagCard(true);
+      W.apple_mag = {...(W.apple_mag || {}), en_cours: true}; briefMagCard(true); rgRefait();
       for (let i = 0; i < 90; i++){ await new Promise(r => setTimeout(r, 3000)); try { W = await api('work'); } catch (e) { continue; } if (!(W.apple_mag || {}).en_cours) break; }
     }
   } catch (e) {}
-  bmLit = false; briefMagCard(true);
+  bmLit = false; briefMagCard(true); rgRefait();
 }
 // relevé automatique à 9 h par le mini PC ; à l'ouverture, on ne lance une lecture que s'il n'y a encore aucun résultat
 function bmOuvrir(){ const A = W && W.apple_mag; if (W && SEC === 'briefmag' && !(A && (A.maj || A.essai))) bmMaj(true); }
@@ -1048,8 +1128,8 @@ async function depotFichier(f){
     const r = await api('apple-depot', {nom: f.name, b64});
     if (!r || !r.ok) throw new Error((r && r.error) || 'Le fichier n’a pas pu être lu');
     W = await api('work'); const t = document.getElementById('brieftxt'), garde = t && t.dataset.dirty ? t.value : null;
-    briefCard(true); const t2 = document.getElementById('brieftxt'); if (garde != null && t2){ t2.value = garde; t2.dataset.dirty = 1; }
-    document.getElementById('depotmsg').innerHTML = `✅ <b>Tableau à jour : ${r.magasins} magasins</b><br><span class="muted">Clique sur « Nouveau texte » pour un brief avec ces chiffres.</span>`;
+    rgVue = 'magasins'; briefCard(true); const t2 = document.getElementById('brieftxt'); if (garde != null && t2){ t2.value = garde; t2.dataset.dirty = 1; }
+    document.getElementById('depotmsg').innerHTML = `✅ <b>Tableau à jour : ${r.magasins} magasins</b><br><span class="muted">Va dans « Message » puis « Nouveau texte » pour un brief avec ces chiffres.</span>`;
   } catch (e) { m.innerHTML = '⚠️ ' + esc(e.message || 'Erreur'); }
 }
 let rgDernier = -1;
@@ -1070,10 +1150,11 @@ function rgTexte(){
   let k; do { k = Math.floor(Math.random() * ang.length); } while (ang.length > 1 && ang[k].t === rgDernier); const a = ang[k]; rgDernier = a.t;
   const e = N.tx != null ? S.tx - N.tx : null, J = joursOuvres(), o = bmOffres();
   return [a.t, '', a.i, '', '📊 Nos résultats', `• TW + montres : ${P(S.tx)}${N.tx != null ? ` (national ${P(N.tx)}${e >= .005 ? ', on est au-dessus' : ''})` : ''}`,
-    `• ${Math.round(S.apple || 0)} Apple vendus, ${Math.round(S.tw || 0)} AirPods et ${Math.round(S.montres || 0)} Apple Watch`, ...(A.rang ? [`• ${A.rang}${A.rang === 1 ? 're' : 'e'} région sur ${A.nb_regions}`] : []), ...(S.fsm != null ? [`• ${lib} : ${P(S.fsm)}`] : []),
+    `• ${Math.round(S.apple || 0)} Apple vendus, ${Math.round(S.tw || 0)} AirPods et ${Math.round(S.montres || 0)} Apple Watch`, ...(A.rang && !A.recalcule ? [`• ${A.rang}${A.rang === 1 ? 're' : 'e'} région sur ${A.nb_regions}`] : []), ...(S.fsm != null ? [`• ${lib} : ${P(S.fsm)}`] : []),
     '', a.h, ...a.l, '', '[TABLEAU]', ...(o.length ? ['', '🎁 Offres Apple en cours', ...o] : []), '', `🎯 Le défi : ${a.d}. Il reste ${J.rest} jour${J.rest > 1 ? 's' : ''} ce mois-ci.`, '', a.f].join('\n');
 }
 async function rgNouveau(btn){
+  rgVue = 'message';
   const t = document.getElementById('brieftxt'), b = (W.briefs || [])[0];
   const n = rgTexte(); if (!n){ alert('Il faut d’abord le tableau des magasins : dépose le fichier Excel de Fabien.'); return; }
   if (t && !t.dataset.auto && !(b && b.envoye) && !confirm('Remplacer le texte actuel par un nouveau ? (rien n’est enregistré tant que tu ne cliques pas sur « Enregistrer »)')) return;
