@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.45.1"
+VERSION = "0.46.0"
 
 
 def _options():
@@ -1458,7 +1458,12 @@ INA_CAPS = ["SP9", "HierarchyDataAndExcludingFilters", "HierarchyPath", "Hierarc
 
 
 def apple_vendeurs(debut, fin, mag="G587"):
-    """Apple Watch (w), AirPods (a), iPhone neufs (i) et CA montres + AirPods (ca) de chaque conseiller d'un magasin entre deux dates."""
+    """Ventes par conseiller seulement (voir apple_ventes)."""
+    return apple_ventes(debut, fin, mag)[0]
+
+
+def apple_ventes(debut, fin, mag="G587"):
+    """Renvoie (conseillers, marques) : marques = téléphones neufs vendus par marque dans le magasin. Conseillers : Apple Watch (w), AirPods (a), iPhone neufs (i) et CA montres + AirPods (ca) de chaque conseiller d'un magasin entre deux dates."""
     eq = lambda champ, vals: {"SetOperand": {"Elements": [{"Comparison": "=", "Low": v} for v in vals], "FieldName": champ}}
     dim = lambda n, axe, attrs: {"Name": n, "Axis": axe, "ReadMode": "Booked", "Attributes": [{"Name": a, "Obtainability": "Always"} for a in attrs]}
     mes = dim("CustomDimension1", "Columns", ["[Measures].[Measures]"])
@@ -1470,7 +1475,8 @@ def apple_vendeurs(debut, fin, mag="G587"):
             "Dimensions": [mes, dim("Account.ID", "Columns", ["Account.ID"]), dim("SousKPI_LBH", "Rows", ["SousKPI_LBH.ID"]),
                            dim("HIER", "Rows", ["HIER.ID", "HIER.Description"])],
             "DynamicFilter": {"Selection": {"Operator": {"Code": "And", "SubSelections": [
-                eq("Account.ID", ["VolReel", "CAReel"]), eq("SousKPI_LBH.ID", list(APPLE_KPI)), eq("Version.ID", ["public.Actual"]),
+                eq("Account.ID", ["VolReel", "CAReel"]),
+                {"Operator": {"Code": "Or", "SubSelections": [eq("SousKPI_LBH.ID", list(APPLE_KPI)), eq("SousKPI_LBH.Famille", ["Téléphones Neufs"])]}}, eq("Version.ID", ["public.Actual"]),
                 {"SetOperand": {"Elements": [{"Comparison": "BETWEEN", "Low": debut, "High": fin}], "FieldName": "Date.DATE"}},
                 {"SetOperand": {"ConvertToFlatSelection": True, "FieldName": "[HIER].key", "Hierarchy": {"Name": "HIER_OS"},
                                 "Elements": [{"Comparison": "=", "Hierarchy": {"Name": "HIER_OS"}, "Low": "[HIER].[HIER_OS].&[%s]" % mag}]}}]}}},
@@ -1497,10 +1503,17 @@ def apple_vendeurs_lire(rep):
         return [dict(kv for c in r for kv in c.items()) for r in zip(*cols)]
     rows, cols = tuples(ax.get("ROWS") or {}), tuples(ax.get("COLUMNS") or {})
     vals = ((g.get("Cells") or {}).get("Values") or {}).get("Values") or []
-    out = {}
+    out, marques, neufs = {}, {}, "Focus-Téléphones Mobiles-Téléphones Neufs-"
     for r, row in enumerate(rows):
-        k = APPLE_KPI.get(row.get("SousKPI_LBH.ID"))
+        kpi = row.get("SousKPI_LBH.ID") or ""
+        k = APPLE_KPI.get(kpi)
         nom = (row.get("HIER.Description") or "").strip()
+        if kpi.startswith(neufs) and not str(row.get("HIER.ID") or "").endswith("#"):
+            for c, col in enumerate(cols):
+                n = r * len(cols) + c
+                if col.get("Account.ID") == "VolReel" and n < len(vals) and vals[n] is not None:
+                    m = kpi[len(neufs):]
+                    marques[m] = marques.get(m, 0) + int(round(float(vals[n])))
         if not k or not nom or str(row.get("HIER.ID") or "").endswith("#"):   # « Objectif et N-1 »
             continue
         o = out.setdefault(nom, {"w": 0, "a": 0, "i": 0, "ca": 0})
@@ -1513,7 +1526,7 @@ def apple_vendeurs_lire(rep):
                 o[k] += int(round(float(v)))
             elif k in ("w", "a"):
                 o["ca"] = round(o["ca"] + float(v), 2)
-    return {n: o for n, o in out.items() if any(o.values())}
+    return {n: o for n, o in out.items() if any(o.values())}, {m: v for m, v in marques.items() if v}
 
 
 def refresh_apple_mag(auto=False):
@@ -1524,12 +1537,12 @@ def refresh_apple_mag(auto=False):
             owa._WEB["ident"] = (o["focus_identifiant"].strip(), o.get("focus_mot_de_passe") or "")
         deb = t.replace(day=1)
         fin = t
-        mois = apple_vendeurs(deb.isoformat(), fin.isoformat())
+        mois, marques = apple_ventes(deb.isoformat(), fin.isoformat())
         if not mois:   # tout début de mois, rien de compté : bilan du mois terminé
             fin = deb - dt.timedelta(days=1)
             deb = fin.replace(day=1)
-            mois = apple_vendeurs(deb.isoformat(), fin.isoformat())
-        maj = {"mois": mois, "debut": deb.isoformat(), "fin": fin.isoformat(),
+            mois, marques = apple_ventes(deb.isoformat(), fin.isoformat())
+        maj = {"mois": mois, "marques": marques, "debut": deb.isoformat(), "fin": fin.isoformat(),
                "maj": now_s(), "auto": auto, "error": ""}
         log("Brief magasin : ventes Apple de %d conseillers lues" % len(mois))
     except Exception as e:
