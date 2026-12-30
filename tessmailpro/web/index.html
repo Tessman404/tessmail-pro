@@ -1021,12 +1021,12 @@ function bmMessage(){
   // message vivant : accueil, bravo, question à l'équipe et fin changent d'un jour à l'autre
   const D = bmData(), J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5), T = D.tot;
   const liste = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1], pick = L => L[j % L.length];
-  const X = D.L;   // Thomas est classé comme les autres, à sa vraie place, mais sans médaille : c'est lui qui envoie le message
+  const X = D.L;   // Thomas est classé comme les autres, à sa vraie place, avec sa médaille
   const deb = D.courant ? pick([`👋 Hello la team ! Petit point Apple ${D.mois} 🍏`, `☀️ Bonjour tout le monde ! On regarde où on en est sur Apple ${D.mois} ? 👀`, `🍏 Salut l’équipe ! C’est l’heure du point Apple ${D.mois} ⏰`,
     `🙌 Coucou la team ! Voici nos ventes Apple ${D.mois} 📲`, `☕ Bonjour à tous ! Un café et le point Apple ${D.mois} 🍏`]) : `👋 Hello la team ! Voici notre bilan Apple ${D.mois} 🍏`;
   // les 3 premières places, ex æquo compris ; au moins 5 iPhone pour citer un taux
   const podium = (L, p1, p2, txt) => { const T = L.filter(x => x.t > 0).sort((x, y) => y[p1] - x[p1] || y[p2] - x[p2]); let r = 0;
-    return T.map((x, k) => { const p = T[k - 1]; r = p && p[p1] === x[p1] && p[p2] === x[p2] ? r : k + 1; return r > 3 ? null : `${x.n === 'Thomas' ? r + '.' : ['🥇', '🥈', '🥉'][r - 1]} ${x.n} : ${txt(x)}`; }).filter(Boolean); };
+    return T.map((x, k) => { const p = T[k - 1]; r = p && p[p1] === x[p1] && p[p2] === x[p2] ? r : k + 1; return r > 3 ? null : `${['🥇', '🥈', '🥉'][r - 1]} ${x.n} : ${txt(x)}`; }).filter(Boolean); };
   const pAcc = podium(X, 't', 'x', x => `${x.t} AOC (taux ${bmPct(x)})`), pTaux = podium(X.filter(x => x.i >= 5), 'x', 't', x => `${bmPct(x)} (${x.t} AOC pour ${x.i} iPhone)`);
   const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
     '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
@@ -1156,11 +1156,11 @@ function rgBlocs(o){
   const D = rgDonnees((W.briefs || [])[0]), {S, N, A} = D, J = joursOuvres(), d = new Date(), j = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) + rgGraine, pick = L => L[((j % L.length) + L.length) % L.length], c = o.c;
   const fin = A.fin || bmIso(d), courant = fin.slice(0, 7) === bmIso(d).slice(0, 7), mn = MOIS[Number(fin.slice(5, 7)) - 1], mois = (/^[aeiouâéèo]/i.test(mn) ? 'd’' : 'de ') + mn;
   const med = r => ['🥇', '🥈', '🥉'][r - 1] || r + '.', G = 'G587', B = {};
-  // classement : les ex æquo ont la même place. Guérande (son magasin) et Thomas y figurent à leur vraie place, mais sans médaille : on ne se félicite pas soi-même
+  // classement : les ex æquo ont la même place. Thomas a sa médaille comme les autres ; Guérande (son magasin) figure à sa vraie place, sans médaille
   const top = (L, cle, n, sobre, ligne) => { const T = L.filter(x => cle(x)[0] > 0).sort((x, y) => { const p = cle(x), q = cle(y); for (let i = 0; i < p.length; i++) if (q[i] !== p[i]) return q[i] - p[i]; return 0; });
     // les ex æquo de la dernière place restent tous dans la liste
     let r = 0; return T.map((x, i) => { const p = T[i - 1]; r = p && cle(p).join() === cle(x).join() ? r : i + 1; return r > n ? null : (sobre(x) ? r + '.' : med(r)) + ' ' + ligne(x); }).filter(Boolean); };
-  const M = D.L.filter(m => (m.apple || 0) >= 5), mG = m => m.code === G, vG = v => v.nom === 'TESSON THOMAS', qui = v => `${rgVendeurNom(v.nom)} (${D.noms[v.mag] || v.mag})`;
+  const M = D.L.filter(m => (m.apple || 0) >= 5), mG = m => m.code === G, vG = () => false, qui = v => `${rgVendeurNom(v.nom)} (${D.noms[v.mag] || v.mag})`;
   const bloc = (k, t, l) => { if (c[k] && l.length) B[k] = [t, ...l].join('\n'); };
   if (c.accueil) B.accueil = pick([`👋 Hello la Team Apple ! Le point sur nos résultats ${mois} 🍏`, `🍏 Bonjour à tous ! Voici où en est la région sur Apple ${courant ? 'en ' + mn : 'à la fin ' + mois} 👀`, `☀️ Hello tout le monde ! On fait le point Apple ${mois} ensemble ?`, `🙌 Coucou la team ! Nos chiffres Apple ${mois} sont là 📊`, `📣 Bonjour la région ! C’est l’heure du point Apple ${mois} 🍏`]);
   if (S){ const e = N && N.tx != null && S.tx != null ? S.tx - N.tx : null;
