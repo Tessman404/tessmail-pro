@@ -163,6 +163,7 @@ input,select,textarea{font-size:16px!important}
 .bmlane{display:grid;grid-template-columns:90px 1fr 50px 230px;align-items:center;gap:8px;padding:5px 0;font-size:.88rem}.bmnom{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bmdet{font-size:.78rem;white-space:nowrap}
 .bmpiste{height:18px;border-radius:10px;background:rgba(255,255,255,.06)}.bmpiste i{display:block;height:100%;border-radius:10px}
 @media(max-width:640px){.bmlane{grid-template-columns:80px 1fr 50px}.bmdet{grid-column:1/-1;margin:-4px 0 2px}}
+.bmopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:6px}.bmopts label{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:.85rem;cursor:pointer}.bmopts input{width:19px;height:19px;flex:none;accent-color:#a855f7;margin:0}.bmopts label:has(input:checked){border-color:#a855f799;background:rgba(168,85,247,.16)}
 </style>
 </head>
 <body>
@@ -951,12 +952,31 @@ function bmMessage(){
   const deb = D.courant ? pick([`👋 Hello la team ! Petit point Apple ${D.mois} 🍏`, `☀️ Bonjour tout le monde ! On regarde où on en est sur Apple ${D.mois} ? 👀`, `🍏 Salut l’équipe ! C’est l’heure du point Apple ${D.mois} ⏰`,
     `🙌 Coucou la team ! Voici nos ventes Apple ${D.mois} 📲`, `☕ Bonjour à tous ! Un café et le point Apple ${D.mois} 🍏`]) : `👋 Hello la team ! Voici notre bilan Apple ${D.mois} 🍏`;
   const taux = D.L.filter(x => x.i >= 5 && x.t > 0).slice(0, 3), acc = top('t');   // au moins 5 iPhone pour citer un taux
-  const bravo = [taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, acc && `🏆 Le plus d’accessoires : ${acc.q} (${acc.m})`].filter(Boolean);
   const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
     '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
   const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son accessoire ! Belle journée la team 🧡']);
-  return [deb, '', `📊 Notre taux d’accessoires : ${bmPct(T)}`, `📈 ${T.t} accessoires vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`, ...(D.pdm ? [`🍏 Part de marché iPhone du magasin : ${D.pdm} des téléphones neufs vendus`] : []), ...(D.courant ? [`⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`] : []),
-    ...(bravo.length ? ['', '👏 Bravo à :', ...bravo] : []), '', '[TABLEAU]', '', quest, '', fin].join('\n');
+  const o = bmOptions(), B = [];   // chaque bloc coché, séparé par une ligne vide
+  const bloc = L => { const x = L.filter(Boolean); if (x.length) B.push(x.join('\n')); };
+  bloc([o.accueil && deb]);
+  bloc([o.taux && `📊 Notre taux d’accessoires : ${bmPct(T)}`, o.ventes && `📈 ${T.t} accessoires vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`,
+    o.pdm && D.pdm && `🍏 Part de marché iPhone du magasin : ${D.pdm} des téléphones neufs vendus`, o.jours && D.courant && `⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`]);
+  const bravo = [o.bravotaux && taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, o.bravoacc && acc && `🏆 Le plus d’accessoires : ${acc.q} (${acc.m})`].filter(Boolean);
+  if (bravo.length) bloc(['👏 Bravo à :', ...bravo]);
+  bloc([o.tableau && '[TABLEAU]']); bloc([o.question && quest]); bloc([o.fin && fin]);
+  return B.join('\n\n');
+}
+// éléments à cocher pour composer le message (3e valeur : coché au départ)
+const BM_ELEMENTS = [['accueil', '👋 Phrase d’accueil', 1], ['taux', '📊 Taux du magasin', 1], ['ventes', '📈 Accessoires vendus', 1], ['pdm', '🍏 Part de marché iPhone', 0], ['jours', '⏳ Jours restants', 1],
+  ['bravotaux', '🎯 Bravo : meilleurs taux', 1], ['bravoacc', '🏆 Bravo : plus d’accessoires', 1], ['tableau', '📋 Tableau des conseillers', 1], ['question', '💬 Question à l’équipe', 1], ['fin', '🚀 Phrase de fin', 1]];
+function bmOptions(){ const O = (W.apple_mag || {}).options || {}; return Object.fromEntries(BM_ELEMENTS.map(([k, , def]) => [k, k in O ? !!O[k] : !!def])); }
+let bmSauve = Promise.resolve();
+function bmCoche(c){
+  const t = document.getElementById('bmtxt');
+  if (t.dataset.dirty && !confirm('Tu as modifié le texte à la main. Le refaire avec les éléments cochés ?')){ c.checked = !c.checked; return; }
+  const o = {...bmOptions(), [c.dataset.k]: c.checked}; W.apple_mag = {...(W.apple_mag || {}), options: o};
+  t.value = bmMessage(); delete t.dataset.dirty;
+  const m = document.getElementById('bmoptmsg');
+  bmSauve = bmSauve.then(() => api('brief-mag-options', {options: o})).then(r => { m.textContent = r && r.ok ? '✅ Choix enregistrés' : '⚠️ Choix non enregistrés'; }).catch(() => { m.textContent = '⚠️ Choix non enregistrés, vérifie ta connexion'; });
 }
 function bmParts(texte){
   const D = bmData(), td = 'style="border:1px solid #999;padding:5px 10px"', L = [...D.L, D.tot], T = texte.split('\n');
@@ -988,7 +1008,7 @@ function bmHeure(A){
 }
 function briefMagCard(force){
   const el = document.getElementById('briefmag'); if (!el) return;
-  const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmHeure(A)]);
+  const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmHeure(A), A.options]);
   if (old && !force && el.dataset.sig === sig) return;
   const garde = old && old.dataset.dirty ? old.value : null, lit = bmLit || A.en_cours; el.dataset.sig = sig;
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Magasin</h2>
@@ -1003,6 +1023,9 @@ function briefMagCard(force){
     <div class="grp">Résultats individuels, classés par taux</div>
     <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.x) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${bmPct(x)}</b><span class="muted bmdet"><b style="color:var(--txt)">${x.t} accessoire${x.t > 1 ? 's' : ''}</b> (⌚ ${x.w} · 🎧 ${x.a}) · ${x.i} iPhone</span></div>`).join('')}</div>
     <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = accessoires (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À taux égal, celui qui a vendu le plus d’accessoires passe devant.</div>
+    <div class="grp" style="margin-top:14px">Ce que je mets dans le message</div>
+    <div class="bmopts">${BM_ELEMENTS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${bmOptions()[k] ? 'checked' : ''} onchange="bmCoche(this)"><span>${n}</span></label>`).join('')}</div>
+    <div class="muted" id="bmoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp" style="margin-top:14px">Message pour Teams (modifiable)</div>
     <div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies.</div>
     <textarea id="bmtxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1" style="width:100%;box-sizing:border-box;min-height:400px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>

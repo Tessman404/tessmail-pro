@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.46.0"
+VERSION = "0.47.0"
 
 
 def _options():
@@ -1555,6 +1555,16 @@ def refresh_apple_mag(auto=False):
         return d["apple_mag"]
 
 
+def brief_mag_options(opts):
+    """Éléments cochés pour le message du Brief Magasin (gardés sur le mini PC : mêmes choix sur le Mac et les iPhone)."""
+    ok = {str(k)[:20]: bool(v) for k, v in list((opts if isinstance(opts, dict) else {}).items())[:20]}
+    with LOCK:
+        d = load()
+        d.setdefault("apple_mag", {})["options"] = ok
+        save(d)
+    return {"ok": True}
+
+
 def apple_mag_bg(auto=False):
     """Relevé demandé par le bouton, ou une seule fois par jour à l'ouverture de l'onglet (auto)."""
     with LOCK:
@@ -2862,6 +2872,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, brief_save(str(b.get("texte", "")), bool(b.get("nouveau"))))
             elif p == "/api/apple-depot":
                 return self._send(200, apple_depot(str(b.get("nom") or ""), str(b.get("b64") or "")))
+            elif p == "/api/brief-mag-options":
+                return self._send(200, brief_mag_options(b.get("options")))
             elif p == "/api/apple-mag":
                 return self._send(200, apple_mag_bg(bool(b.get("auto"))))
             elif p == "/api/focus-refresh":
@@ -2887,7 +2899,7 @@ def main():
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
