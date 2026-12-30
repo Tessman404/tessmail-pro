@@ -160,7 +160,7 @@ input,select,textarea{font-size:16px!important}
 .depot{position:relative;display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 14px;border:2px dashed rgba(255,255,255,.22);border-radius:14px;cursor:pointer;font-size:.84rem;line-height:1.4}
 .depot.on,.depot:hover,.depot:focus-within{border-color:#4ade80;background:#4ade8014}
 .bmscore{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.bmscore>div{flex:1 1 90px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line)}.bmscore b{display:block;font-size:1.35rem;white-space:nowrap}.bmscore span{font-size:.7rem;color:var(--mut)}
-.bmlane{display:grid;grid-template-columns:90px 1fr 50px 190px;align-items:center;gap:8px;padding:5px 0;font-size:.88rem}.bmnom{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bmdet{font-size:.78rem;white-space:nowrap}
+.bmlane{display:grid;grid-template-columns:90px 1fr 50px 230px;align-items:center;gap:8px;padding:5px 0;font-size:.88rem}.bmnom{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bmdet{font-size:.78rem;white-space:nowrap}
 .bmpiste{height:18px;border-radius:10px;background:rgba(255,255,255,.06)}.bmpiste i{display:block;height:100%;border-radius:10px}
 @media(max-width:640px){.bmlane{grid-template-columns:80px 1fr 50px}.bmdet{grid-column:1/-1;margin:-4px 0 2px}}
 </style>
@@ -950,16 +950,16 @@ function bmMessage(){
   const deb = D.courant ? pick([`👋 Hello la team ! Petit point Apple ${D.mois} 🍏`, `☀️ Bonjour tout le monde ! On regarde où on en est sur Apple ${D.mois} ? 👀`, `🍏 Salut l’équipe ! C’est l’heure du point Apple ${D.mois} ⏰`,
     `🙌 Coucou la team ! Voici nos ventes Apple ${D.mois} 📲`, `☕ Bonjour à tous ! Un café et le point Apple ${D.mois} 🍏`]) : `👋 Hello la team ! Voici notre bilan Apple ${D.mois} 🍏`;
   const taux = D.L.filter(x => x.i >= 5 && x.t > 0).slice(0, 3), acc = top('t');   // au moins 5 iPhone pour citer un taux
-  const bravo = [taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, acc && `🎁 Le plus d’accessoires : ${acc.q} (${acc.m})`].filter(Boolean);
+  const bravo = [taux.length && `🎯 Meilleur${taux.length > 1 ? 's' : ''} taux : ${liste(taux.map(x => `${x.n} (${bmPct(x)})`))}`, acc && `🏆 Le plus d’accessoires : ${acc.q} (${acc.m})`].filter(Boolean);
   const quest = pick(['💬 Et vous, c’est quoi votre phrase pour proposer la montre ? Dites-nous tout en réponse 👇', '💬 Qui a déjà fait essayer des AirPods cette semaine ? Un 🎧 en réaction !', '💬 Montre ou AirPods : lequel est le plus facile à proposer pour vous ? ⌚ ou 🎧 en réaction 👇',
     '💬 Qui se lance pour la prochaine Apple Watch ? Un ✋ en réponse !', '💬 Quelle question des clients revient le plus sur la montre ? On s’entraide en réponse 👇', '💬 Une belle vente à raconter ? On veut tout savoir 👇', '💬 Un doute sur un produit Apple ? Posez votre question ici, on y répond ensemble 🤝']);
   const fin = pick(['🚀 Un iPhone, une montre ou des AirPods à proposer : on y va ! Belle journée à tous 😄', '💪 On continue comme ça, tous ensemble ! Bonne journée 😎', '✨ Chaque iPhone mérite son accessoire ! Belle journée la team 🧡']);
-  return [deb, '', `📊 Notre taux d’accessoires : ${bmPct(T)}`, `🎁 ${T.t} accessoires vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`, ...(D.courant ? [`⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`] : []),
+  return [deb, '', `📊 Notre taux d’accessoires : ${bmPct(T)}`, `📈 ${T.t} accessoires vendus : ⌚ ${T.w} Apple Watch + 🎧 ${T.a} AirPods, pour 📱 ${T.i} iPhone neufs`, ...(D.courant ? [`⏳ Encore ${J.rest} jour${J.rest > 1 ? 's' : ''} de vente ce mois-ci !`] : []),
     ...(bravo.length ? ['', '👏 Bravo à :', ...bravo] : []), '', '[TABLEAU]', '', quest, '', fin].join('\n');
 }
 function bmParts(texte){
   const D = bmData(), td = 'style="border:1px solid #999;padding:5px 10px"', L = [...D.L, D.tot], T = texte.split('\n');
-  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', '🎯 Taux', '🎁 Accessoires', '⌚ Apple Watch', '🎧 AirPods', '📱 iPhone neufs'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
+  const table = `<table style="border-collapse:collapse"><tr>${['Conseiller', '🎯 Taux', 'Accessoires', '⌚ Apple Watch', '🎧 AirPods', '📱 iPhone neufs'].map(t => `<th ${td}>${t}</th>`).join('')}</tr>` +
     L.map(x => { const g = v => x === D.tot ? `<b>${v}</b>` : v; return `<tr><td ${td}>${g(esc(x.n))}</td><td ${td}><b>${bmPct(x)}</b></td><td ${td}><b>${x.t}</b></td><td ${td}>${g(x.w)}</td><td ${td}>${g(x.a)}</td><td ${td}>${g(x.i)}</td></tr>`; }).join('') + '</table>';
   const simple = L.map(x => `${x.n} : ${bmPct(x)} · ${x.t} accessoire${x.t > 1 ? 's' : ''} (⌚ ${x.w}, 🎧 ${x.a}) pour ${x.i} iPhone`).join('\n');
   return {plain: T.map(l => l.trim() === '[TABLEAU]' ? simple : l).join('\n'),
@@ -997,9 +997,9 @@ function briefMagCard(force){
   if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Lecture des ventes en cours…' : 'Pas encore de résultats : clique sur « Actualiser les ventes ».'}</div>`; return; }
   const max = Math.max(.01, ...D.L.map(x => x.x)), cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];
   el.innerHTML = head + `
-    <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>🎁 accessoires</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div></div>
+    <div class="bmscore"><div><b>${bmPct(D.tot)}</b><span>🎯 taux du magasin</span></div><div><b>${D.tot.t}</b><span>accessoires vendus</span></div><div><b>${D.tot.w}</b><span>⌚ Apple Watch</span></div><div><b>${D.tot.a}</b><span>🎧 AirPods</span></div><div><b>${D.tot.i}</b><span>📱 iPhone neufs</span></div></div>
     <div class="grp">Résultats individuels, classés par taux</div>
-    <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.x) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${bmPct(x)}</b><span class="muted bmdet">🎁 <b style="color:var(--txt)">${x.t}</b> (⌚ ${x.w} · 🎧 ${x.a}) pour 📱 ${x.i}</span></div>`).join('')}</div>
+    <div>${D.L.map((x, i) => `<div class="bmlane"><span class="bmnom">${esc(x.n)}</span><div class="bmpiste"><i style="width:${Math.max(0, x.x) / max * 100}%;background:${cols[i % cols.length]}"></i></div><b style="text-align:right;white-space:nowrap">${bmPct(x)}</b><span class="muted bmdet"><b style="color:var(--txt)">${x.t} accessoire${x.t > 1 ? 's' : ''}</b> (⌚ ${x.w} · 🎧 ${x.a}) · ${x.i} iPhone</span></div>`).join('')}</div>
     <div class="muted" style="font-size:.74rem;margin-top:6px">Taux = accessoires (⌚ Apple Watch + 🎧 AirPods) ÷ 📱 iPhone neufs. À taux égal, celui qui a vendu le plus d’accessoires passe devant.</div>
     <div class="grp" style="margin-top:14px">Message pour Teams (modifiable)</div>
     <div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies.</div>
