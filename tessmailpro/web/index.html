@@ -975,15 +975,22 @@ async function bmMaj(auto){
   } catch (e) {}
   bmLit = false; briefMagCard(true);
 }
-function bmOuvrir(){ const A = W && W.apple_mag; if (W && SEC === 'briefmag' && (!A || (A.essai || '').slice(0, 10) !== bmIso(new Date()))) bmMaj(true); }
+// relevé automatique à 9 h par le mini PC ; à l'ouverture, on ne lance une lecture que s'il n'y a encore aucun résultat
+function bmOuvrir(){ const A = W && W.apple_mag; if (W && SEC === 'briefmag' && !(A && (A.maj || A.essai))) bmMaj(true); }
+function bmHeure(A){
+  const m = String(A.maj || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/); if (!m) return '';
+  const d = new Date(+m[1], m[2] - 1, +m[3]), n = new Date(), retard = n.getHours() * 60 + n.getMinutes() >= 555 && A.maj < bmIso(n) + ' 09:00', c = retard ? '#fbbf24' : '#4ade80';
+  return `<div style="margin:8px 0;padding:8px 12px;border-radius:10px;background:${c}1c;border:1px solid ${c}88;font-size:.86rem">${retard ? '⚠️' : '✅'} <b>Mis à jour le ${JL[d.getDay()].toLowerCase()} ${d.getDate()} ${MOIS[d.getMonth()]} ${m[1]} à ${m[4]}h${m[5]}</b>${A.auto ? ' · automatique' : ' · à la demande'}
+    <div class="muted" style="font-size:.76rem">${retard ? 'La mise à jour de 9h00 n’a pas encore réussi aujourd’hui : clique sur « Actualiser les ventes ».' : 'Prochaine mise à jour automatique : ' + (n.getHours() < 9 ? 'aujourd’hui' : 'demain') + ' à 9h00.'}</div></div>`;
+}
 function briefMagCard(force){
   const el = document.getElementById('briefmag'); if (!el) return;
-  const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmIso(new Date())]);
+  const D = bmData(), A = D.A, old = document.getElementById('bmtxt'), sig = JSON.stringify([A.maj, A.error, A.en_cours, W.version, bmHeure(A)]);
   if (old && !force && el.dataset.sig === sig) return;
   const garde = old && old.dataset.dirty ? old.value : null, lit = bmLit || A.en_cours; el.dataset.sig = sig;
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-apple"></i>Brief Apple · Magasin</h2>
     <button class="btn alt" onclick="bmMaj()" ${lit ? 'disabled' : ''}>${lit ? '<i class="mdi mdi-loading mdi-spin"></i>Lecture de Focus…' : '<i class="mdi mdi-refresh"></i>Actualiser les ventes'}</button></div>
-    ${A.maj ? `<div class="muted" style="font-size:.76rem;margin-bottom:8px">Résultats ${esc(D.mois)} · lus dans Focus le ${esc(frDT(A.maj))}, sans les ventes du jour.</div>` : ''}
+    ${bmHeure(A)}${A.maj ? `<div class="muted" style="font-size:.76rem;margin-bottom:8px">Résultats ${esc(D.mois)}, sans les ventes du jour (Focus se met à jour la nuit).</div>` : ''}
     ${A.error ? `<div style="margin:8px 0;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ ${esc(A.error)}${D.L.length ? ' Les chiffres affichés sont ceux du dernier relevé.' : ''}</div>` : ''}`;
   if (!D.L.length){ el.innerHTML = head + `<div class="muted" style="margin-top:12px">${lit ? 'Lecture des ventes en cours…' : 'Pas encore de résultats : clique sur « Actualiser les ventes ».'}</div>`; return; }
   const max = Math.max(1, ...D.L.map(x => x.t)), cols = ['#7c3aed', '#db2777', '#0891b2', '#d97706', '#16a34a', '#4f46e5', '#e11d48', '#0d9488'];

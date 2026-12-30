@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.43.0"
+VERSION = "0.44.0"
 
 
 def _options():
@@ -1516,7 +1516,7 @@ def apple_vendeurs_lire(rep):
     return {n: o for n, o in out.items() if any(o.values())}
 
 
-def refresh_apple_mag():
+def refresh_apple_mag(auto=False):
     t = dt.date.today()
     try:
         o = _options()
@@ -1530,7 +1530,7 @@ def refresh_apple_mag():
             deb = fin.replace(day=1)
             mois = apple_vendeurs(deb.isoformat(), fin.isoformat())
         maj = {"mois": mois, "debut": deb.isoformat(), "fin": fin.isoformat(),
-               "maj": now_s(), "error": ""}
+               "maj": now_s(), "auto": auto, "error": ""}
         log("Brief magasin : ventes Apple de %d conseillers lues" % len(mois))
     except Exception as e:
         log("Brief magasin :", e)
@@ -1557,6 +1557,36 @@ def apple_mag_bg(auto=False):
         save(d)
     threading.Thread(target=refresh_apple_mag, daemon=True).start()
     return {"ok": True}
+
+
+def apple_mag_a_faire(A, t):
+    """Vrai s'il est 9 h passées et que les ventes n'ont pas encore été relevées depuis 9 h aujourd'hui."""
+    return 9 <= t.hour < 21 and (A.get("maj") or "") < t.strftime("%Y-%m-%d 09:00")
+
+
+def apple_mag_loop():
+    """Brief Magasin : relevé automatique tous les matins à 9 h (nouvel essai toutes les 10 min si Focus ne répond pas, 6 au maximum)."""
+    BROWSER.ready.wait(120)
+    jour, essais, suivant = "", 0, 0
+    while True:
+        try:
+            t = dt.datetime.now()
+            if t.date().isoformat() != jour:
+                jour, essais, suivant = t.date().isoformat(), 0, 0
+            with LOCK:
+                d = load()
+                A = d.setdefault("apple_mag", {})
+                recent = (t - dt.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
+                go = apple_mag_a_faire(A, t) and essais < 6 and time.time() >= suivant and not (A.get("en_cours") and (A.get("lance") or "") > recent)
+                if go:
+                    A.update(en_cours=True, lance=now_s())
+                    save(d)
+            if go:
+                essais, suivant = essais + 1, time.time() + 600
+                refresh_apple_mag(auto=True)
+        except Exception as e:
+            log("Brief magasin (9 h) :", e)
+        time.sleep(20)
 
 
 AVIS_REQUETE = "Boutique Orange Guérande 3 rue de la Fuie 44350 Guérande"
@@ -2842,6 +2872,7 @@ def main():
     BROWSER.start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
+    threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
     ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "teams_lu": teams_mark_read, "tache": set_tache, "vu": set_vu, "capsearch": cap_search, "team": team_api, "vg_refresh": vg_refresh_bg, "apple_refresh": apple_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "focus_refresh": focus_refresh_bg, "heures_refresh": heures_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "brief_send": brief_send, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "teams_read": lambda nom: BROWSER.call(owa.teams_read, nom, timeout=120),
