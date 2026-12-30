@@ -821,24 +821,32 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
         _teams_neutral(tp)
         raise RuntimeError("Teams : ce message est déjà dans la conversation, il n'a pas été renvoyé")
     lines, ecrit = message.split("\n"), False
-    for _ in range(2):   # juste après l'ouverture, Teams peut se redessiner et perdre des lettres : on relit ce qui est écrit
-        vider()          # vide aussi un éventuel brouillon resté dans la zone
-        for i, l in enumerate(lines):
-            if l:
-                tp.keyboard.type(l, delay=8)     # vraies frappes : l'éditeur de Teams les prend en compte
-            if i < len(lines) - 1:
-                tp.keyboard.press("Shift+Enter")
+    import html as _h
+    corps = "".join("<p>%s</p>" % (_h.escape(l) or "&nbsp;") for l in lines)
+    tp.wait_for_timeout(4000 if titre else 0)   # laisse Teams finir d'afficher la conversation
+    for essai in range(3):   # Teams peut se redessiner et perdre des lettres : on relit toujours ce qui est écrit
+        vider()              # vide aussi un éventuel brouillon resté dans la zone
+        if essai < 2:        # collage en une fois (comme pour les briefs)
+            box.first.evaluate("""(e, a) => { e.focus(); const dt = new DataTransfer(); dt.setData('text/html', a[0]); dt.setData('text/plain', a[1]);
+                e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""", [corps, message])
+        else:                # sinon, frappe lettre par lettre
+            for i, l in enumerate(lines):
+                if l:
+                    tp.keyboard.type(l, delay=25)
+                if i < len(lines) - 1:
+                    tp.keyboard.press("Shift+Enter")
         tp.wait_for_timeout(1500)
         mots = lambda x: re.sub(r"[^0-9A-Za-zÀ-ÿ]", "", x or "")
         ecrit = mots(box.first.inner_text(timeout=5000)) == mots(message)
         if ecrit:
             break
-        tp.wait_for_timeout(5000)
+        tp.wait_for_timeout(3000)
     if not ecrit:
         vu = box.first.inner_text(timeout=5000)
+        tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_2.png"))
         vider()
         _teams_neutral(tp)
-        raise RuntimeError("Teams : texte mal écrit dans la zone de saisie (%d caractères lus), effacé, rien n'a été envoyé" % len(vu))
+        raise RuntimeError("Teams : texte mal écrit dans la zone de saisie (lu : « %s »), effacé, rien n'a été envoyé" % re.sub(r"\s+", " ", vu)[:150])
 
     def bouton():
         b = tp.locator('button[data-tid="newMessageCommands-send"], button[data-tid="sendMessageCommands-send"], button[name="send"]')
