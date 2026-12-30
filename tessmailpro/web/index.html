@@ -1105,9 +1105,9 @@ function briefMagCard(force){
     <div class="bmopts">${BM_ELEMENTS.map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${bmOptions()[k] ? 'checked' : ''} onchange="bmCoche(this)"><span>${n}</span></label>`).join('')}</div>
     <div class="muted" id="bmoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp" style="margin-top:14px">Message pour Teams (modifiable)</div>
-    <div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies.</div>
+    <div class="muted" style="font-size:.75rem;margin-bottom:4px">${TELEPHONE ? 'La ligne [TABLEAU] n’est pas copiée : le tableau se copie avec le bouton 2' : 'La ligne [TABLEAU] est remplacée par le tableau des résultats quand tu copies'}.</div>
     <textarea id="bmtxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1" style="width:100%;box-sizing:border-box;min-height:400px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6"></textarea>
-    <button class="btn" style="margin-top:8px" onclick="copierTexte(this, bmParts(document.getElementById('bmtxt').value))"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`;
+    ${TELEPHONE ? `<div class="row" style="display:flex;margin-top:8px;gap:8px;flex-wrap:wrap">${copieBoutons('mag')}</div>${copieAide('mag')}` : `<button class="btn" style="margin-top:8px" onclick="copierTexte(this, bmParts(document.getElementById('bmtxt').value))"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`}`;
   const t = document.getElementById('bmtxt'); t.value = garde != null ? garde : bmMessage(); if (garde != null) t.dataset.dirty = 1;
 }
 /* ===== Brief Région : fichier de Fabien déposé à la main + nouveau texte à la demande ===== */
@@ -1222,13 +1222,13 @@ function rgMessage(b){
     <div class="muted" id="rgoptmsg" style="font-size:.75rem;min-height:1.2em;margin-top:4px">Tes choix sont gardés pour les prochaines fois.</div>
     <div class="grp">Message pour Teams (modifiable)</div>
     ${garde ? `<div id="rggarde" style="padding:8px 11px;border-radius:10px;background:#60a5fa18;border:1px solid #60a5fa66;font-size:.8rem;margin-bottom:6px">💾 C’est ton texte enregistré le ${esc(frDT(b.modifie))}. <button class="btn alt" style="padding:4px 9px;font-size:.78rem;margin-left:4px" onclick="rgPoser()">Refaire avec les cases cochées</button></div>` : ''}
-    <div class="muted" style="font-size:.75rem;margin-bottom:4px">La ligne [TABLEAU] est remplacée par le tableau des magasins quand tu copies.</div><div id="rgalerte"></div>
+    <div class="muted" style="font-size:.75rem;margin-bottom:4px">${TELEPHONE ? 'La ligne [TABLEAU] n’est pas copiée : le tableau se copie avec le bouton 2' : 'La ligne [TABLEAU] est remplacée par le tableau des magasins quand tu copies'}.</div><div id="rgalerte"></div>
     <textarea id="brieftxt" aria-label="Message pour Teams" oninput="this.dataset.dirty=1;rgAlerte()" ${garde ? 'data-garde="1"' : ''} style="width:100%;box-sizing:border-box;min-height:420px;border-radius:12px;padding:12px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);font:inherit;font-size:.9rem;line-height:1.6">${esc(garde ? b.texte : rgCompose())}</textarea>
     <div class="row" style="display:flex;margin-top:8px;gap:8px;flex-wrap:wrap">
-      <button class="btn" onclick="briefCopy(this)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>
+      ${TELEPHONE ? copieBoutons('reg') : `<button class="btn" onclick="briefCopy(this)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button>`}
       <button class="btn alt" onclick="rgAutre()"><i class="mdi mdi-refresh"></i>Autres phrases</button>
       <button class="btn alt" onclick="rgEnreg(this)"><i class="mdi mdi-content-save-outline"></i>Enregistrer</button>
-      <button class="btn alt" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>
+      <button class="btn alt" onclick="if(confirm('Envoyer ce brief dans le groupe Teams « Team Apple #GoOuest » ?')){this.disabled=true;this.innerHTML='⏳ Envoi…';api('brief-send',{texte:document.getElementById('brieftxt').value}).then(r=>{this.innerHTML=r&&r.ok?'✅ Envoyé':'❌ '+((r&&r.error)||'Erreur');})}"><i class="mdi mdi-send"></i>Envoyer à la Team Apple</button></div>${TELEPHONE ? copieAide('reg') : ''}
     ${b && b.envoye ? `<div class="muted" style="font-size:.76rem;margin-top:6px">Dernier brief envoyé depuis MyStore le ${esc(frDT(b.envoye))}.</div>` : ''}`;
 }
 const k_in = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -1739,6 +1739,38 @@ async function ecrireCopie(r){
   try { const g = document.createRange(); g.selectNodeContents(d); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(g); ok = document.execCommand('copy'); sel.removeAllRanges(); } catch (e) {}
   d.remove();
   if (!ok) await navigator.clipboard.writeText(r.plain);
+}
+/* Teams sur téléphone enlève les tableaux mis en forme : on y copie le message, puis le tableau en image */
+const TELEPHONE = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const COPIES = {
+  mag: {txt: 'bmtxt', parts: t => bmParts(t), titre: () => 'Résultats Apple ' + bmData().mois + ' · Guérande'},
+  reg: {txt: 'brieftxt', parts: t => briefParts(t), titre: () => { const f = (W.apple_region || {}).fin || '', m = MOIS[Number(f.slice(5, 7)) - 1] || ''; return 'Résultats Apple ' + (m ? (/^[aeiouâéèo]/i.test(m) ? 'd’' : 'de ') + m + ' ' : '') + '· magasins de la région'; }}
+};
+const copieBoutons = k => `<button class="btn" onclick="copieMessage(this,'${k}')"><i class="mdi mdi-content-copy"></i>1. Copier le message</button><button class="btn" onclick="copieTableau(this,'${k}')"><i class="mdi mdi-table"></i>2. Copier le tableau</button>`;
+const copieAide = k => `<div class="muted" style="font-size:.78rem;margin-top:6px">Sur téléphone, Teams enlève les tableaux : colle le message, reviens ici, copie le tableau (en image), puis colle-le dans le même message.</div><div id="copieimg-${k}"></div>`;
+async function copieMessage(btn, k){
+  const t = document.getElementById(COPIES[k].txt).value.split('\n').filter(l => l.trim() !== '[TABLEAU]').join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  try { await navigator.clipboard.writeText(t); btn.innerHTML = '✅ Message copié'; }
+  catch (e) { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); btn.innerHTML = ok ? '✅ Message copié' : '⚠️ Copie refusée : reclique'; }
+}
+function tableauCanvas(html, titre){
+  const doc = new DOMParser().parseFromString(html, 'text/html'), L = [...doc.querySelectorAll('table tr')].map(tr => [...tr.children].map(c => ({t: c.textContent.trim(), b: c.tagName === 'TH' || !!c.querySelector('b')}))); if (!L.length) return null;
+  const F = b => `${b ? '700' : '400'} 26px -apple-system, "Segoe UI", Roboto, sans-serif`, c = document.createElement('canvas'), g = c.getContext('2d'), n = L[0].length, px = 18, h = 54, m = 24, ht = 62;
+  const larg = Array.from({length: n}, (_, j) => Math.ceil(Math.max(...L.map(l => { g.font = F(l[j].b); return g.measureText(l[j].t).width; }))) + px * 2), tot = larg.reduce((a, b) => a + b, 0);
+  g.font = F(true); c.width = Math.max(tot, Math.ceil(g.measureText(titre).width)) + m * 2; c.height = ht + L.length * h + m * 1.5;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'middle'; g.font = F(true); g.fillStyle = '#1f1235'; g.fillText(titre, m, ht / 2 + 4);
+  const gauche = L[0].map((_, j) => L.slice(1).some(l => /^\p{L}/u.test(l[j].t)));   // les noms à gauche, les chiffres au centre
+  L.forEach((l, i) => { const y = ht + i * h, total = i === L.length - 1 && l.every(x => x.b); let x = m;
+    g.fillStyle = i === 0 ? '#5b21b6' : total ? '#ddd6fe' : i % 2 ? '#fff' : '#f5f3ff'; g.fillRect(m, y, tot, h);
+    l.forEach((k, j) => { g.font = F(k.b); g.fillStyle = i === 0 ? '#fff' : '#1f1235'; g.textAlign = gauche[j] ? 'left' : 'center'; g.fillText(k.t, gauche[j] ? x + px : x + larg[j] / 2, y + h / 2 + 1); x += larg[j]; }); });
+  g.strokeStyle = '#c4b5fd'; g.lineWidth = 2; g.strokeRect(m, ht, tot, L.length * h); return c;
+}
+async function copieTableau(btn, k){
+  const c = tableauCanvas(COPIES[k].parts('[TABLEAU]').html, COPIES[k].titre()), z = document.getElementById('copieimg-' + k); if (!c){ btn.innerHTML = '⚠️ Pas de tableau'; return; }
+  z.innerHTML = `<img alt="Tableau des résultats" src="${c.toDataURL('image/png')}" style="width:100%;border-radius:10px;margin-top:8px"><div class="muted" style="font-size:.75rem;margin-top:4px">Si le collage ne marche pas : appui long sur l’image, puis « Copier ».</div>`;
+  // l'image est donnée sous forme de promesse : l'iPhone l'exige pour accepter la copie
+  try { await navigator.clipboard.write([new ClipboardItem({'image/png': new Promise((ok, ko) => c.toBlob(b => b ? ok(b) : ko(new Error('image')), 'image/png'))})]); btn.innerHTML = '✅ Tableau copié'; }
+  catch (e) { btn.innerHTML = '⚠️ Appui long sur l’image pour la copier'; }
 }
 async function copierTexte(btn, r, msg){
   if (!r) return;
