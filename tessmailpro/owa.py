@@ -811,12 +811,25 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
     dans_zone = lambda: probe in net(box.first.inner_text(timeout=5000))
     dans_conv = lambda: probe in net(" ".join(tp.eval_on_selector_all('[data-tid="chat-pane-message"]', "els => els.slice(-5).map(e => e.innerText)")))
 
+    try:
+        tp.bring_to_front()   # onglet en arrière-plan : les touches du clavier y sont perdues
+    except Exception:
+        pass
+
     def vider():
+        """Efface la zone de saisie sans passer par le clavier, et vérifie qu'elle est bien vide."""
         box.first.click()
-        tp.wait_for_timeout(300)
-        tp.keyboard.press("Control+A")
-        tp.keyboard.press("Backspace")
-        tp.wait_for_timeout(300)
+        plein = lambda: re.sub(r"[^0-9A-Za-zÀ-ÿ•]", "", box.first.evaluate("e => e.ckeditorInstance ? e.ckeditorInstance.getData().replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, '') : e.innerText"))
+        box.first.evaluate("""e => { const c = e.ckeditorInstance; if (c) { c.setData(''); return; }
+            e.focus(); const s = getSelection(), r = document.createRange(); r.selectNodeContents(e); s.removeAllRanges(); s.addRange(r); document.execCommand('delete'); }""")
+        tp.wait_for_timeout(700)
+        if plein():
+            tp.keyboard.press("Control+A")
+            tp.keyboard.press("Backspace")
+            tp.wait_for_timeout(500)
+        if plein():
+            _teams_neutral(tp)
+            raise RuntimeError("Teams : ancien brouillon impossible à effacer, rien n'a été envoyé")
     if preuve and dans_conv():
         _teams_neutral(tp)
         raise RuntimeError("Teams : ce message est déjà dans la conversation, il n'a pas été renvoyé")
@@ -859,7 +872,9 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
         tp.keyboard.press("Control+End")
         tp.keyboard.press(k)
     ok, essais = False, []
-    for nom_essai, envoi in (("bouton", bouton), ("Ctrl+Entrée", lambda: touche("Control+Enter")), ("Entrée", lambda: touche("Enter"))):
+    def bouton_js():
+        tp.locator('button[data-tid="newMessageCommands-send"], button[data-tid="sendMessageCommands-send"], button[name="send"]').last.evaluate("b => b.click()", timeout=5000)
+    for nom_essai, envoi in (("bouton", bouton), ("bouton direct", bouton_js), ("Ctrl+Entrée", lambda: touche("Control+Enter")), ("Entrée", lambda: touche("Enter"))):
         try:
             envoi()
         except Exception as e:
@@ -881,6 +896,8 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
         tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_0.png"))
     except Exception:
         pass
+    if reste:   # boutons vus autour de la zone, pour comprendre le refus
+        log("Teams, boutons :", tp.evaluate("() => [...document.querySelectorAll('button')].filter(b => /send|envoy/i.test((b.dataset.tid || '') + b.name + (b.getAttribute('aria-label') || ''))).map(b => [b.dataset.tid, b.name, b.getAttribute('aria-label'), b.disabled || b.getAttribute('aria-disabled')].join('|')).join(' ; ')"))
     if reste:   # resté en brouillon : on l'efface, rien n'est parti
         try:
             vider()
