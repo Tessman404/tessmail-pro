@@ -251,8 +251,6 @@ def make_handler(ctx):
                     return self._send(200, ctx["apple_depot"](str(b.get("nom") or ""), str(b.get("b64") or "")))
                 if p == "/api/apple-mag":
                     return self._send(200, ctx["apple_mag"](bool(b.get("auto"))))
-                if p == "/api/brief-mag-save":
-                    return self._send(200, ctx["brief_mag_save"](str(b.get("texte", "")), str(b.get("style") or "")))
                 if p == "/api/focus-refresh":
                     return self._send(200, ctx["focus_refresh"]())
                 if p == "/api/vg-refresh":
