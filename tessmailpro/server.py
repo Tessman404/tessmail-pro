@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.41.0"
+VERSION = "0.41.1"
 
 
 def _options():
@@ -2511,6 +2511,10 @@ def tool_call(name, args):
         return {k: v for k, v in A.items() if k != "items"} | {"nb": len(its), "exactes": sum(1 for a in its if a.get("exacte")), "apercu": its[:6]}
     if name == "lire_capture" and args.get("fichier") == "apple_region":
         return refresh_apple(force=True)
+    if name == "lire_capture" and args.get("fichier") == "apple_mag":   # relève et renvoie les ventes Apple de l'onglet Brief Magasin
+        t = json.dumps(refresh_apple_mag(), ensure_ascii=False)
+        a = int(args.get("debut") or 0)
+        return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
     if name == "lire_capture" and args.get("fichier") == "bl_collab":
         refresh_bl_collab(force=True)
         with LOCK:
