@@ -90,6 +90,57 @@ def parse_item(raw, folder):
     }
 
 
+# ---------------------------------------------------------------- connexion Google (avis) gardée d'un démarrage à l'autre
+GOOGLE_SESSION = os.path.join(DATA, "google-session.json")   # reste sur le mini PC, lisible par l'appli seule
+
+
+def _google_cookies(ctx):
+    return [c for c in ctx.cookies() if re.search(r"(^|\.)google\.(com|fr)$", c.get("domain", ""))]
+
+
+def google_sauver(ctx):
+    try:
+        L = _google_cookies(ctx)
+        if not any(c["name"] == "SID" for c in L):   # pas connecté : on ne remplace pas la dernière bonne copie
+            return False
+        tmp = GOOGLE_SESSION + ".tmp"
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(L, f)
+        os.replace(tmp, GOOGLE_SESSION)
+        return True
+    except Exception as e:
+        log("connexion Google, sauvegarde :", e)
+        return False
+
+
+def google_reprendre(ctx):
+    """Au démarrage : si le navigateur a perdu la connexion Google, on remet la copie. Google reste libre de la refuser."""
+    try:
+        if any(c["name"] == "SID" for c in _google_cookies(ctx)):
+            log("connexion Google : conservée par le navigateur")
+            return
+        if not os.path.exists(GOOGLE_SESSION):
+            log("connexion Google : absente")
+            return
+        with open(GOOGLE_SESSION) as f:
+            L = json.load(f)
+        for c in L:
+            try:
+                ctx.add_cookies([c])
+            except Exception:
+                pass
+        log("connexion Google : perdue par le navigateur, copie remise")
+    except Exception as e:
+        log("connexion Google, reprise :", e)
+
+
+def google_oublier():
+    try:
+        os.remove(GOOGLE_SESSION)
+    except OSError:
+        pass
+
+
 class Browser(threading.Thread):
     def __init__(self):
         super().__init__(daemon=True)
@@ -123,7 +174,9 @@ class Browser(threading.Thread):
                 ctx = p.chromium.launch_persistent_context(
                     PROFILE, executable_path=exe, headless=True, user_agent=UA,
                     locale="fr-FR", timezone_id="Europe/Paris", viewport={"width": 1280, "height": 800},
-                    args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"])
+                    args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled",
+                          "--allow-browser-signin=false"])   # sinon Chromium déconnecte les comptes Google à chaque démarrage
+                google_reprendre(ctx)
                 self.page = ctx.pages[0] if ctx.pages else ctx.new_page()
                 # pas de clé d'accès possible ici (elle est sur l'iPhone) : la demande échoue tout de
                 # suite, comme si on avait cliqué « Annuler », et Microsoft propose une autre méthode
@@ -174,6 +227,7 @@ def goto_mail(page):
 
 def fermer(page):
     """Arrêt propre : Chromium enregistre toutes ses connexions (Google, Microsoft…) avant de se fermer."""
+    google_sauver(page.context)
     page.context.close()
 
 
@@ -184,8 +238,10 @@ def google_garder(page):
         gp.goto("https://www.google.com/maps?hl=fr", wait_until="domcontentloaded", timeout=60000)
         gp.wait_for_timeout(8000)
         if gp.locator('a[href*="accounts.google.com/ServiceLogin"]').count():
+            google_oublier()   # Google a refusé cette connexion : la copie ne sert plus
             return False
         if gp.locator('a[href*="accounts.google.com/SignOutOptions"]').count():
+            google_sauver(page.context)
             return True
         raise RuntimeError("page Google illisible")   # ni connecté ni déconnecté : on ne conclut rien
     finally:
@@ -2215,6 +2271,7 @@ def google_avis(page, requete, depuis, _essai=1):
             ids = {a["id"] for a in r2["avis"]}
             r2["avis"] += [a for a in avis.values() if a["id"] not in ids]
             return r2
+        google_sauver(page.context)
         return {"avis": list(avis.values()), "reponses_reseau": len(corps), "fiche": fiche, "trie": trie}
     finally:
         try:

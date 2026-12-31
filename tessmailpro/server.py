@@ -31,7 +31,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.61.1"
+VERSION = "0.61.2"
 
 
 def _options():
@@ -2679,22 +2679,22 @@ def refresh_avis(force=False, depuis=None):
 
 def google_loop():
     """Connexion Google des avis : entretenue à 7 h 20 et 21 h ; une seule notification si Google l'a coupée."""
-    fait, essais, suivant = "", 0, 0
+    fait, essais, suivant, demarrage = "", 0, 0, True   # contrôle aussi à chaque démarrage
     while True:
         try:
             t = dt.datetime.now()
             h = max((x for x in ("07:20", "21:00") if x <= t.strftime("%H:%M")), default="")
             k = t.date().isoformat() + " " + h
-            if h and k != fait and time.time() >= suivant:
+            if (h or demarrage) and k != fait and time.time() >= suivant:
                 with LOCK:
                     d = load()
                 A = d.get("avis_google") or {}
-                if (A.get("garde") or "") >= k or not A.get("releve") or not auto_on("google", d):
-                    fait, essais = k, 0
+                if (not demarrage and (A.get("garde") or "") >= k) or not A.get("releve") or not auto_on("google", d):
+                    fait, essais, demarrage = k, 0, False
                 else:
                     essais, suivant = essais + 1, time.time() + 600
                     if essais >= 3:   # trois essais au plus, puis on attend le prochain horaire
-                        fait, essais = k, 0
+                        fait, essais, demarrage = k, 0, False
                     ok = BROWSER.call(owa.google_garder, timeout=600)
                     with LOCK:
                         d = load()
@@ -2706,7 +2706,7 @@ def google_loop():
                         elif avant:
                             A["error"] = ""
                         save(d)
-                    fait, essais = k, 0
+                    fait, essais, demarrage = k, 0, False
                     log("Connexion Google :", "OK" if ok else "coupée par Google")
                     if not ok and not avant:
                         notify("⭐ Avis Google", "Google a déconnecté le mini PC : reconnecte-toi depuis MyStore dans Home Assistant, onglet Avis Google.")
