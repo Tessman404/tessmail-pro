@@ -1975,6 +1975,7 @@ function focusCard(){
   const okMaj = dh(F.last_ok), echec = F.error && F.last_try && F.last_try > (F.last_ok || '');
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus${okMaj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· mis à jour le ${okMaj}</span>` : ''}</h2>
     ${btnMajFocus()}</div>
+    <div class="muted" style="font-size:.74rem;margin:-4px 0 10px">🔄 Relevé automatique à 8h30 et 13h, du lundi au samedi</div>
     ${echec ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ Dernier essai le ${dh(F.last_try)} : ${esc(F.error)}</div>` : ''}`;
   if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : clique sur « Mettre à jour Focus ».'}</div>`; return; }
   D._releve = F.last_ok; el.innerHTML = head + joursRestants() + focusTuiles(D) + incentiveCard(D);

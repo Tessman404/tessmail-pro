@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.59.0"
+VERSION = "0.60.0"
 
 
 def _options():
@@ -423,13 +423,65 @@ def refresh_vg(force=False):
     return {"ok": not err, "error": err}
 
 
+FOCUS_LOCK = threading.Lock()
+FOCUS_AUTO = (("08:30", "10:30"), ("13:00", "14:30"))   # relevés automatiques du lundi au samedi (demandé par Thomas le 31/12/2026) : heure, fin des nouveaux essais
+
+
+def focus_creneau(last_ok, t):
+    """Créneau à relever maintenant (« 2026-12-31 13:00 »), ou None s'il n'y en a pas ou s'il a déjà été relevé depuis cette heure."""
+    if t.weekday() == 6:
+        return None
+    for a, b in FOCUS_AUTO:
+        k = t.strftime("%Y-%m-%d ") + a
+        if a <= t.strftime("%H:%M") < b and (last_ok or "") < k:
+            return k
+    return None
+
+
+def focus_loop():
+    """Relevé Focus + Business Live à 8 h 30 et 13 h ; 3 essais au maximum par créneau, à 10 min d'écart."""
+    BROWSER.ready.wait(120)
+    creneau, essais, suivant = "", 0, 0
+    while True:
+        try:
+            t = dt.datetime.now()
+            with LOCK:
+                d = load()
+            k = focus_creneau(d["focus"].get("last_ok"), t)
+            if k and k != creneau:
+                creneau, essais, suivant = k, 0, 0
+            # le mardi, les relances PREDY de 8 h 30 passent d'abord (un seul navigateur pour tout)
+            if k and essais < 3 and time.time() >= suivant and not relance_a_faire(d.get("relances") or {}, t):
+                essais, suivant = essais + 1, time.time() + 600
+                r = refresh_focus(force=True) or {}
+                log("Focus, relevé automatique de", k[11:], ":", "OK" if r.get("ok") else r.get("error"))
+        except Exception as e:
+            log("Focus, relevé automatique :", e)
+        time.sleep(20)
+
+
 def refresh_focus(force=False):
-    """Focus Business Live : une fois par jour du mardi au samedi, après la fermeture (21 h), nouvel essai toutes les heures."""
+    """Un seul relevé à la fois : une demande faite pendant un relevé attend la fin et reprend son résultat."""
+    if not force:
+        return
+    if FOCUS_LOCK.acquire(blocking=False):
+        try:
+            return _refresh_focus(True)
+        finally:
+            FOCUS_LOCK.release()
+    with FOCUS_LOCK:
+        with LOCK:
+            err = load()["focus"].get("error") or ""
+    return {"ok": not err, "error": err}
+
+
+def _refresh_focus(force=False):
+    """Relevé Focus + Business Live du magasin."""
     with LOCK:
         f = load()["focus"]
     t = dt.datetime.now()
     if not force:
-        # plus aucun relevé automatique : Focus est relevé seulement quand Thomas le demande (bouton « Mettre à jour Focus »)
+        # relevés : focus_loop (8 h 30 et 13 h) et bouton « Mettre à jour Focus »
         return
     o = _options()
     ident = ((o.get("focus_identifiant") or "").strip(), o.get("focus_mot_de_passe") or "")
@@ -3692,6 +3744,7 @@ def main():
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=relances_loop, daemon=True).start()
     threading.Thread(target=incentive_loop, daemon=True).start()
+    threading.Thread(target=focus_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
     ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "incentive_actif": incentive_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "notify": notify, "log": log}
