@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.60.0"
+VERSION = "0.60.1"
 
 
 def _options():
@@ -2235,7 +2235,7 @@ def incentive_message(X, ref, jours):
         T.append(("🏁 Résultat final de " + MOIS[v.month - 1], False))
     T.append(("", False))
     nouveau = not ref or ref["veille"][:7] != X["veille"][:7]
-    suite = " (nouveau mois, les compteurs repartent de zéro)" if nouveau else " (%s avant : %s)" % ("⬆️" if coef > ref["coef"] else "⬇️", _fr(ref["coef"], 2))
+    suite = " (nouveau mois, les compteurs repartent de zéro)" if nouveau else "" if coef == ref["coef"] else " (%s avant : %s)" % ("⬆️" if coef > ref["coef"] else "⬇️", _fr(ref["coef"], 2))
     T += [G("Coefficient estimé : " + _fr(coef, 2) + suite), ("", False)]
     ro = lambda x: "%s %s : %s %%" % (x["e"], x["n"], _fr(x["ro"] * 100, 1))
     M, R = [x for x in L if x["c"] >= 1.40], [x for x in L if x["c"] < 1.40]
@@ -2351,6 +2351,38 @@ def incentive_loop():
 def incentive_actif(on):
     _incentive_note(actif=bool(on))
     return {"ok": True, "actif": bool(on)}
+
+
+def incentive_envoi_test():
+    """Envoi réel d'un message marqué TEST au groupe du magasin (à la demande de Thomas). Un seul par jour ; ne change pas le coefficient de référence."""
+    jour = dt.date.today()
+    with LOCK:
+        d = load()
+        T = (d.get("incentive_auto") or {}).get("test") or {}
+        if T.get("jour") == jour.isoformat() and T.get("etat") != "échec":
+            return T
+        ref = (d.get("incentive_auto") or {}).get("ref")
+        _incentive_note(test={"jour": jour.isoformat(), "etat": "en cours", "heure": now_s()})
+
+    def go():
+        etat, err, msg = "envoyé", "", ""
+        try:
+            v, jours = incentive_preparer(d, jour)
+            msg, corps, _ = incentive_message(incentive_lire(v), ref, jours)
+            tete = "🧪 TEST d’envoi automatique du %s : ne pas tenir compte de ce message" % jour.strftime("%d/%m")
+            msg, corps = tete + "\n\n" + msg, "<p><strong>%s</strong></p><p>&nbsp;</p>%s" % (tete, corps)
+        except Exception as e:
+            etat, err = "échec", str(e)[:250]
+        if not err:
+            try:
+                BROWSER.call(owa.teams_send, "", msg, True, None, "TEST d’envoi automatique du " + jour.strftime("%d/%m"), INC_GROUPE, corps, timeout=420)
+            except Exception as e:
+                err = str(e)[:250]
+                etat = "échec" if re.search("rien n'a été|zone de saisie introuvable", err) else "à vérifier"
+        _incentive_note(test={"jour": jour.isoformat(), "etat": etat, "heure": now_s(), "erreur": err, "texte": msg})
+        log("Coefficient incentive, envoi de test :", etat, err)
+    threading.Thread(target=go, daemon=True).start()
+    return {"etat": "en cours"}
 
 
 def incentive_essai(quoi):
@@ -3373,6 +3405,8 @@ def tool_call(name, args):
     if name == "lire_capture" and args.get("fichier") == "incentive":   # coefficient du matin : « apercu » ou « test » (rien n'est envoyé), sinon l'état
         if args.get("partie") in ("apercu", "test"):
             return incentive_essai(args["partie"])
+        if args.get("partie") == "envoyer_test":
+            return incentive_envoi_test()
         with LOCK:
             return {"auto": load().get("incentive_auto") or {}, "essai": INC_TEST}
     if name == "lire_capture" and args.get("fichier") == "relances":   # messages prévus ; partie « test » : ouvre chaque conversation, n'écrit rien
