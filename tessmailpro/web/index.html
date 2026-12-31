@@ -1925,9 +1925,14 @@ function incentiveCard(D){
   const JRt = Math.max(1, joursOuvres().rest);
   const vr = x => x.taux ? pc(x.r) : Math.round(x.r).toLocaleString('fr-FR');
   const vo = (x, v) => x.taux ? pc(v) : n1(v);
+  // assurances à faire pour atteindre un taux : une assurance se vend avec un téléphone, qui compte aussi dans le taux
+  const assPour = p => Math.max(1, Math.ceil((p * te - as) / (1 - p) - 1e-9));
+  const pcs = v => (v * 100).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %';
+  const objAss = `<div style="font-size:.74rem;font-weight:600;margin-top:4px;line-height:1.5">${[1, 1.10, 1.25].map(s0 => { const p = s0 * 0.30, ok = te && as / te / 0.30 >= s0;
+    return `<div style="white-space:nowrap;color:${ok ? '#4ade80' : '#fb923c'}">${ok ? '✓' : '🎯'} ${pcs(p)} → ${c2(palier(s0))}${ok || !te ? '' : ` : +${assPour(p)}`}</div>`; }).join('')}</div>`;
   const lignes = L.map(x => `<tr style="${x.sep ? 'border-bottom:2px solid var(--line);' : ''}border-top:1px solid rgba(255,255,255,.06)">
-      <td style="padding:8px 10px;font-weight:600">${x.e} ${esc(x.n)}</td>
-      <td style="${th};font-weight:700">${vr(x)}</td><td style="${th}" class="muted inc-opt">${vo(x, x.o)}</td>
+      <td style="padding:8px 10px;font-weight:600">${x.e} ${esc(x.n)}${x.taux ? objAss : ''}</td>
+      <td style="${th};font-weight:700">${vr(x)}${x.taux ? `<div class="muted" style="font-size:.72rem;font-weight:600">${as} sur ${te}</div>` : ''}</td><td style="${th}" class="muted inc-opt">${vo(x, x.o)}</td>
       <td style="${th};font-weight:800;color:${cc(x.c)}">${pc(x.ro)}</td><td style="${th}" class="muted inc-opt">${vo(x, x.om)}</td>
       <td style="${th};font-weight:800;color:#fb923c">${x.reste > 0 ? x.reste : ''}</td>
       <td style="${th}"><span style="display:inline-block;min-width:44px;padding:2px 8px;border-radius:999px;font-weight:800;background:${cc(x.c)}22;color:${cc(x.c)}">${c2(x.c)}</span></td>
@@ -1936,7 +1941,7 @@ function incentiveCard(D){
         const v = x.taux ? pc(s0 * x.o) : '+' + Math.max(1, Math.ceil(s0 * x.o - x.r - 1e-9));
         // par jour : ventes à faire chaque jour d'ouverture restant pour finir le mois à ce palier
         const km = x.taux ? 0 : Math.ceil(s0 * x.om - x.r - 1e-9), pj = km > 0 ? Math.ceil(km / JRt - 1e-9) : 0;
-        const sj = x.taux ? '' : `<div style="font-size:.72rem;font-weight:600;margin-top:2px">${pj > 0 ? pj + ' / jour' : '—'}</div>`;
+        const sj = x.taux ? (te ? `<div style="font-size:.72rem;font-weight:600;margin-top:2px">+${assPour(s0 * x.o)} assurance${assPour(s0 * x.o) > 1 ? 's' : ''}</div>` : '') : `<div style="font-size:.72rem;font-weight:600;margin-top:2px">${pj > 0 ? pj + ' / jour' : '—'}</div>`;
         return `<td style="${th};font-weight:800;color:${cible === x.nextC ? '#fb923c' : 'var(--mut)'}">${v}${sj}</td>`; }).join('')}</tr>`).join('');
   return `<div class="card" style="margin-top:14px">
     <div style="display:flex;justify-content:flex-end;margin-bottom:-6px"><button class="btn" onclick="copierTexte(this, window._incTxt)"><i class="mdi mdi-content-copy"></i>Copier pour Teams</button></div>
@@ -1952,7 +1957,7 @@ function incentiveCard(D){
       <tbody>${lignes}</tbody>
 
     </table></div>
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %. Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier), et en dessous, combien par jour d’ouverture restant pour finir le mois à ce palier.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div>${incAutoLigne()}</div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : 30 % → 1,10 · 33 % → 1,25 · 37,5 % → 1,40 ; le « + » est le nombre d’assurances à faire si les prochains téléphones vendus sont tous assurés (un téléphone vendu sans assurance en demande davantage). Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier), et en dessous, combien par jour d’ouverture restant pour finir le mois à ce palier.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div>${incAutoLigne()}</div>`;
 }
 function joursRestants(){
   // jours d'ouverture qui restent ce mois-ci ; un clic retire un jour (journée exceptionnelle) ou le remet
