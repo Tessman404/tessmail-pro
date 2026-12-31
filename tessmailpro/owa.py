@@ -172,6 +172,29 @@ def goto_mail(page):
     page.goto(MAIL_URL, wait_until="domcontentloaded", timeout=60000)
 
 
+def fermer(page):
+    """Arrêt propre : Chromium enregistre toutes ses connexions (Google, Microsoft…) avant de se fermer."""
+    page.context.close()
+
+
+def google_garder(page):
+    """Entretient la connexion Google (avis) : courte visite dans un onglet à part. Vrai si le compte est toujours connecté."""
+    gp = page.context.new_page()
+    try:
+        gp.goto("https://www.google.com/maps?hl=fr", wait_until="domcontentloaded", timeout=60000)
+        gp.wait_for_timeout(8000)
+        if gp.locator('a[href*="accounts.google.com/ServiceLogin"]').count():
+            return False
+        if gp.locator('a[href*="accounts.google.com/SignOutOptions"]').count():
+            return True
+        raise RuntimeError("page Google illisible")   # ni connecté ni déconnecté : on ne conclut rien
+    finally:
+        try:
+            gp.close()
+        except Exception:
+            pass
+
+
 def goto_google(page):
     page.goto("https://accounts.google.com/ServiceLogin?hl=fr&continue=https%3A%2F%2Fwww.google.com%2Fmaps%3Fhl%3Dfr", wait_until="domcontentloaded", timeout=60000)
 

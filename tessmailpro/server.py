@@ -12,6 +12,7 @@ import datetime as dt
 import json
 import os
 import secrets
+import signal
 import sys
 import threading
 import re
@@ -30,7 +31,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.61.0"
+VERSION = "0.61.1"
 
 
 def _options():
@@ -275,6 +276,7 @@ AUTOS = [   # clé, groupe, emoji, nom, quand, ce que ça fait, jours, heures
     ("mails", "Mails, agenda et infos", "✉️", "Mails pro et agenda", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Lit la boîte Outlook et le calendrier (Résumé et Agenda).", TOUS, ("07:45", "12:00", "15:30", "19:15")),
     ("whatsapp", "Mails, agenda et infos", "💬", "WhatsApp Business", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Cherche les messages non lus et te prévient s’il y en a de nouveaux.", TOUS, ("07:45", "12:00", "15:30", "19:15")),
     ("capinfo", "Mails, agenda et infos", "📰", "Cap Info", "Jeudi à 19h", "Lit la nouvelle édition (promos Apple du brief).", (3,), ("19:00",)),
+    ("google", "Mails, agenda et infos", "⭐", "Connexion Google (avis)", "Tous les jours à 7h20 et 21h", "Garde le mini PC connecté à Google pour lire les avis, et te prévient si Google le déconnecte.", TOUS, ("07:20", "21:00")),
     ("equipe", "Mails, agenda et infos", "👥", "Planning de l’équipe", "Une fois par jour", "Heures de chacun (Objectif individuel), qui ouvre et ferme, lundis exceptionnellement ouverts.", TOUS, ()),
 ]
 
@@ -331,7 +333,8 @@ def autos_page(d):
            "focus_matin": (F.get("last_ok"), F.get("error"), None), "focus_midi": (F.get("last_ok"), F.get("error"), None),
            "apple": (A.get("maj"), A.get("error"), None), "vg": (V.get("last_ok"), V.get("error"), None),
            "mails": (d.get("last_ok"), d.get("last_error"), None), "whatsapp": (W.get("last_ok"), W.get("error"), None),
-           "capinfo": (C.get("last_ok"), C.get("error"), None), "equipe": (H.get("maj"), None, None)}
+           "capinfo": (C.get("last_ok"), C.get("error"), None), "equipe": (H.get("maj"), None, None),
+           "google": ((d.get("avis_google") or {}).get("garde"), (d.get("avis_google") or {}).get("error"), None)}
     lun, out = _lundis_ouverts(d), []
     for cle, groupe, e, nom, quand, quoi, jours, heures in AUTOS:
         proch = ""
@@ -2674,6 +2677,44 @@ def refresh_avis(force=False, depuis=None):
             return d["avis_google"]
 
 
+def google_loop():
+    """Connexion Google des avis : entretenue à 7 h 20 et 21 h ; une seule notification si Google l'a coupée."""
+    fait, essais, suivant = "", 0, 0
+    while True:
+        try:
+            t = dt.datetime.now()
+            h = max((x for x in ("07:20", "21:00") if x <= t.strftime("%H:%M")), default="")
+            k = t.date().isoformat() + " " + h
+            if h and k != fait and time.time() >= suivant:
+                with LOCK:
+                    d = load()
+                A = d.get("avis_google") or {}
+                if (A.get("garde") or "") >= k or not A.get("releve") or not auto_on("google", d):
+                    fait, essais = k, 0
+                else:
+                    essais, suivant = essais + 1, time.time() + 600
+                    if essais >= 3:   # trois essais au plus, puis on attend le prochain horaire
+                        fait, essais = k, 0
+                    ok = BROWSER.call(owa.google_garder, timeout=600)
+                    with LOCK:
+                        d = load()
+                        A = d.setdefault("avis_google", {})
+                        avant = bool(A.get("connexion"))
+                        A.update(garde=now_s(), connexion=not ok)
+                        if not ok:
+                            A["error"] = "Le mini PC n'est plus connecté à Google : sans connexion, Google cache les avis récents."
+                        elif avant:
+                            A["error"] = ""
+                        save(d)
+                    fait, essais = k, 0
+                    log("Connexion Google :", "OK" if ok else "coupée par Google")
+                    if not ok and not avant:
+                        notify("⭐ Avis Google", "Google a déconnecté le mini PC : reconnecte-toi depuis MyStore dans Home Assistant, onglet Avis Google.")
+        except Exception as e:
+            log("Connexion Google :", e)
+        time.sleep(20)
+
+
 def set_jour_exclu(jour, on):
     """Jour du mois retiré du calcul « reste à faire par jour » (journée exceptionnelle, ex. 31/12)."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", jour or ""):
@@ -3873,8 +3914,20 @@ class PageHandler(BaseHTTPRequestHandler):
         self._send(200, {"ok": True})
 
 
+def arret(*_):
+    """Mise à jour ou redémarrage : on ferme le navigateur proprement, sinon ses connexions récentes sont perdues."""
+    try:
+        BROWSER.call(owa.fermer, timeout=25)
+        log("Arrêt : connexions du navigateur enregistrées")
+    except Exception as e:
+        log("Arrêt :", e)
+    os._exit(0)
+
+
 def main():
+    signal.signal(signal.SIGTERM, arret)
     BROWSER.start()
+    threading.Thread(target=google_loop, daemon=True).start()
     threading.Thread(target=loop, daemon=True).start()
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
