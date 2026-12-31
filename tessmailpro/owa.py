@@ -739,15 +739,66 @@ def _titre_ok(hdr, titre):
     return bool(H) and all(m in H for m in net(titre)) and "et" not in H and "," not in (hdr or "")
 
 
-def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
+def _lettres(x):
+    """Lettres et chiffres seulement, sans accents ni emojis : « MAGASIN 🥇📶 » → « magasin »."""
+    import unicodedata
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", x or "").encode("ascii", "ignore").decode().lower())
+
+
+TITRE_JS = "() => (document.querySelector('[data-tid=\"chat-title\"], h2') || {}).innerText || ''"
+
+
+def _titre_groupe(tp):
+    """Première ligne du titre de la conversation ouverte."""
+    return next((l.strip() for l in (tp.evaluate(TITRE_JS) or "").split("\n") if _lettres(l)), "")
+
+
+def _teams_ouvrir_groupe(tp, groupe):
+    """Ouvre une conversation de groupe de la liste ; erreur si le titre affiché n'est pas exactement celui du groupe."""
+    vu = ""
+    for essai in range(3):
+        cible = None
+        for it in tp.locator("[role=treeitem][aria-level='2']").all()[:80]:
+            try:
+                L = [l.strip() for l in (it.inner_text(timeout=1000) or "").split("\n") if l.strip() and l.strip().lower() != "non lu"]
+            except Exception:
+                continue
+            if L and _lettres(L[0]) == _lettres(groupe):   # le nom exact, pas un aperçu de message qui contient le mot
+                cible = it
+                break
+        if cible is not None:
+            cible.scroll_into_view_if_needed(timeout=5000)
+            if essai == 1:
+                cible.focus()
+                tp.keyboard.press("Enter")
+            else:
+                cible.click()
+            for _ in range(10):
+                tp.wait_for_timeout(1500)
+                vu = _titre_groupe(tp)
+                if _lettres(vu) == _lettres(groupe):
+                    return vu
+        if essai < 2:
+            tp.goto(TEAMS_URL, wait_until="domcontentloaded", timeout=90000)
+            _TEAMS["loaded"] = time.time()
+            tp.wait_for_selector("[role=treeitem][aria-level='2']", timeout=60000)
+            tp.wait_for_timeout(5000)
+    os.makedirs(CAP_IMG_DIR, exist_ok=True)
+    tp.screenshot(path=os.path.join(CAP_IMG_DIR, "0_6_0.png"))
+    _teams_neutral(tp)
+    raise RuntimeError("Teams : groupe non reconnu (« %s »), rien n'a été écrit" % vu[:60])
+
+
+def teams_send(page, email, message, envoyer=True, titre=None, preuve=None, groupe=None, html=None):
     """Envoie un message Teams à une personne (appelé seulement après validation de Thomas dans l'appli).
     Vérifie que le message apparaît bien dans la conversation, sinon lève une erreur.
-    titre : mots à retrouver dans le titre de la conversation, sinon rien n'est écrit ; preuve : bout de texte propre à ce message."""
+    titre : mots à retrouver dans le titre de la conversation, sinon rien n'est écrit ; preuve : bout de texte propre à ce message.
+    groupe : nom exact d'une conversation de groupe (à la place de email) ; html : même texte, mis en forme."""
     tp = _teams_page(page)
-    prenom, nom = (email.split("@")[0].split(".") + [""])[:2]
+    prenom, nom = ((email or "").split("@")[0].split(".") + [""])[:2]
     # 1) conversation privée déjà dans la liste (« Ludovic NOURRY ») : la plus fiable
-    opened = False
-    for it in [] if titre else tp.locator("[role=treeitem][aria-level='2']").all()[:80]:   # envoi automatique : toujours le lien direct (la liste n'ouvrait pas toujours la conversation)
+    opened = bool(groupe and _teams_ouvrir_groupe(tp, groupe))
+    for it in [] if titre or groupe else tp.locator("[role=treeitem][aria-level='2']").all()[:80]:   # envoi automatique : toujours le lien direct (la liste n'ouvrait pas toujours la conversation)
         try:
             t = (it.inner_text(timeout=1000) or "").lower()
         except Exception:
@@ -836,7 +887,9 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
     lines, ecrit = message.split("\n"), False
     import html as _h
     corps = "".join("<p>%s</p>" % (_h.escape(l) or "&nbsp;") for l in lines)
-    tp.wait_for_timeout(4000 if titre else 0)   # laisse Teams finir d'afficher la conversation
+    if html:
+        corps = html
+    tp.wait_for_timeout(4000 if titre or groupe else 0)   # laisse Teams finir d'afficher la conversation
     for essai in range(3):   # Teams peut se redessiner et perdre des lettres : on relit toujours ce qui est écrit
         vider()              # vide aussi un éventuel brouillon resté dans la zone
         if essai < 2:        # collage en une fois (comme pour les briefs)
@@ -860,6 +913,11 @@ def teams_send(page, email, message, envoyer=True, titre=None, preuve=None):
         vider()
         _teams_neutral(tp)
         raise RuntimeError("Teams : texte mal écrit dans la zone de saisie (lu : « %s »), effacé, rien n'a été envoyé" % re.sub(r"\s+", " ", vu)[:150])
+
+    if groupe and _lettres(_titre_groupe(tp)) != _lettres(groupe):   # dernière vérification juste avant d'envoyer
+        vider()
+        _teams_neutral(tp)
+        raise RuntimeError("Teams : la conversation a changé, texte effacé, rien n'a été envoyé")
 
     def bouton():
         b = tp.locator('button[data-tid="newMessageCommands-send"], button[data-tid="sendMessageCommands-send"], button[name="send"]')

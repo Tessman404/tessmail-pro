@@ -1859,6 +1859,17 @@ async function majFocus(){
 }
 /* Coefficient incentive (Cap 2025) : 7 indicateurs, coefficient par palier de R/O, coefficient final = moyenne des 7.
    R = Focus jusqu'à hier + ventes du jour (Business Live) ; O à date = objectifs cumulés jusqu'à hier + part de la journée écoulée. */
+async function incAuto(on){
+  try { const r = await api('incentive-actif', {on}); if (!r || !r.ok) throw 0; (W.incentive_auto = W.incentive_auto || {}).actif = r.actif; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  focusCard();
+}
+function incAutoLigne(){   // envoi automatique du matin dans le groupe Teams du magasin
+  const A = W.incentive_auto || {}, on = A.actif !== false, j = x => x ? x.slice(8, 10) + '/' + x.slice(5, 7) : '';
+  const der = A.etat ? ` Dernier passage le ${j(A.jour)} : ${esc(A.etat)}${A.ref ? ' (' + A.ref.coef.toLocaleString('fr-FR', {minimumFractionDigits: 2}) + ')' : ''}.` : '';
+  return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,.05);font-size:.8rem">
+    <span style="flex:1;min-width:200px">${on ? '🟢 Envoi automatique à 9 h dans le groupe MAGASIN, si le coefficient a changé.' : '⏸️ Envoi automatique en pause.'}${der}${A.erreur ? ` <span style="color:#fca5a5">⚠️ ${esc(A.erreur)}</span>` : ''}</span>
+    <button class="btn alt" onclick="incAuto(${!on})">${on ? 'Mettre en pause' : 'Reprendre'}</button></div>`;
+}
 function incentiveCard(D){
   const EX = D.extra || {}, I = EX.incentive, M = EX.mois || {};
   if (!I || !I.a_auj) return `<div class="card" style="margin-top:14px"><div class="grp">🏅 Coefficient incentive</div><div class="muted">Clique sur « Mettre à jour Focus » pour calculer le coefficient.</div></div>`;
@@ -1941,7 +1952,7 @@ function incentiveCard(D){
       <tbody>${lignes}</tbody>
 
     </table></div>
-    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %. Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier), et en dessous, combien par jour d’ouverture restant pour finir le mois à ce palier.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div></div>`;
+    <div class="muted" style="font-size:.74rem;margin-top:8px">Paliers : moins de 100 % → 1,00 · 100 à 109 % → 1,10 · 110 à 124 % → 1,25 · 125 % et plus → 1,40. Coefficient = moyenne des 7 indicateurs. Taux d’assurance : objectif 30 %. Colonnes « Pour 1,10 / 1,25 / 1,40 » : ventes à faire en plus dès maintenant pour atteindre ce palier (en orange : le prochain palier), et en dessous, combien par jour d’ouverture restant pour finir le mois à ce palier.${live ? ' Objectif à date compté jusqu’à l’heure actuelle de la journée.' : ''}</div>${incAutoLigne()}</div>`;
 }
 function joursRestants(){
   // jours d'ouverture qui restent ce mois-ci ; un clic retire un jour (journée exceptionnelle) ou le remet

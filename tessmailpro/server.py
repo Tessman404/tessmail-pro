@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.58.4"
+VERSION = "0.59.0"
 
 
 def _options():
@@ -2105,6 +2105,217 @@ def relances_page(d):
     return dict(R, actif=R.get("actif", True), prochain=j.isoformat(), apercu=[{"nom": n, "n": M[n][1], "texte": M[n][0]} for n in sorted(M, key=lambda n: (-M[n][1], n)) if n != MOI])
 
 
+# ---------- Coefficient incentive : chaque matin à 9 h dans le groupe Teams du magasin, seulement s'il a changé (demandé par Thomas le 31/12/2026)
+INC_GROUPE = "MAGASIN 🥇📶"
+INC_NOMS = [("🏠", "Acquisitions Box"), ("📶", "Acquisitions Mobile"), ("📲", "MEV Mobile et Box"), ("🏢", "Pro (Box, Mobile, Multilignes)"),
+            ("☂️", "Taux d’assurance"), ("📱", "Terminaux"), ("🔐", "Maison protégée")]
+INC_TEST = {}
+
+
+def _fr(v, n):
+    """Nombre à la française, arrondi comme dans l'appli (0,5 vers le haut)."""
+    return ("%.*f" % (n, int(v * 10 ** n + 0.5 + 1e-9) / 10 ** n)).replace(".", ",")
+
+
+def magasin_ouvert(j, lundis=()):
+    """Mardi → samedi, hors jours fériés ; un lundi seulement si le planning de l'équipe y met quelqu'un."""
+    if j.weekday() == 6 or (j.weekday() == 0 and j.isoformat() not in lundis) or j.strftime("%m-%d") in ("01-01", "05-01", "05-08", "07-14", "08-15", "11-01", "11-11", "12-25"):
+        return False
+    y = j.year   # Ascension : 39 jours après Pâques
+    a, b, c = y % 19, y // 100, y % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    paq = dt.date(y, (h + l - 7 * m + 114) // 31, (h + l - 7 * m + 114) % 31 + 1)
+    return j != paq + dt.timedelta(days=39)
+
+
+def _lundis_ouverts(d):
+    return {k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items() if sum((m or {}).values()) > 0 and dt.date.fromisoformat(k).weekday() == 0}
+
+
+def incentive_calc(A, M, mev_a, mev_m):
+    """Même calcul que la carte de l'onglet Focus, arrêté au soir. A : cumul à date ; M : mois entier (objectifs)."""
+    g = lambda o, k, c="VolReel": float((o.get(k) or {}).get(c) or 0)
+    pal = lambda r: 1.0 if r < 1 else 1.10 if r < 1.10 else 1.25 if r < 1.25 else 1.40
+    te = g(A, "Terminaux")
+    B = [(g(A, "Acq BB"), g(A, "Acq BB", "VolObj"), g(M, "Acq BB", "VolObj")),
+         (g(A, "Acq Mobile"), g(A, "Acq Mobile", "VolObj"), g(M, "Acq Mobile", "VolObj")),
+         (float(mev_a.get("VolReel") or 0), float(mev_a.get("VolObj") or 0), float(mev_m.get("VolObj") or 0)),
+         (g(A, "Pro BB") + g(A, "Pro Mobile"), g(A, "Pro BB", "VolObj") + g(A, "Pro Mobile", "VolObj"), g(M, "Pro BB", "VolObj") + g(M, "Pro Mobile", "VolObj")),
+         (g(A, "Assurances") / te if te else 0, 0.30, 0.30),
+         (te, g(A, "Terminaux", "VolObj"), g(M, "Terminaux", "VolObj")),
+         (g(A, "Commandes OMP"), g(A, "Commandes OMP", "VolObj"), g(M, "Commandes OMP", "VolObj"))]
+    L = []
+    for i, ((e, n), (r, o, om)) in enumerate(zip(INC_NOMS, B)):
+        if not o:
+            raise RuntimeError("Focus : objectif manquant (%s)" % n)
+        L.append({"e": e, "n": n, "taux": i == 4, "r": r, "o": o, "om": om, "ro": r / o, "c": pal(r / o)})
+    return int(sum(x["c"] for x in L) / len(L) * 100 + 0.5 + 1e-9) / 100, L
+
+
+def incentive_lire(v):
+    """Coefficient arrêté au soir du jour v (dernier jour d'ouverture), lu dans Focus."""
+    o = _options()
+    if (o.get("focus_identifiant") or "").strip():
+        owa._WEB["ident"] = (o["focus_identifiant"].strip(), o.get("focus_mot_de_passe") or "")
+    d0 = v.replace(day=1)
+    fm = (v.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    J = focus_periode(v.isoformat(), v.isoformat())
+    if not any((J.get(k) or {}).get("VolReel") for k in ("Terminaux", "Accessoires Mobiles", "Acq Mobile")):
+        raise RuntimeError("Focus : les ventes du %s ne sont pas encore arrivées" % v.strftime("%d/%m"))
+    P = [d0.isoformat(), v.isoformat()]
+    coef, L = incentive_calc(focus_periode(*P), focus_periode(d0.isoformat(), fm.isoformat()), focus_noeud(INC_MEV, *P), focus_noeud(INC_MEV, d0.isoformat(), fm.isoformat()))
+    return {"veille": v.isoformat(), "coef": coef, "lignes": L}
+
+
+def incentive_message(X, ref, jours):
+    """(texte, html, preuve). jours : jours d'ouverture restants, aujourd'hui compris (0 : le mois est terminé, résultat final)."""
+    import html as _h
+    v, coef, L = dt.date.fromisoformat(X["veille"]), X["coef"], X["lignes"]
+    MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
+    preuve = "Coefficient incentive · au %s au soir" % v.strftime("%d/%m")
+    G, T = lambda x: (x, True), []
+    T.append(G("🏅 " + preuve))
+    if jours:
+        T.append(("📅 Plus que %d jour%s d’ouverture ce mois-ci (aujourd’hui compris)" % (jours, "s" if jours > 1 else ""), False))
+    else:
+        T.append(("🏁 Résultat final de " + MOIS[v.month - 1], False))
+    T.append(("", False))
+    nouveau = not ref or ref["veille"][:7] != X["veille"][:7]
+    suite = " (nouveau mois, les compteurs repartent de zéro)" if nouveau else " (%s avant : %s)" % ("⬆️" if coef > ref["coef"] else "⬇️", _fr(ref["coef"], 2))
+    T += [G("Coefficient estimé : " + _fr(coef, 2) + suite), ("", False)]
+    ro = lambda x: "%s %s : %s %%" % (x["e"], x["n"], _fr(x["ro"] * 100, 1))
+    M, R = [x for x in L if x["c"] >= 1.40], [x for x in L if x["c"] < 1.40]
+    if M:
+        T += [G("🏆 Au palier maximum :")] + [("✅ " + ro(x), False) for x in M] + [("", False)]
+    seuil = lambda x: {1.0: 1.0, 1.10: 1.10, 1.25: 1.25}[x["c"]]
+    R.sort(key=lambda x: -x["ro"] / seuil(x))   # le plus proche du palier suivant d'abord
+    if R:
+        T.append(G("📈 Pour gagner du coefficient :" if jours else "📊 Les autres indicateurs :"))
+        for x in R:
+            t, s = "%s ➜ %s" % (ro(x), _fr(x["c"], 2)), seuil(x)
+            if jours:
+                sup = _fr({1.0: 1.10, 1.10: 1.25, 1.25: 1.40}[x["c"]], 2)
+                if x["taux"]:
+                    t += " · viser %s %% pour passer à %s" % (_fr(s * x["o"] * 100, 1), sup)
+                else:
+                    n = lambda q: -int(-(q - 1e-9) // 1)   # arrondi au-dessus
+                    t += " · encore %d pour passer à %s" % (max(1, n(s * x["o"] - x["r"])), sup)
+                    km = n(s * x["om"] - x["r"])
+                    if km > 0:
+                        t += ", soit %d par jour jusqu’à la fin du mois" % n(km / jours)
+            T.append((t, False))
+        T.append(("", False))
+    T.append(("(Message automatique du matin, envoyé quand le coefficient change · données Focus)", False))
+    corps = "".join("<p>%s</p>" % (("<strong>%s</strong>" if g else "%s") % _h.escape(t) if t else "&nbsp;") for t, g in T)
+    return "\n".join(t for t, _ in T), corps, preuve
+
+
+def incentive_preparer(d, jour):
+    """Dernier jour d'ouverture avant « jour », et jours d'ouverture restants dans SON mois (0 si le mois est fini)."""
+    lun, exc = _lundis_ouverts(d), set(d.get("jours_exclus") or [])
+    v = jour - dt.timedelta(days=1)
+    while not magasin_ouvert(v, lun):
+        v -= dt.timedelta(days=1)
+    n, j = 0, jour
+    while (j.year, j.month) == (v.year, v.month):
+        n += magasin_ouvert(j, lun) and j.isoformat() not in exc
+        j += dt.timedelta(days=1)
+    return v, max(1, n) if (jour.year, jour.month) == (v.year, v.month) else 0
+
+
+def _incentive_note(**kv):
+    with LOCK:
+        d = load()
+        d.setdefault("incentive_auto", {}).update(kv)
+        save(d)
+        return d["incentive_auto"]
+
+
+def incentive_matin(jour, envoyer=True):
+    """Lit le coefficient, le compare au précédent, et l'envoie au groupe s'il a changé. Le premier relevé sert seulement de point de départ."""
+    with LOCK:
+        d = load()
+    ref = (d.get("incentive_auto") or {}).get("ref")
+    v, jours = incentive_preparer(d, jour)
+    X = incentive_lire(v)
+    neuf = {"veille": X["veille"], "coef": X["coef"]}
+    if not ref:
+        _incentive_note(ref=neuf, jour=jour.isoformat(), fini=now_s(), etat="point de départ", erreur="")
+        return {"coef": X["coef"], "etat": "point de départ"}
+    msg, corps, preuve = incentive_message(X, ref, jours)
+    change = ref["coef"] != X["coef"] or ref["veille"][:7] != X["veille"][:7]
+    if not envoyer:
+        return {"coef": X["coef"], "avant": ref, "change": change, "texte": msg}
+    if not change:
+        _incentive_note(ref=neuf, jour=jour.isoformat(), fini=now_s(), etat="inchangé", erreur="")
+        return {"coef": X["coef"], "etat": "inchangé"}
+    while dt.datetime.now().strftime("%H:%M") < "09:00":
+        time.sleep(5)
+    with LOCK:   # noté AVANT l'envoi : en cas de doute ou de redémarrage, jamais de doublon
+        if not (load().get("incentive_auto") or {}).get("actif", True):
+            return {"etat": "en pause"}
+        _incentive_note(jour=jour.isoformat(), fini=now_s(), etat="à vérifier", erreur="", texte=msg)
+    try:
+        BROWSER.call(owa.teams_send, "", msg, True, None, preuve, INC_GROUPE, corps, timeout=420)
+    except Exception as e:
+        err = str(e)[:250]
+        if re.search("rien n'a été|zone de saisie introuvable", err):   # sûr que rien n'est parti : nouvel essai possible
+            _incentive_note(fini="", etat="échec", erreur=err)
+        elif "déjà dans la conversation" in err:
+            _incentive_note(ref=neuf, etat="déjà dans le groupe")
+        else:
+            _incentive_note(ref=neuf, erreur=err)
+        raise
+    _incentive_note(ref=neuf, fini=now_s(), etat="envoyé", erreur="")
+    log("Coefficient incentive envoyé au groupe du magasin")
+    return {"coef": X["coef"], "etat": "envoyé"}
+
+
+def incentive_loop():
+    """Jours d'ouverture : lecture de Focus dès 8 h 50, envoi à 9 h, nouvel essai toutes les 5 min jusqu'à 10 h 30. Jamais de notification à Thomas (sa demande)."""
+    BROWSER.ready.wait(120)
+    suivant = 0
+    while True:
+        try:
+            t = dt.datetime.now()
+            with LOCK:
+                d = load()
+            R = d.get("incentive_auto") or {}
+            if "08:50" <= t.strftime("%H:%M") < "10:30" and R.get("actif", True) and time.time() >= suivant and magasin_ouvert(t.date(), _lundis_ouverts(d)) \
+                    and not (R.get("jour") == t.date().isoformat() and R.get("fini")):
+                suivant = time.time() + 300
+                try:
+                    incentive_matin(t.date())
+                except Exception as e:
+                    log("Coefficient incentive :", e)
+                    _incentive_note(essai=now_s(), erreur=str(e)[:250])
+        except Exception as e:
+            log("Coefficient incentive :", e)
+        time.sleep(20)
+
+
+def incentive_actif(on):
+    _incentive_note(actif=bool(on))
+    return {"ok": True, "actif": bool(on)}
+
+
+def incentive_essai(quoi):
+    """Contrôle sans rien envoyer : « apercu » lit Focus et montre le message ; « test » ouvre le groupe et lit son titre."""
+    INC_TEST.clear()
+    INC_TEST.update(etat="en cours", quoi=quoi)
+
+    def go():
+        try:
+            r = BROWSER.call(owa.teams_send, "", "", False, None, None, INC_GROUPE, timeout=420) if quoi == "test" else incentive_matin(dt.date.today(), False)
+            INC_TEST.update(etat="OK", resultat=r)
+        except Exception as e:
+            INC_TEST.update(etat="erreur", erreur=str(e)[:300])
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True, "message": "Lancé"}
+
+
 def commandes_bg(auto=False):
     """Bouton « Mettre à jour » de l'onglet Commandes (auto : première ouverture, tant qu'il n'y a encore rien)."""
     with LOCK:
@@ -2648,7 +2859,7 @@ def work_payload(public=False):
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
     out = {"version": VERSION, "etat": _status(), "taches": taches, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
-                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "relances": relances_page(d), "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "relances": relances_page(d), "incentive_auto": dict({"actif": True}, **(d.get("incentive_auto") or {})), "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -3107,6 +3318,11 @@ def tool_call(name, args):
         t = json.dumps(refresh_apple_mag(), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "incentive":   # coefficient du matin : « apercu » ou « test » (rien n'est envoyé), sinon l'état
+        if args.get("partie") in ("apercu", "test"):
+            return incentive_essai(args["partie"])
+        with LOCK:
+            return {"auto": load().get("incentive_auto") or {}, "essai": INC_TEST}
     if name == "lire_capture" and args.get("fichier") == "relances":   # messages prévus ; partie « test » : ouvre chaque conversation, n'écrit rien
         with LOCK:
             P = relances_page(load())
@@ -3454,6 +3670,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, commandes_bg(bool(b.get("auto"))))
             elif p == "/api/relances-actif":
                 return self._send(200, relances_actif(bool(b.get("on"))))
+            elif p == "/api/incentive-actif":
+                return self._send(200, incentive_actif(bool(b.get("on"))))
             elif p == "/api/commande-relance":
                 return self._send(200, commande_relance(str(b.get("num") or ""), bool(b.get("on"))))
             elif p == "/api/avis-import":
@@ -3473,8 +3691,9 @@ def main():
     threading.Thread(target=team_loop, daemon=True).start()
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=relances_loop, daemon=True).start()
+    threading.Thread(target=incentive_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "incentive_actif": incentive_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))
