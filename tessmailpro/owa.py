@@ -113,23 +113,35 @@ def google_sauver(ctx):
         return False
 
 
-def google_reprendre(ctx):
-    """Au démarrage : si le navigateur a perdu la connexion Google, on remet la copie. Google reste libre de la refuser."""
+def _google_copie():
     try:
-        if any(c["name"] == "SID" for c in _google_cookies(ctx)):
-            log("connexion Google : conservée par le navigateur")
-            return
-        if not os.path.exists(GOOGLE_SESSION):
-            log("connexion Google : absente")
-            return
         with open(GOOGLE_SESSION) as f:
-            L = json.load(f)
-        for c in L:
-            try:
-                ctx.add_cookies([c])
-            except Exception:
-                pass
-        log("connexion Google : perdue par le navigateur, copie remise")
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def _google_remettre(ctx, tout=False):
+    """Remet les cookies Google de la copie : ceux qui manquent, ou tous. Rend leurs noms (jamais leur contenu)."""
+    cle = lambda c: (c["name"], c.get("domain"), c.get("path"))
+    la, noms = {cle(c) for c in _google_cookies(ctx)}, []
+    for c in _google_copie():
+        if not tout and cle(c) in la:
+            continue
+        try:
+            ctx.add_cookies([c])
+            noms.append(c["name"] + ("" if c.get("expires", -1) > 0 else " (session)"))
+        except Exception as e:
+            log("connexion Google,", c["name"], ":", str(e)[:80])
+    return noms
+
+
+def google_reprendre(ctx):
+    """Au démarrage : ce que le navigateur a perdu de la connexion Google est remis depuis la copie. Google reste libre de la refuser."""
+    try:
+        n = len(_google_cookies(ctx))
+        noms = _google_remettre(ctx)
+        log("connexion Google au démarrage : %d éléments gardés, %d remis %s" % (n, len(noms), ", ".join(sorted(set(noms)))))
     except Exception as e:
         log("connexion Google, reprise :", e)
 
@@ -227,7 +239,8 @@ def goto_mail(page):
 
 def fermer(page):
     """Arrêt propre : Chromium enregistre toutes ses connexions (Google, Microsoft…) avant de se fermer."""
-    google_sauver(page.context)
+    if os.path.exists(GOOGLE_SESSION):   # seulement si la connexion était bonne au dernier contrôle
+        google_sauver(page.context)
     page.context.close()
 
 
@@ -235,9 +248,17 @@ def google_garder(page):
     """Entretient la connexion Google (avis) : courte visite dans un onglet à part. Vrai si le compte est toujours connecté."""
     gp = page.context.new_page()
     try:
-        gp.goto("https://www.google.com/maps?hl=fr", wait_until="domcontentloaded", timeout=60000)
-        gp.wait_for_timeout(8000)
-        if gp.locator('a[href*="accounts.google.com/ServiceLogin"]').count():
+        def ouvrir():
+            gp.goto("https://www.google.com/maps?hl=fr", wait_until="domcontentloaded", timeout=60000)
+            gp.wait_for_timeout(8000)
+            return bool(gp.locator('a[href*="accounts.google.com/ServiceLogin"]').count())
+        dehors = ouvrir()
+        if dehors and _google_copie():   # un essai avec la copie complète avant de conclure
+            _google_remettre(page.context, True)
+            dehors = ouvrir()
+            log("connexion Google : copie complète remise,", "refusée" if dehors else "acceptée")
+        if dehors:
+            log("connexion Google, éléments présents :", ", ".join(sorted({c["name"] for c in _google_cookies(page.context)})))
             google_oublier()   # Google a refusé cette connexion : la copie ne sert plus
             return False
         if gp.locator('a[href*="accounts.google.com/SignOutOptions"]').count():
