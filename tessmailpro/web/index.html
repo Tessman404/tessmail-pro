@@ -207,10 +207,11 @@ input,select,textarea{font-size:16px!important}
     <span class="navbr"></span>
     <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
-    <a data-s="cmd" class="sec2"><i class="mdi mdi-clipboard-list-outline"></i>Commandes</a>
     <a data-s="objindiv" class="sec2"><i class="mdi mdi-account-group-outline"></i>Objectif individuel</a>
+    <a data-s="cmd" class="sec2"><i class="mdi mdi-clipboard-list-outline"></i>Commandes</a>
     <a data-s="vg" class="sec2"><i class="mdi mdi-trophy-outline"></i>Ventes Gagnantes</a>
     <a data-s="avis" class="sec2"><i class="mdi mdi-google"></i>Avis Google</a>
+    <a data-s="autos" class="sec2"><i class="mdi mdi-robot-outline"></i>Automatisations</a>
     <a id="more" onclick="moreOpen()"><i class="mdi mdi-dots-grid"></i>Plus<b id="nbmore" style="display:none"></b></a>
   </nav>
   <div id="moresheet" onclick="if(event.target===this)moreClose()"><div class="sheet"><div class="grab"></div><div id="moregrid"></div></div></div>
@@ -279,6 +280,7 @@ input,select,textarea{font-size:16px!important}
   <section class="sec" id="s-objindiv"><div class="card" id="objindiv"></div></section>
   <section class="sec" id="s-vg"><div class="card" id="vg"></div></section>
   <section class="sec" id="s-avis"><div class="card" id="avis"></div></section>
+  <section class="sec" id="s-autos"><div class="card" id="autos"></div></section>
   <section class="sec" id="s-wa"><div class="card" id="wa"></div></section>
   <section class="sec" id="s-conges"><div class="card" id="adp"></div></section>
 
@@ -808,7 +810,7 @@ async function cmdRelance(num, on){
   cmdCard();
 }
 async function cmdAuto(on){
-  try { const r = await api('relances-actif', {on}); if (!r || !r.ok) throw 0; W.relances.actif = r.actif; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  try { const r = await api('relances-actif', {on}); if (!r || !r.ok) throw 0; W.relances.actif = r.actif; W.automatisations = r.automatisations; autosCard(); } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
   cmdCard();
 }
 let cmdHistOuvert = false;
@@ -1859,8 +1861,42 @@ async function majFocus(){
 }
 /* Coefficient incentive (Cap 2025) : 7 indicateurs, coefficient par palier de R/O, coefficient final = moyenne des 7.
    R = Focus jusqu'à hier + ventes du jour (Business Live) ; O à date = objectifs cumulés jusqu'à hier + part de la journée écoulée. */
+/* ===== Automatisations : un interrupteur par tâche automatique de MyStore ===== */
+const autoAttente = new Set();
+async function autoBascule(cle, on){
+  if (autoAttente.has(cle)) return; autoAttente.add(cle); autosCard();
+  try { const r = await api('auto-actif', {cle, on}); if (!r || !r.ok) throw 0;
+    W.automatisations = r.automatisations;
+    if (cle === 'incentive' && W.incentive_auto) W.incentive_auto.actif = r.actif;
+    if (cle === 'relances' && W.relances) W.relances.actif = r.actif;
+  } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  autoAttente.delete(cle); autosCard(); cmdCard(); focusCard();
+}
+function autosCard(){
+  const el = document.getElementById('autos'), L = W.automatisations || []; if (!el) return;
+  const auj = new Date(), cle = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  const dem = new Date(auj.getFullYear(), auj.getMonth(), auj.getDate() + 1), hier = new Date(auj.getFullYear(), auj.getMonth(), auj.getDate() - 1);
+  const quand = x => { if (!/^\d{4}-\d{2}-\d{2}/.test(x || '')) return ''; const j = x.slice(0, 10), h = x.slice(11, 13) ? ' à ' + +x.slice(11, 13) + 'h' + (x.slice(14, 16) === '00' ? '' : x.slice(14, 16)) : '';
+    return (j === cle(auj) ? 'aujourd’hui' : j === cle(dem) ? 'demain' : j === cle(hier) ? 'hier' : new Date(j + 'T12:00').toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'})) + h; };
+  const n = L.filter(a => a.actif).length;
+  const ligne = a => { const att = autoAttente.has(a.cle);
+    return `<div style="display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-top:1px solid var(--line)">
+      <div style="font-size:1.35rem;line-height:1.3">${a.e}</div>
+      <div style="flex:1;min-width:0"><div style="font-weight:700;${a.actif ? '' : 'opacity:.6'}">${esc(a.nom)}</div>
+        <div style="font-size:.8rem;color:${a.actif ? '#c4b5fd' : 'var(--mut)'}">${esc(a.quand)}</div>
+        <div class="muted" style="font-size:.78rem;margin-top:2px">${esc(a.quoi)}</div>
+        <div class="muted" style="font-size:.74rem;margin-top:4px">${a.actif ? (a.prochain ? 'Prochain : <b style="color:var(--txt)">' + quand(a.prochain) + '</b>' : '') : '<b style="color:#fbbf24">En pause</b>'}${a.dernier ? (a.actif && !a.prochain ? '' : ' · ') + 'Dernier : ' + quand(a.dernier) + (a.etat ? ' (' + esc(a.etat) + ')' : '') : ''}</div>
+        ${a.erreur && a.actif ? `<div style="font-size:.74rem;color:#fca5a5;margin-top:2px;overflow-wrap:anywhere">⚠️ ${esc(a.erreur)}</div>` : ''}</div>
+      <button type="button" role="switch" aria-checked="${a.actif}" aria-label="${esc(a.nom)}" ${att ? 'disabled' : ''} onclick="autoBascule('${a.cle}', ${!a.actif})"
+        style="flex:none;width:52px;height:31px;border-radius:999px;border:1px solid ${a.actif ? '#4ade80' : 'var(--line)'};background:${a.actif ? '#22c55e' : 'rgba(255,255,255,.12)'};position:relative;cursor:pointer;padding:0;opacity:${att ? .5 : 1}"><span style="position:absolute;top:3px;left:${a.actif ? 24 : 3}px;width:23px;height:23px;border-radius:50%;background:#fff;transition:left .15s"></span></button></div>`; };
+  el.innerHTML = `<div class="wnav" style="justify-content:space-between"><h2 style="margin:0"><i class="mdi mdi-robot-outline"></i>Automatisations</h2><span class="muted" style="font-size:.8rem">${n} active${n > 1 ? 's' : ''} sur ${L.length}</span></div>
+    ${[...new Set(L.map(a => a.groupe))].map(g => `<div class="grp">${esc(g)}</div>${L.filter(a => a.groupe === g).map(ligne).join('')}`).join('')}
+    <div class="grp">Faites par Claude</div>
+    <div class="muted" style="font-size:.8rem;padding:8px 4px;border-top:1px solid var(--line);line-height:1.6">🍏 Brouillon du brief Apple, lundi à 19h<br>💶 Contrôle du bulletin de salaire, le 28 du mois<br>Elles ne se règlent pas ici : mets-les en pause dans l’appli Claude (tâches planifiées), ou demande-le à Claude.</div>
+    <div class="muted" style="font-size:.74rem;margin-top:8px">En pause, une tâche ne se lance plus toute seule ; les boutons « Mettre à jour » marchent toujours. Un envoi Teams réactivé après son heure reprend au passage suivant.</div>`;
+}
 async function incAuto(on){
-  try { const r = await api('incentive-actif', {on}); if (!r || !r.ok) throw 0; (W.incentive_auto = W.incentive_auto || {}).actif = r.actif; } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
+  try { const r = await api('incentive-actif', {on}); if (!r || !r.ok) throw 0; (W.incentive_auto = W.incentive_auto || {}).actif = r.actif; W.automatisations = r.automatisations; autosCard(); } catch (e) { alert("Le mini PC n'a pas répondu, réessaie."); }
   focusCard();
 }
 function incAutoLigne(){   // envoi automatique du matin dans le groupe Teams du magasin
@@ -1980,7 +2016,7 @@ function focusCard(){
   const okMaj = dh(F.last_ok), echec = F.error && F.last_try && F.last_try > (F.last_ok || '');
   const head = `<div class="wnav" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0"><i class="mdi mdi-chart-box-outline"></i>Focus${okMaj ? `<span style="font-size:.8rem;font-weight:600;color:#fdba74;margin-left:8px">· mis à jour le ${okMaj}</span>` : ''}</h2>
     ${btnMajFocus()}</div>
-    <div class="muted" style="font-size:.74rem;margin:-4px 0 10px">🔄 Relevé automatique à 8h30 et 13h, du lundi au samedi</div>
+    <div class="muted" style="font-size:.74rem;margin:-4px 0 10px">${(ON => ON.length ? '🔄 Relevé automatique à ' + ON.join(' et ') + ', du lundi au samedi' : '⏸️ Relevé automatique en pause')([['focus_matin', '8h30'], ['focus_midi', '13h']].filter(([k]) => (W.automatisations || []).some(a => a.cle === k && a.actif)).map(x => x[1]))}</div>
     ${echec ? `<div style="margin:-4px 0 10px;padding:6px 10px;border-radius:8px;background:#ef444422;border:1px solid #ef4444;color:#fca5a5;font-size:.8rem">⚠️ Dernier essai le ${dh(F.last_try)} : ${esc(F.error)}</div>` : ''}`;
   if (!D || !D.magasin){ el.innerHTML = head + `<div class="muted">${F.error ? esc(F.error) : 'Pas encore relevé : clique sur « Mettre à jour Focus ».'}</div>`; return; }
   D._releve = F.last_ok; el.innerHTML = head + joursRestants() + focusTuiles(D) + incentiveCard(D);
@@ -2103,7 +2139,7 @@ async function load(){
   chips();
   if (W.planning){ shiftCard(document.getElementById('today'), 'Aujourd’hui', W.planning.today); shiftCard(document.getElementById('tomorrow'), 'Demain', W.planning.tomorrow); }
   else { shiftCard(document.getElementById('today'), 'Aujourd’hui', {}); shiftCard(document.getElementById('tomorrow'), 'Demain', {}); }
-  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); lancementCard(); vgCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard(); cmdCard(); cmdOuvrir();
+  weekCard(); adpCard(); histCard(); digestCard(); renderList(); kpis(); salaireCard(); planGrid(); acts(); agendaCard(); tachesCard(); lancementCard(); vgCard(); autosCard(); focusCard(); objIndivCard(); briefCard(); briefMagCard(); bmOuvrir(); waCard(); avisCard(); cmdCard(); cmdOuvrir();
   pushUI();
   if (W.cle) document.getElementById('mcpurl').textContent = 'https://mail-pro.tesswoods.fr/mcp/' + W.cle;
 }

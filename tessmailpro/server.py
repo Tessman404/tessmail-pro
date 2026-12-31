@@ -30,7 +30,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.60.2"
+VERSION = "0.61.0"
 
 
 def _options():
@@ -263,6 +263,92 @@ def save(d):
     os.replace(tmp, DB_PATH)
 
 
+# ---------- Onglet Automatisations : chaque tâche automatique peut être activée ou mise en pause (demandé par Thomas le 31/12/2026)
+OUVRES, TOUS = (1, 2, 3, 4, 5), (0, 1, 2, 3, 4, 5, 6)
+AUTOS = [   # clé, groupe, emoji, nom, quand, ce que ça fait, jours, heures
+    ("incentive", "Messages Teams envoyés tout seuls", "🏅", "Coefficient incentive", "Jours d’ouverture à 9h", "Envoyé au groupe MAGASIN si le coefficient a changé.", OUVRES, ("09:00",)),
+    ("relances", "Messages Teams envoyés tout seuls", "📋", "Relances PREDY", "Mardi à 8h30", "Chaque conseiller reçoit en privé la liste de ses commandes sans questionnaire.", (1,), ("08:30",)),
+    ("focus_matin", "Relevés des chiffres", "📊", "Focus et Business Live, le matin", "Lundi au samedi à 8h30", "Met à jour les onglets Focus et Objectif individuel.", (0, 1, 2, 3, 4, 5), ("08:30",)),
+    ("focus_midi", "Relevés des chiffres", "📊", "Focus et Business Live, le midi", "Lundi au samedi à 13h", "Met à jour les onglets Focus et Objectif individuel.", (0, 1, 2, 3, 4, 5), ("13:00",)),
+    ("apple", "Relevés des chiffres", "🍏", "Ventes Apple", "Tous les jours à 9h", "Met à jour les Briefs Apple (mon magasin et ma région).", TOUS, ("09:00",)),
+    ("vg", "Relevés des chiffres", "🏆", "Ventes Gagnantes", "Mardi au samedi à 7h", "Challenges en cours et classements.", OUVRES, ("07:00",)),
+    ("mails", "Mails, agenda et infos", "✉️", "Mails pro et agenda", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Lit la boîte Outlook et le calendrier (Résumé et Agenda).", TOUS, ("07:45", "12:00", "15:30", "19:15")),
+    ("whatsapp", "Mails, agenda et infos", "💬", "WhatsApp Business", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Cherche les messages non lus et te prévient s’il y en a de nouveaux.", TOUS, ("07:45", "12:00", "15:30", "19:15")),
+    ("capinfo", "Mails, agenda et infos", "📰", "Cap Info", "Jeudi à 19h", "Lit la nouvelle édition (promos Apple du brief).", (3,), ("19:00",)),
+    ("equipe", "Mails, agenda et infos", "👥", "Planning de l’équipe", "Une fois par jour", "Heures de chacun (Objectif individuel), qui ouvre et ferme, lundis exceptionnellement ouverts.", TOUS, ()),
+]
+
+
+def auto_on(cle, d=None):
+    """Vrai si l'automatisation est active (toutes le sont au départ)."""
+    if d is None:
+        with LOCK:
+            d = load()
+    if cle == "incentive":
+        return (d.get("incentive_auto") or {}).get("actif", True)
+    if cle == "relances":
+        return (d.get("relances") or {}).get("actif", True)
+    return cle not in (d.get("autos_off") or [])
+
+
+def auto_actif(cle, on):
+    """Interrupteur. Réactiver un envoi Teams après son heure n'envoie rien le jour même : il reprend au passage suivant."""
+    on = bool(on)
+    if cle not in [a[0] for a in AUTOS]:
+        return {"ok": False, "error": "Automatisation inconnue"}
+    t = dt.datetime.now()
+    jour, hm = t.date().isoformat(), t.strftime("%H:%M")
+    with LOCK:
+        d = load()
+        avant = auto_on(cle, d)
+        if cle == "incentive":
+            R = d.setdefault("incentive_auto", {})
+            R["actif"] = on
+            if on and not avant and hm >= "09:00" and not (R.get("jour") == jour and R.get("fini")):
+                R.update(jour=jour, fini=now_s(), etat="réactivé, reprend au prochain passage", erreur="")
+        elif cle == "relances":
+            R = d.setdefault("relances", {})
+            R["actif"] = on
+            if on and not avant and t.weekday() == 1 and hm >= "08:30" and not (R.get("jour") == jour and R.get("fini")):
+                if R.get("jour") != jour:
+                    R.update(jour=jour, envois={})
+                R.update(fini=now_s(), erreur="Réactivé après 8 h 30 : reprend mardi prochain.")
+        else:
+            off = set(d.get("autos_off") or [])
+            (off.discard if on else off.add)(cle)
+            d["autos_off"] = sorted(off)
+        save(d)
+        log("Automatisation", cle, ":", "activée" if on else "en pause")
+        return {"ok": True, "actif": on, "automatisations": autos_page(d)}
+
+
+def autos_page(d):
+    """Liste affichée dans l'onglet : état, dernier passage, prochain passage, dernière erreur."""
+    t = dt.datetime.now()
+    I, R, F, A, V = (d.get(k) or {} for k in ("incentive_auto", "relances", "focus", "apple_mag", "vg"))
+    W, C, H = (d.get(k) or {} for k in ("whatsapp", "capinfo", "heures_equipe"))
+    der = {"incentive": (I.get("fini"), I.get("erreur"), I.get("etat")), "relances": (R.get("fini"), R.get("erreur"), None),
+           "focus_matin": (F.get("last_ok"), F.get("error"), None), "focus_midi": (F.get("last_ok"), F.get("error"), None),
+           "apple": (A.get("maj"), A.get("error"), None), "vg": (V.get("last_ok"), V.get("error"), None),
+           "mails": (d.get("last_ok"), d.get("last_error"), None), "whatsapp": (W.get("last_ok"), W.get("error"), None),
+           "capinfo": (C.get("last_ok"), C.get("error"), None), "equipe": (H.get("maj"), None, None)}
+    lun, out = _lundis_ouverts(d), []
+    for cle, groupe, e, nom, quand, quoi, jours, heures in AUTOS:
+        proch = ""
+        for i in range(15 if heures else 0):
+            j = t.date() + dt.timedelta(days=i)
+            if not (magasin_ouvert(j, lun) if cle == "incentive" else j.weekday() in jours):
+                continue
+            h = next((h for h in heures if i or h > t.strftime("%H:%M")), None)
+            if h:
+                proch = "%s %s" % (j.isoformat(), h)
+                break
+        fait, err, etat = der[cle]
+        out.append({"cle": cle, "groupe": groupe, "e": e, "nom": nom, "quand": quand, "quoi": quoi, "actif": auto_on(cle, d), "prochain": proch,
+                    "dernier": fait or "", "etat": etat or "", "erreur": str(err or "")[:200]})
+    return out
+
+
 def refresh(reason="programmé"):
     with LOCK:
         d = load()
@@ -304,11 +390,8 @@ def refresh(reason="programmé"):
     read_dates()
     read_lancements()
     refresh_agenda()
-    refresh_whatsapp()
-    try:
-        push_after_refresh()
-    except Exception as e:
-        log("pastille :", e)
+    if reason != "programmé" or auto_on("whatsapp"):
+        releve_whatsapp()
     refresh_capinfo()
     refresh_vg()
     refresh_focus()
@@ -397,7 +480,7 @@ def refresh_vg(force=False):
         v = load()["vg"]
     t = dt.datetime.now()
     if not force:
-        if t.weekday() in (0, 6) or t.hour < 7 or v.get("last_try", "")[:10] == t.date().isoformat():
+        if not auto_on("vg") or t.weekday() in (0, 6) or t.hour < 7 or v.get("last_try", "")[:10] == t.date().isoformat():
             return
     o = _options()
     em, pw = (o.get("ventes_gagnantes_identifiant") or "").strip(), o.get("ventes_gagnantes_mot_de_passe") or ""
@@ -448,6 +531,8 @@ def focus_loop():
             with LOCK:
                 d = load()
             k = focus_creneau(d["focus"].get("last_ok"), t)
+            if k and not auto_on("focus_matin" if k.endswith("08:30") else "focus_midi", d):
+                k = None
             if k and k != creneau:
                 creneau, essais, suivant = k, 0, 0
             # le mardi, les relances PREDY de 8 h 30 passent d'abord (un seul navigateur pour tout)
@@ -1069,6 +1154,8 @@ def refresh_heures(force=False):
     with LOCK:
         h = load().get("heures_equipe") or {}
     mois = t.strftime("%Y-%m")
+    if not force and not auto_on("equipe"):
+        return h
     if not force and h.get("v") == 2 and h.get("mois") == mois and h.get("maj", "")[:10] == t.date().isoformat():
         return h        # une fois par jour suffit
     j0 = t.date().replace(day=1)
@@ -1173,7 +1260,7 @@ def refresh_capinfo(force=False):
         t = dt.datetime.now()
         last = c.get("last_ok", "")
         # une seule fois par semaine : le jeudi à partir de 19 h (un seul essai)
-        if t.weekday() != 3 or t.hour < 19 or c.get("last_try", "")[:10] == t.date().isoformat():
+        if not auto_on("capinfo") or t.weekday() != 3 or t.hour < 19 or c.get("last_try", "")[:10] == t.date().isoformat():
             return
         with LOCK:
             d = load()
@@ -1205,6 +1292,15 @@ def refresh_capinfo(force=False):
         cap_cleanup(ci)
         save(d)
     log("Cap Info :", len(eds), "éditions,", len(textes), "nouvelle(s)")
+
+
+def releve_whatsapp():
+    """Messages WhatsApp non lus, puis notification s'il y a du nouveau."""
+    refresh_whatsapp()
+    try:
+        push_after_refresh()
+    except Exception as e:
+        log("pastille :", e)
 
 
 def refresh_whatsapp():
@@ -1342,6 +1438,8 @@ def refresh_apple(force=False):
         A = load().get("apple_region") or {}
     t = dt.datetime.now()
     if not force:
+        if not auto_on("apple"):
+            return A
         if A.get("source") == "focus" and (A.get("maj") or "") > (t - dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M"):
             return A   # tableau déjà fait depuis Focus : le fichier de Fabien n'est plus nécessaire
         if A.get("depose") and (A.get("maj") or "") > (t - dt.timedelta(days=2)).strftime("%Y-%m-%d %H:%M"):
@@ -2125,11 +2223,7 @@ def relances_loop():
 
 
 def relances_actif(on):
-    with LOCK:
-        d = load()
-        d.setdefault("relances", {})["actif"] = bool(on)
-        save(d)
-    return {"ok": True, "actif": bool(on)}
+    return auto_actif("relances", on)
 
 
 RELANCES_TEST = {}
@@ -2349,8 +2443,7 @@ def incentive_loop():
 
 
 def incentive_actif(on):
-    _incentive_note(actif=bool(on))
-    return {"ok": True, "actif": bool(on)}
+    return auto_actif("incentive", on)
 
 
 def incentive_envoi_test():
@@ -2491,7 +2584,7 @@ def apple_mag_loop():
                 d = load()
                 A = d.setdefault("apple_mag", {})
                 recent = (t - dt.timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M")
-                go = (apple_mag_a_faire(A, t) or apple_mag_a_faire(d.get("region_vendeurs") or {}, t)) and essais < 6 and time.time() >= suivant and not (A.get("en_cours") and (A.get("lance") or "") > recent)
+                go = auto_on("apple", d) and (apple_mag_a_faire(A, t) or apple_mag_a_faire(d.get("region_vendeurs") or {}, t)) and essais < 6 and time.time() >= suivant and not (A.get("en_cours") and (A.get("lance") or "") > recent)
                 if go:
                     A.update(en_cours=True, lance=now_s())
                     save(d)
@@ -2852,9 +2945,10 @@ def team_loop():
         try:
             now = dt.datetime.now()
             with LOCK:
-                saved = dict(load().get("binomes") or {})
+                d = load()
+                saved = dict(d.get("binomes") or {})
             changed = False
-            for i in (0, 1):
+            for i in (0, 1) if auto_on("equipe", d) else ():
                 k = (now.date() + dt.timedelta(days=i)).isoformat()
                 sig = _my_slots(k)
                 if sig is None:          # planning pas encore publié
@@ -2943,7 +3037,7 @@ def work_payload(public=False):
                    historique=dict(sorted(d["taches"].get(t["id"], {}).items(), reverse=True)[:6]))
               for t in TACHES if dt.date.today().day >= t["jour"]]
     out = {"version": VERSION, "etat": _status(), "taches": taches, "vg": d["vg"], "focus": d["focus"], "focus_hist": d.get("focus_hist", {}), "heures_equipe": {k: v for k, v in (d.get("heures_equipe") or {}).items() if k != "jours"}, "bl_collab": d.get("bl_collab") or {}, "briefs": d["briefs"][:4], "apple_region": d.get("apple_region") or {}, "apple_mag": d.get("apple_mag") or {}, "region_sel": d.get("region_sel") or {}, "apple_annees": d.get("apple_annees") or {}, "region_options": d.get("region_options") or {}, "region_vendeurs": d.get("region_vendeurs") or {}, "jours_exclus": d.get("jours_exclus") or [], "lundis_ouverts": sorted(k for k, m in ((d.get("heures_equipe") or {}).get("jours") or {}).items()
-                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "relances": relances_page(d), "incentive_auto": dict({"actif": True}, **(d.get("incentive_auto") or {})), "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
+                                 if dt.date.fromisoformat(k).weekday() == 0 and sum((m or {}).values()) > 0), "avis_google": d.get("avis_google") or {}, "commandes": d.get("commandes") or {}, "relances": relances_page(d), "automatisations": autos_page(d), "incentive_auto": dict({"actif": True}, **(d.get("incentive_auto") or {})), "whatsapp": d["whatsapp"], "badge": badge_count(d), "push_actif": bool(d.get("push_subs")), "mails": mails, "resume": work.digest(mails), "categories": work.categories(), "dates": dates[:12],
            "agenda": {"events": evs[:80], "last_ok": d["agenda"].get("last_ok"), "error": d["agenda"].get("error")},
            "planning": plan, "planning_erreur": perr, "lus": list(d["bodies"].keys()),
            "jours": jours, "heures": work.activity_hours(jours), "binomes": BINOMES,
@@ -2965,7 +3059,10 @@ def loop():
             key = t.date().isoformat() + " " + (slot or "")
             if slot and key not in done:
                 done.add(key)
-                refresh()
+                if auto_on("mails"):
+                    refresh()
+                elif auto_on("whatsapp"):
+                    releve_whatsapp()
             else:   # entre deux relevés : seulement les tâches à heure fixe (Cap Info jeudi, VG matin, Focus soir)
                 refresh_capinfo()
                 refresh_vg()
@@ -3402,6 +3499,9 @@ def tool_call(name, args):
         t = json.dumps(refresh_apple_mag(), ensure_ascii=False)
         a = int(args.get("debut") or 0)
         return {"taille": len(t), "texte": t[a:a + int(args.get("longueur") or 4000)]}
+    if name == "lire_capture" and args.get("fichier") == "automatisations":   # état de l'onglet Automatisations (lecture seule)
+        with LOCK:
+            return autos_page(load())
     if name == "lire_capture" and args.get("fichier") == "incentive":   # coefficient du matin : « apercu » ou « test » (rien n'est envoyé), sinon l'état
         if args.get("partie") in ("apercu", "test"):
             return incentive_essai(args["partie"])
@@ -3756,6 +3856,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 return self._send(200, commandes_bg(bool(b.get("auto"))))
             elif p == "/api/relances-actif":
                 return self._send(200, relances_actif(bool(b.get("on"))))
+            elif p == "/api/auto-actif":
+                return self._send(200, auto_actif(str(b.get("cle") or ""), b.get("on") is True))
             elif p == "/api/incentive-actif":
                 return self._send(200, incentive_actif(bool(b.get("on"))))
             elif p == "/api/commande-relance":
@@ -3780,7 +3882,7 @@ def main():
     threading.Thread(target=incentive_loop, daemon=True).start()
     threading.Thread(target=focus_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
-    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "incentive_actif": incentive_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
+    ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "incentive_actif": incentive_actif, "auto_actif": auto_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
            "notify": notify, "log": log}
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8101), appli.make_handler(ctx)).serve_forever(), daemon=True).start()
     log("MyStore", VERSION, "démarré — relevés à", ", ".join(RELEVES))

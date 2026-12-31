@@ -256,6 +256,8 @@ def make_handler(ctx):
                     return self._send(200, ctx["commandes"](bool(b.get("auto"))))
                 if p == "/api/relances-actif":
                     return self._send(200, ctx["relances_actif"](bool(b.get("on"))))
+                if p == "/api/auto-actif":
+                    return self._send(200, ctx["auto_actif"](str(b.get("cle") or ""), b.get("on") is True))
                 if p == "/api/incentive-actif":
                     return self._send(200, ctx["incentive_actif"](bool(b.get("on"))))
                 if p == "/api/commande-relance":
