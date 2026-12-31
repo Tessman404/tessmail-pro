@@ -2159,7 +2159,7 @@ AVIS_JS = r"""() => [...document.querySelectorAll('div[data-review-id][jsaction]
   const q = s => e.querySelector(s);
   const stars = q('[role="img"][aria-label*="étoile"]') || q('[aria-label*="étoile"]');
   const note = stars ? parseInt((stars.getAttribute('aria-label') || '').match(/\d/)?.[0] || '0') : null;
-  const txt = q('.wiI7pd') || q('[class*="MyEned"] span');
+  const txt = [...e.querySelectorAll('.wiI7pd, [class*="MyEned"] span')].find(x => !x.closest('.CDe7pd'));   // jamais la réponse du magasin
   const nom = q('.d4r55') || q('[class*="d4r55"]');
   const date = q('.rsqaWe') || q('[class*="rsqaWe"]') || q('.xRkPPb');
   const rep = e.querySelector('.CDe7pd') || null;
@@ -2176,7 +2176,9 @@ def _date_rel(s, now=None):
     if not m:
         return now.date().isoformat()
     n = 1 if m.group(1) in ("un", "une") else int(m.group(1))
-    jours = {"minute": 0, "heure": 0, "jour": n, "semaine": 7 * n, "mois": 30 * n, "an": 365 * n}[m.group(2)]
+    if m.group(2) in ("minute", "heure"):   # « il y a 15 heures » lu le matin : c'était hier
+        return (now - datetime.timedelta(**{"minutes" if m.group(2) == "minute" else "hours": n})).date().isoformat()
+    jours = {"jour": n, "semaine": 7 * n, "mois": 30 * n, "an": 365 * n}[m.group(2)]
     return (now - datetime.timedelta(days=jours)).date().isoformat()
 
 

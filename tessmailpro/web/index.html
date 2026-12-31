@@ -203,7 +203,6 @@ input,select,textarea{font-size:16px!important}
     <a data-s="conges" class="sec2"><i class="mdi mdi-palm-tree"></i>Congés</a>
     <a data-s="salaire" class="sec2"><i class="mdi mdi-cash-multiple"></i>Salaire</a>
     <span class="navsep"></span>
-    <a data-s="wa" class="sec2"><i class="mdi mdi-whatsapp"></i>WhatsApp<b id="nbwa" style="display:none"></b></a>
     <span class="navbr"></span>
     <a data-s="brief"><i class="mdi mdi-apple"></i>Brief Apple</a>
     <a data-s="focus" class="sec2"><i class="mdi mdi-chart-box-outline"></i>Focus</a>
@@ -219,7 +218,7 @@ input,select,textarea{font-size:16px!important}
   <section class="sec on" id="s-accueil">
     <div class="card" id="pushcard" style="display:none;margin-bottom:12px;border-color:#c084fc66;background:linear-gradient(135deg,#c084fc22,transparent)">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:1.6rem">🔔</span>
-        <div style="flex:1;min-width:200px"><b>Pastille et notifications</b><div class="muted" style="font-size:.82rem">Une bulle rouge sur l’icône MyStore quand tu as des WhatsApp non lus.</div></div>
+        <div style="flex:1;min-width:200px"><b>Pastille et notifications</b><div class="muted" style="font-size:.82rem">Les alertes importantes de MyStore, par exemple si Google déconnecte le mini PC.</div></div>
         <button class="btn" onclick="pushEnable(this)"><i class="mdi mdi-bell-ring-outline"></i>Activer</button></div></div>
     <div class="grid3">
       <div class="card shift" id="today"></div>
@@ -228,7 +227,7 @@ input,select,textarea{font-size:16px!important}
     </div>
     <div class="kstrip" id="kpis"></div>
     <div class="main">
-      <div class="col"><div class="card" id="lancement" style="display:none"></div><div class="card digest" id="digest"></div><div class="card" id="hist"></div></div>
+      <div class="col"><div class="card" id="lancement" style="display:none"></div><div class="card digest" id="digest" style="display:none"></div><div class="card" id="hist"></div></div>
       <div class="col">
         <div class="card" id="nextev"></div>
         <div class="card" id="nextleave"></div>
@@ -451,7 +450,7 @@ async function readMail(id, b){
 }
 let SEC = 'accueil';
 try { SEC = localStorage.getItem('tw_sec') || 'accueil'; } catch(e) {}
-if (['mails', 'teams', 'capinfo'].includes(SEC)) SEC = 'accueil';   // onglets retirés du menu
+if (['mails', 'teams', 'capinfo', 'wa'].includes(SEC)) SEC = 'accueil';   // onglets retirés du menu
 function moreOpen(){
   document.getElementById('moregrid').innerHTML = [...document.querySelectorAll('.nav a.sec2')].map(a => `<a class="${a.dataset.s === SEC ? 'on' : ''}" onclick="moreClose();show('${a.dataset.s}')">${a.innerHTML}</a>`).join('');
   document.getElementById('moresheet').classList.add('on');
@@ -655,7 +654,7 @@ async function waLink(btn){
 }
 function waCard(){
   const A = W.whatsapp || {chats: []}, el = document.getElementById('wa'), n = (A.chats || []).reduce((s, c) => s + (c.non_lus || 0), 0);
-  const nb = document.getElementById('nbwa'); nb.style.display = n ? '' : 'none'; nb.textContent = n;
+
   const nm = document.getElementById('nbmore'); if (nm){ nm.style.display = n ? '' : 'none'; nm.textContent = n; }
   if (document.getElementById('waqr') && waTimer) return;
   const head = '<h2><i class="mdi mdi-whatsapp"></i>WhatsApp Business · 06 49 36 79 87</h2>';
@@ -2124,12 +2123,12 @@ function salaireCard(){
 show(SEC);
 function frDT(x){ const m = String(x || '').match(/(\d{4})-(\d{2})-(\d{2})[T ]?(\d{2}:\d{2})?/); return m ? `${m[3]}/${m[2]}${m[4] ? ' ' + m[4] : ''}` : '—'; }
 function chips(){
-  const e = W.etat, P = W.planning;
-  const c = [[!e.erreur, 'mdi-email-check-outline', e.erreur ? 'Mails : à reconnecter' : 'Mails ' + (e.dernier_releve_reussi || '').slice(11)],
+  const P = W.planning;
+  const G = W.agenda || {};
+  const c = [[!G.error, 'mdi-calendar-star', G.error ? 'Agenda : à reconnecter' : 'Agenda ' + frDT(G.last_ok)],
              [!!P && !P.last_error, 'mdi-calendar-check', P ? 'Planning ' + frDT(P.last_ok) : 'Planning indisponible'],
              [!!(P && P.adp && P.adp.last_ok && !P.adp.error), 'mdi-palm-tree', 'ADP ' + frDT(P && P.adp && P.adp.last_ok)]];
   document.getElementById('chips').innerHTML = c.map(([ok, i, t]) => `<span class="chip ${ok ? 'ok' : 'ko'}"><i class="mdi ${i}"></i>${esc(t)}</span>`).join('');
-  if (e.erreur) document.getElementById('chips').innerHTML += `<span class="chip ko" title="${esc(e.erreur)}"><i class="mdi mdi-alert"></i>${esc(e.erreur.slice(0, 60))}</span>`;
 }
 async function load(){
   W = await api('work');

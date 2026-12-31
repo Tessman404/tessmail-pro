@@ -31,7 +31,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.61.3"
+VERSION = "0.62.0"
 
 
 def _options():
@@ -108,11 +108,8 @@ def vapid():
 
 
 def badge_count(d=None):
-    """Nombre affiché sur l'icône : WhatsApp non lus (les onglets Mails et Teams ont été retirés)."""
-    if d is None:
-        with LOCK:
-            d = load()
-    return sum(int(c.get("non_lus") or 0) for c in (d.get("whatsapp", {}).get("chats") or []))
+    """Nombre affiché sur l'icône : plus rien à compter (Mails, Teams et WhatsApp ont été retirés)."""
+    return 0
 
 
 def push(title, body, badge=None, sec="", tag="tesswork"):
@@ -269,15 +266,15 @@ OUVRES, TOUS = (1, 2, 3, 4, 5), (0, 1, 2, 3, 4, 5, 6)
 AUTOS = [   # clé, groupe, emoji, nom, quand, ce que ça fait, jours, heures
     ("incentive", "Messages Teams envoyés tout seuls", "🏅", "Coefficient incentive", "Jours d’ouverture à 9h", "Envoyé au groupe MAGASIN si le coefficient a changé.", OUVRES, ("09:00",)),
     ("relances", "Messages Teams envoyés tout seuls", "📋", "Relances PREDY", "Mardi à 8h30", "Chaque conseiller reçoit en privé la liste de ses commandes sans questionnaire.", (1,), ("08:30",)),
+    ("avis", "Messages Teams envoyés tout seuls", "⭐", "Nouveaux avis Google", "Jours d’ouverture à 9h45, 11h30, 14h, 16h30 et 18h30", "Lit les avis Google et publie chaque nouvel avis dans le groupe MAGASIN.", OUVRES, ("09:45", "11:30", "14:00", "16:30", "18:30")),
     ("focus_matin", "Relevés des chiffres", "📊", "Focus et Business Live, le matin", "Lundi au samedi à 8h30", "Met à jour les onglets Focus et Objectif individuel.", (0, 1, 2, 3, 4, 5), ("08:30",)),
     ("focus_midi", "Relevés des chiffres", "📊", "Focus et Business Live, le midi", "Lundi au samedi à 13h", "Met à jour les onglets Focus et Objectif individuel.", (0, 1, 2, 3, 4, 5), ("13:00",)),
     ("apple", "Relevés des chiffres", "🍏", "Ventes Apple", "Tous les jours à 9h", "Met à jour les Briefs Apple (mon magasin et ma région).", TOUS, ("09:00",)),
     ("vg", "Relevés des chiffres", "🏆", "Ventes Gagnantes", "Mardi au samedi à 7h", "Challenges en cours et classements.", OUVRES, ("07:00",)),
-    ("mails", "Mails, agenda et infos", "✉️", "Mails pro et agenda", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Lit la boîte Outlook et le calendrier (Résumé et Agenda).", TOUS, ("07:45", "12:00", "15:30", "19:15")),
-    ("whatsapp", "Mails, agenda et infos", "💬", "WhatsApp Business", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Cherche les messages non lus et te prévient s’il y en a de nouveaux.", TOUS, ("07:45", "12:00", "15:30", "19:15")),
-    ("capinfo", "Mails, agenda et infos", "📰", "Cap Info", "Jeudi à 19h", "Lit la nouvelle édition (promos Apple du brief).", (3,), ("19:00",)),
-    ("google", "Mails, agenda et infos", "⭐", "Connexion Google (avis)", "Tous les jours à 7h20 et 21h", "Garde le mini PC connecté à Google pour lire les avis, et te prévient si Google le déconnecte.", TOUS, ("07:20", "21:00")),
-    ("equipe", "Mails, agenda et infos", "👥", "Planning de l’équipe", "Une fois par jour", "Heures de chacun (Objectif individuel), qui ouvre et ferme, lundis exceptionnellement ouverts.", TOUS, ()),
+    ("agenda", "Agenda et infos", "📅", "Agenda pro", "Tous les jours à 7h45, 12h, 15h30 et 19h15", "Lit le calendrier Outlook (onglet Agenda).", TOUS, ("07:45", "12:00", "15:30", "19:15")),
+    ("capinfo", "Agenda et infos", "📰", "Cap Info", "Jeudi à 19h", "Lit la nouvelle édition (promos Apple du brief).", (3,), ("19:00",)),
+    ("google", "Agenda et infos", "⭐", "Connexion Google (avis)", "Tous les jours à 7h20 et 21h", "Garde le mini PC connecté à Google pour lire les avis, et te prévient si Google le déconnecte.", TOUS, ("07:20", "21:00")),
+    ("equipe", "Agenda et infos", "👥", "Planning de l’équipe", "Une fois par jour", "Heures de chacun (Objectif individuel), qui ouvre et ferme, lundis exceptionnellement ouverts.", TOUS, ()),
 ]
 
 
@@ -316,6 +313,8 @@ def auto_actif(cle, on):
                     R.update(jour=jour, envois={})
                 R.update(fini=now_s(), erreur="Réactivé après 8 h 30 : reprend mardi prochain.")
         else:
+            if cle == "avis" and on and not avant:   # les avis arrivés pendant la pause ne partent pas
+                d.setdefault("avis_google", {})["annonce_depuis"] = now_s()
             off = set(d.get("autos_off") or [])
             (off.discard if on else off.add)(cle)
             d["autos_off"] = sorted(off)
@@ -328,19 +327,20 @@ def autos_page(d):
     """Liste affichée dans l'onglet : état, dernier passage, prochain passage, dernière erreur."""
     t = dt.datetime.now()
     I, R, F, A, V = (d.get(k) or {} for k in ("incentive_auto", "relances", "focus", "apple_mag", "vg"))
-    W, C, H = (d.get(k) or {} for k in ("whatsapp", "capinfo", "heures_equipe"))
+    G, C, H = (d.get(k) or {} for k in ("agenda", "capinfo", "heures_equipe"))
     der = {"incentive": (I.get("fini"), I.get("erreur"), I.get("etat")), "relances": (R.get("fini"), R.get("erreur"), None),
            "focus_matin": (F.get("last_ok"), F.get("error"), None), "focus_midi": (F.get("last_ok"), F.get("error"), None),
            "apple": (A.get("maj"), A.get("error"), None), "vg": (V.get("last_ok"), V.get("error"), None),
-           "mails": (d.get("last_ok"), d.get("last_error"), None), "whatsapp": (W.get("last_ok"), W.get("error"), None),
+           "agenda": (G.get("last_ok"), G.get("error"), None),
            "capinfo": (C.get("last_ok"), C.get("error"), None), "equipe": (H.get("maj"), None, None),
+           "avis": tuple((d.get("avis_google") or {}).get(k) for k in ("auto_maj", "auto_erreur", "auto_etat")),
            "google": ((d.get("avis_google") or {}).get("garde"), (d.get("avis_google") or {}).get("error"), None)}
     lun, out = _lundis_ouverts(d), []
     for cle, groupe, e, nom, quand, quoi, jours, heures in AUTOS:
         proch = ""
         for i in range(15 if heures else 0):
             j = t.date() + dt.timedelta(days=i)
-            if not (magasin_ouvert(j, lun) if cle == "incentive" else j.weekday() in jours):
+            if not (magasin_ouvert(j, lun) if cle in ("incentive", "avis") else j.weekday() in jours):
                 continue
             h = next((h for h in heures if i or h > t.strftime("%H:%M")), None)
             if h:
@@ -393,8 +393,6 @@ def refresh(reason="programmé"):
     read_dates()
     read_lancements()
     refresh_agenda()
-    if reason != "programmé" or auto_on("whatsapp"):
-        releve_whatsapp()
     refresh_capinfo()
     refresh_vg()
     refresh_focus()
@@ -2677,6 +2675,106 @@ def refresh_avis(force=False, depuis=None):
             return d["avis_google"]
 
 
+# ---------- Nouveaux avis Google : publiés tout seuls dans le groupe Teams du magasin (demandé par Thomas le 31/12/2026)
+AVIS_DEBUT = "2026-12-31 11:36"   # les avis déjà connus à la mise en place ne sont pas publiés
+AVIS_AFFICHE = {"Chloe": "Chloé"}
+
+
+def avis_message(a, fiche):
+    """(texte, html, preuve) d'un avis : court, neutre à 3 étoiles ou moins."""
+    import html as _h
+    M = [re.sub(r"[^\w'’-]", "", x) for x in (a.get("auteur") or "").split()]
+    M = [x for x in M if x]
+    nom = (M[0].capitalize() + (" %s." % M[-1][0].upper() if len(M) > 1 and M[-1][0].isalpha() else "")) if M else "Un client"
+    note, txt = int(a.get("note") or 0), re.sub(r"\s+", " ", a.get("texte") or "").strip()
+    if len(txt) > 300:
+        txt = txt[:300].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+    preuve = "– %s, le %s/%s" % (nom, a["date"][8:10], a["date"][5:7])
+    T = [("%s Nouvel avis Google : %d/5" % ("⭐" if note >= 4 else "📝", note), True), ("", False),
+         ("« %s »" % txt if txt else "(sans commentaire)", False), (preuve, False), ("", False)]
+    if note >= 4:
+        P = [AVIS_AFFICHE.get(p, p) for p in a.get("prenoms") or []]
+        T.append(("👏 Bravo à %s !" % (" et ".join([", ".join(P[:-1]), P[-1]] if len(P) > 1 else P) or "l’équipe"), False))
+    m = re.match(r"\s*(\d[.,]\d)\s*\(([\d\s]+)\)", (fiche or {}).get("note") or "")
+    if m:
+        T.append(("📊 Note du magasin : %s/5 (%s avis)" % (m.group(1).replace(".", ","), " ".join(m.group(2).split())), False))
+    corps = "".join("<p>%s</p>" % (("<strong>%s</strong>" if g else "%s") % _h.escape(t) if t else "&nbsp;") for t, g in T)
+    return "\n".join(t for t, _ in T), corps, preuve
+
+
+def avis_a_publier(A, jour):
+    """Avis jamais publiés, vus depuis la mise en place et vraiment récents (un vieil avis qui réapparaît n'est pas annoncé)."""
+    dep, vieux = max(AVIS_DEBUT, A.get("annonce_depuis") or ""), (jour - dt.timedelta(days=10)).isoformat()
+    fait = A.get("annonces") or {}
+    L = [a for i, a in (A.get("items") or {}).items() if (a.get("vu") or "") > dep and (a.get("date") or "") >= vieux and a.get("note")
+         and re.search("il y a", a.get("date_rel") or "") and (fait.get(i) or {}).get("etat", "échec") == "échec" and (fait.get(i) or {}).get("essais", 0) < 3]
+    return sorted(L, key=lambda a: (a["date"], a["vu"]))
+
+
+def _avis_note(ident=None, **kv):
+    with LOCK:
+        d = load()
+        A = d.setdefault("avis_google", {})
+        (A.setdefault("annonces", {}).setdefault(ident, {}) if ident else A).update(kv)
+        save(d)
+
+
+def avis_publier(a, fiche):
+    """Un avis = un message. Noté AVANT l'envoi : en cas de doute ou de redémarrage, jamais de doublon."""
+    msg, corps, preuve = avis_message(a, fiche)
+    with LOCK:
+        d = load()
+        if not auto_on("avis", d):
+            return
+        n = ((d["avis_google"].get("annonces") or {}).get(a["id"]) or {}).get("essais", 0) + 1
+        _avis_note(a["id"], etat="à vérifier", essais=n, heure=now_s(), texte=msg)
+    try:
+        BROWSER.call(owa.teams_send, "", msg, True, None, preuve, INC_GROUPE, corps, timeout=420)
+        etat, err = "envoyé", ""
+    except Exception as e:
+        err = str(e)[:250]
+        etat = "échec" if re.search("rien n'a été|zone de saisie introuvable", err) else "déjà dans le groupe" if "déjà dans la conversation" in err else "à vérifier"
+    _avis_note(a["id"], etat=etat, erreur=err, heure=now_s())
+    _avis_note(auto_etat="dernier avis : " + etat, auto_erreur="" if etat in ("envoyé", "déjà dans le groupe") else err)
+    log("Avis Google, publication :", etat, err)
+
+
+def avis_loop():
+    """Jours d'ouverture : lecture des avis aux heures de l'onglet Automatisations, puis publication de chaque nouvel avis (aussi après « Actualiser »)."""
+    BROWSER.ready.wait(120)
+    heures = next(a[7] for a in AUTOS if a[0] == "avis")
+    essais, suivant, pause = {}, 0, 0
+    while True:
+        try:
+            t = dt.datetime.now()
+            hm = t.strftime("%H:%M")
+            with LOCK:
+                d = load()
+            A = d.get("avis_google") or {}
+            if "09:30" <= hm < "19:30" and auto_on("avis", d) and magasin_ouvert(t.date(), _lundis_ouverts(d)):
+                h = max((x for x in heures if x <= hm), default="")
+                k = t.date().isoformat() + " " + h
+                if h and (A.get("auto_fait") or "") < k and essais.get(k, 0) < 3 and time.time() >= suivant:
+                    essais, suivant, avant = {k: essais.get(k, 0) + 1}, time.time() + 600, bool(A.get("connexion"))
+                    A = refresh_avis(force=True)
+                    if A.get("error"):
+                        _avis_note(auto_erreur=A["error"])
+                        if A.get("connexion"):
+                            _avis_note(auto_fait=k)   # inutile d'insister avant l'heure suivante
+                            if not avant:
+                                notify("⭐ Avis Google", "Google a déconnecté le mini PC : reconnecte-toi depuis MyStore dans Home Assistant, onglet Avis Google.")
+                    else:
+                        _avis_note(auto_fait=k, auto_maj=now_s(), auto_erreur="")
+                if not A.get("en_cours") and time.time() >= pause:
+                    L = avis_a_publier(A, t.date())
+                    if L:
+                        avis_publier(L[0], A.get("fiche"))
+                        pause = time.time() + 60
+        except Exception as e:
+            log("Avis Google, publication :", e)
+        time.sleep(20)
+
+
 def google_loop():
     """Connexion Google des avis : entretenue à 7 h 20 et 21 h ; une seule notification si Google l'a coupée."""
     fait, essais, suivant, demarrage = "", 0, 0, True   # contrôle aussi à chaque démarrage
@@ -2816,7 +2914,11 @@ def refresh_agenda(force=False):
     if not force and last and last > (dt.datetime.now() - dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"):
         return
     try:
-        evs = BROWSER.call(owa.calendar, 3, timeout=240)
+        try:
+            evs = BROWSER.call(owa.calendar, 3, timeout=240)
+        except owa.NeedLogin:
+            login()
+            evs = BROWSER.call(owa.calendar, 3, timeout=240)
     except Exception as e:
         log("Agenda :", e)
         with LOCK:
@@ -3100,10 +3202,8 @@ def loop():
             key = t.date().isoformat() + " " + (slot or "")
             if slot and key not in done:
                 done.add(key)
-                if auto_on("mails"):
-                    refresh()
-                elif auto_on("whatsapp"):
-                    releve_whatsapp()
+                if auto_on("agenda"):   # mails et WhatsApp : plus de relevé automatique (demandé par Thomas le 31/12/2026)
+                    refresh_agenda()
             else:   # entre deux relevés : seulement les tâches à heure fixe (Cap Info jeudi, VG matin, Focus soir)
                 refresh_capinfo()
                 refresh_vg()
@@ -3872,7 +3972,8 @@ class PageHandler(BaseHTTPRequestHandler):
                 login(force=True)
                 return self._send(200, refresh("après connexion"))
             elif p == "/api/refresh":
-                return self._send(200, refresh("manuel"))
+                refresh_agenda(force=True)
+                return self._send(200, {"ok": True})
             elif p == "/api/vg-refresh":
                 return self._send(200, vg_refresh_bg())
             elif p == "/api/wa-link":
@@ -3933,6 +4034,7 @@ def main():
     threading.Thread(target=apple_mag_loop, daemon=True).start()
     threading.Thread(target=relances_loop, daemon=True).start()
     threading.Thread(target=incentive_loop, daemon=True).start()
+    threading.Thread(target=avis_loop, daemon=True).start()
     threading.Thread(target=focus_loop, daemon=True).start()
     threading.Thread(target=lambda: ThreadingHTTPServer(("0.0.0.0", 8100), McpHandler).serve_forever(), daemon=True).start()
     ctx = {"password": APP_PASSWORD, "work_payload": work_payload, "refresh": refresh, "read_mail": read_mail, "later": set_later, "markread": mark_read, "ctl": set_ctl, "prevenu": set_prevenu, "masquer": set_masque, "tache": set_tache, "vu": set_vu, "team": team_api, "vg_refresh": vg_refresh_bg, "jour_exclu": set_jour_exclu, "avis_refresh": avis_refresh_bg, "commandes": commandes_bg, "commande_relance": commande_relance, "relances_actif": relances_actif, "incentive_actif": incentive_actif, "auto_actif": auto_actif, "focus_refresh": focus_refresh_bg, "pdf_prepare": pdf_prepare, "pdf_get": pdf_get, "wa_link": wa_link, "push_sub": push_sub, "push_key": lambda: {"key": vapid()["public"]}, "brief_save": brief_save, "apple_depot": apple_depot, "apple_mag": apple_mag_bg, "point_vu": set_point_vu, "brief_reg_options": brief_reg_options, "brief_mag_options": brief_mag_options, "capimg_dir": owa.CAP_IMG_DIR, "teams_send": teams_send,
