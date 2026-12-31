@@ -31,7 +31,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.62.0"
+VERSION = "0.62.1"
 
 
 def _options():
@@ -2316,47 +2316,41 @@ def incentive_lire(v):
     return {"veille": v.isoformat(), "coef": coef, "lignes": L}
 
 
+INC_UNITES = [("acquisition Box", "acquisitions Box"), ("acquisition Mobile", "acquisitions Mobile"), ("MEV", "MEV"), ("vente Pro", "ventes Pro"),
+              None, ("terminal", "terminaux"), ("Maison protégée", "Maisons protégées")]
+
+
 def incentive_message(X, ref, jours):
-    """(texte, html, preuve). jours : jours d'ouverture restants, aujourd'hui compris (0 : le mois est terminé, résultat final)."""
+    """(texte, html, preuve) : 2 lignes, modèle choisi par Thomas le 31/12/2026. jours : jours d'ouverture restants, aujourd'hui compris (0 : mois terminé).
+    La date reste dans la 1re ligne : elle rend chaque message unique, sinon l'anti-doublon pourrait bloquer un coefficient déjà vu."""
     import html as _h
     v, coef, L = dt.date.fromisoformat(X["veille"]), X["coef"], X["lignes"]
     MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
-    preuve = "Coefficient incentive · au %s au soir" % v.strftime("%d/%m")
-    G, T = lambda x: (x, True), []
-    T.append(G("🏅 " + preuve))
-    if jours:
-        T.append(("📅 Plus que %d jour%s d’ouverture ce mois-ci (aujourd’hui compris)" % (jours, "s" if jours > 1 else ""), False))
+    preuve = "Coefficient incentive au " + v.strftime("%d/%m")
+    if not ref or ref["veille"][:7] != X["veille"][:7]:
+        suite = " (nouveau mois)"
     else:
-        T.append(("🏁 Résultat final de " + MOIS[v.month - 1], False))
-    T.append(("", False))
-    nouveau = not ref or ref["veille"][:7] != X["veille"][:7]
-    suite = " (nouveau mois, les compteurs repartent de zéro)" if nouveau else "" if coef == ref["coef"] else " (%s avant : %s)" % ("⬆️" if coef > ref["coef"] else "⬇️", _fr(ref["coef"], 2))
-    T += [G("Coefficient estimé : " + _fr(coef, 2) + suite), ("", False)]
-    ro = lambda x: "%s %s : %s %%" % (x["e"], x["n"], _fr(x["ro"] * 100, 1))
-    M, R = [x for x in L if x["c"] >= 1.40], [x for x in L if x["c"] < 1.40]
-    if M:
-        T += [G("🏆 Au palier maximum :")] + [("✅ " + ro(x), False) for x in M] + [("", False)]
-    seuil = lambda x: {1.0: 1.0, 1.10: 1.10, 1.25: 1.25}[x["c"]]
-    R.sort(key=lambda x: -x["ro"] / seuil(x))   # le plus proche du palier suivant d'abord
-    if R:
-        T.append(G("📈 Pour gagner du coefficient :" if jours else "📊 Les autres indicateurs :"))
-        for x in R:
-            t, s = "%s ➜ %s" % (ro(x), _fr(x["c"], 2)), seuil(x)
-            if jours:
-                sup = _fr({1.0: 1.10, 1.10: 1.25, 1.25: 1.40}[x["c"]], 2)
-                if x["taux"]:
-                    t += " · viser %s %% pour passer à %s" % (_fr(s * x["o"] * 100, 1), sup)
-                else:
-                    n = lambda q: -int(-(q - 1e-9) // 1)   # arrondi au-dessus
-                    t += " · encore %d pour passer à %s" % (max(1, n(s * x["o"] - x["r"])), sup)
-                    km = n(s * x["om"] - x["r"])
-                    if km > 0:
-                        t += ", soit %d par jour jusqu’à la fin du mois" % n(km / jours)
-            T.append((t, False))
-        T.append(("", False))
-    T.append(("(Message automatique du matin, envoyé quand le coefficient change · données Focus)", False))
-    corps = "".join("<p>%s</p>" % (("<strong>%s</strong>" if g else "%s") % _h.escape(t) if t else "&nbsp;") for t, g in T)
-    return "\n".join(t for t, _ in T), corps, preuve
+        suite = "" if coef == ref["coef"] else " %s (%s avant)" % ("⬆️" if coef > ref["coef"] else "⬇️", _fr(ref["coef"], 2))
+    tete = "🏅 %s : %s%s" % (preuve, _fr(coef, 2), suite)
+    C = []   # (ventes à faire d'ici ce soir pour passer au palier suivant, unité) ; l'objectif avance d'un jour
+    for x, u in zip(L, INC_UNITES):
+        if u and x["c"] < 1.40:
+            soir = x["o"] + max(0, x["om"] - x["o"]) / max(1, jours)
+            C.append((max(1, -int(-(x["c"] * soir - x["r"] - 1e-9) // 1)), u))
+    C.sort(key=lambda c: c[0])
+    taux = next((x for x in L if x["taux"] and x["c"] < 1.40), None)
+    if not jours:
+        but = "🏁 Résultat final " + ("d’" if MOIS[v.month - 1][0] in "ao" else "de ") + MOIS[v.month - 1]
+    elif C:
+        P = ["%d %s" % (n, u[n > 1]) for n, u in C[:2] if n <= 2 * C[0][0]]
+        if len(P) > 1 and all("acquisition" in x for x in P):
+            P[1] = re.sub("acquisitions? ", "", P[1])
+        but = "🎯 Le plus proche : %s pour monter ce soir" % " ou ".join(P)
+    elif taux:
+        but = "🎯 Le plus proche : %s %% d’assurance pour monter" % _fr(taux["c"] * taux["o"] * 100, 1)
+    else:
+        but = "🏆 Tous les indicateurs sont au maximum"
+    return tete + "\n" + but, "<p><strong>%s</strong></p><p>%s</p>" % (_h.escape(tete), _h.escape(but)), preuve
 
 
 def incentive_preparer(d, jour):
