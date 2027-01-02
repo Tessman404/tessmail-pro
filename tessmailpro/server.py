@@ -31,7 +31,7 @@ os.makedirs(DATA, exist_ok=True)
 DB_PATH = os.path.join(DATA, "mails.json")
 KEY_PATH = os.path.join(DATA, "cle_mcp.txt")
 LOCK = threading.RLock()
-VERSION = "0.62.1"
+VERSION = "0.62.2"
 
 
 def _options():
@@ -1846,8 +1846,8 @@ def refresh_region(debut, fin, auto=False):
                 b["magasins"] = d["apple_region"]["magasins"]
         save(d)
     log("Brief région : %d magasins, %d conseillers lus" % (len(mags), len(V)))
-    if msg:
-        notify("Région de Sébastien : la liste des magasins a changé", msg)
+    if msg:   # pas de notification (demandé par Thomas le 02/01/2027) : le changement reste noté dans MyStore
+        log("Brief région, liste des magasins changée :", msg)
 
 
 def set_point_vu(cree, i, vu):
